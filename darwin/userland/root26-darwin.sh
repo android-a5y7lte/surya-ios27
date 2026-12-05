@@ -632,6 +632,12 @@ if [ -n "${STOREFRONT:-}" ]; then
 	# com.apple.fairplayd service over and answers every routine with a MIG error, so each AMS FairPlay call
 	# fails fast and the catalog proceeds (components/apple-id/first-generation/inject_fairplay.c; HAKIOS_FP_WATCH_ONLY=1 reverts to watching).
 	echo "/hakios/lib/libhakios-fairplay.dylib fairplayd.H2" >> $T/etc/inject.conf
+	# hactivation: a never-set-up device is Unactivated, which a real browsing iPhone never is -- so mobileactivationd
+	# reports "Unactivated", akd refuses to provision anisette ("Device is not activated yet for provisioning",
+	# AKAnisetteError -8002) and appstored sees MobileActivation -8. Inside mobileactivationd this forces the state to
+	# "Activated" (components/apple-id/src/inject_mad.c; getprogname-guarded, so nothing else is touched). Needed by the
+	# storefront and by sign-in alike, so it rides the storefront rather than its own unset knob (was INJECT_MORE, never set).
+	echo "/hakios/lib/libhakios-mad.dylib mobileactivationd" >> $T/etc/inject.conf
 	# STORE_CONF="KEY=VALUE;KEY=VALUE": the store library's switches, in the file it reads on the phone
 	# (/var/hakios-store.conf). They have to be there before the daemons start, and /var is new every
 	# boot, so the file comes from the image. HAKIOS_MAKE_TYPES=1 is the one that matters: with it

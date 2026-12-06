@@ -440,6 +440,14 @@ llcc_quiesce(void)
  * ones have time to spare, and recommended again as soon as every big core was busy for most of PARK_MS -- a build or
  * a burst of compiles gets all seven, a gesture the four. The scheduler's own failsafe gives every core back to a
  * real-time thread that would otherwise wait.
+ *
+ * Not with fewer than four big cores, unless asked (park_small=1). The Pixel 4a has two (Cortex-A76) and five small
+ * ones: parked, all of iOS ran on two cores (kern.sched_recommended_cores 3), and with them busy a woken thread waited
+ * 1.8-4.6 ms on average and up to 0.6 s, a dispatch_async that wakes its queue cost 73-350 us (35-55 parked not), and
+ * the window server's Metal completions came 1.0-1.5 s after their commits while the home screen was swiped (20 ms
+ * not parked) -- the look of PARK_BUSY's "every big core busy for most of 8 ms" never came, the load being many short
+ * threads waiting on each other (2026-12-06, park_small=0 A/B). This kernel's scheduler is the Edge scheduler, which
+ * knows the two clusters (hw.nperflevels 2) and prefers the big one itself.
  */
 #define PARK_MS                 8               /* how often the big cores' load is looked at */
 #define PARK_BUSY               85              /* % busy of the least busy big core: every big core is taken */
@@ -452,6 +460,7 @@ static struct {
 	uint32_t looks, unparked, parks;        /* since the last line in the log */
 } park_stat;
 static bool park_wanted;
+static bool park_auto;                  /* (no park_small= given: parking only with four big cores or more) */
 
 /*
  * The speed of each group of cores by its load (boot-arg cpu_gov=0: every group at its top row all along, as
@@ -689,7 +698,12 @@ park_thread(void *arg __unused, wait_result_t wr __unused)
 			big |= 1u << i;
 		}
 	}
-	const bool parking = park_wanted && big != all && big != 0;
+	const bool parking = park_wanted && big != all && big != 0 && !(park_auto && __builtin_popcount(big) < 4);
+
+	if (park_wanted && park_auto && big != all && big != 0 && !parking) {
+		printf("cpufreq: small cores %#x not parked: %d big cores are too few (park_small=1: parked)\n", all & ~big,
+		    __builtin_popcount(big));
+	}
 
 	if (!parking && !gov_on) {
 		return;
@@ -782,7 +796,7 @@ park_start(void)
 	uint32_t on = 1;
 	thread_t thread;
 
-	PE_parse_boot_argn("park_small", &on, sizeof(on));
+	park_auto = !PE_parse_boot_argn("park_small", &on, sizeof(on));
 	park_wanted = on != 0;
 	if ((park_wanted || gov_on) && kernel_thread_start(park_thread, NULL, &thread) == KERN_SUCCESS) {
 		thread_deallocate(thread);

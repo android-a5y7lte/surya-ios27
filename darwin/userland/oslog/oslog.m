@@ -88,7 +88,14 @@ main(int argc, char **argv)
 			if (predicate == nil) {
 				return 0;
 			}
-			if (freopen("/private/var/tmp/oslog-boot.txt", "a", stdout) == NULL) {
+			/* boot-arg oslog_console=1: to the console instead (the kernel's log, read over USB), for a boot whose
+			 * network never comes up -- Wi-Fi's own failures, say */
+			char args[1024] = "";
+			size_t size = sizeof(args) - 1;
+			const bool console = sysctlbyname("kern.bootargs", args, &size, NULL, 0) == 0 &&
+			    strstr(args, "oslog_console=1") != NULL;
+
+			if (freopen(console ? "/dev/console" : "/private/var/tmp/oslog-boot.txt", "a", stdout) == NULL) {
 				return 1;
 			}
 		} else if (argc > 1) {

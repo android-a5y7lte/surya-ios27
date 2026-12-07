@@ -605,6 +605,8 @@ int hakios_metal_cb_draw_place(hakios_metal_cb *cb, unsigned i, unsigned *pass, 
 void hakios_metal_cb_gmem_counts(hakios_metal_cb *cb, unsigned *passes, unsigned *tiles);
 /* pass I's colour attachments as a mask, and those its draws wrote or read (a GMEM pass's; 0 for a sysmem one): -1 past the passes */
 int hakios_metal_cb_pass_attachments(hakios_metal_cb *cb, unsigned i, unsigned *attached, unsigned *touched);
+/* ...and of a GMEM pass's colour attachments, those each tile loads, stores and clears (a mask each; 0 in sysmem) */
+int hakios_metal_cb_pass_load_store(hakios_metal_cb *cb, unsigned i, unsigned *loaded, unsigned *stored, unsigned *cleared);
 int hakios_metal_cb_pass_tiles(hakios_metal_cb *cb, unsigned i);
 /* why CB's last pass refused for GMEM was refused ("" when none was); valid while CB lives */
 const char *hakios_metal_cb_gmem_refusal(hakios_metal_cb *cb);

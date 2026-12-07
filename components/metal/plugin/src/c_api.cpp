@@ -1103,6 +1103,16 @@ int hakios_metal_cb_pass_attachments(hakios_metal_cb* cb, unsigned i, unsigned* 
     return 0;
 }
 
+int hakios_metal_cb_pass_load_store(hakios_metal_cb* cb, unsigned i, unsigned* loaded, unsigned* stored, unsigned* cleared) {
+    syncOne(cb);
+    const std::vector<CommandBuffer::PassTime> t = cb->cb->passTimes();
+    if (i >= t.size()) return -1;
+    *loaded = t[i].loaded;
+    *stored = t[i].stored;
+    *cleared = t[i].cleared;
+    return 0;
+}
+
 int hakios_metal_cb_pass_tiles(hakios_metal_cb* cb, unsigned i) {
     syncOne(cb);
     const std::vector<CommandBuffer::PassTime> t = cb->cb->passTimes();

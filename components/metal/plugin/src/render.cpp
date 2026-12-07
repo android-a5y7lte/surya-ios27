@@ -4370,6 +4370,9 @@ void CommandBuffer::closePass() {
             for (uint32_t i = 0; i < kMaxColorOutputs; i++) attached |= (i == 0 ? open_->pass.color0 : open_->pass.more[i - 1].texture) != nullptr ? 1u << i : 0u;
             profiled_.back().attached = attached;
             profiled_.back().touched = uint8_t(open_->written | open_->read);
+            profiled_.back().loaded = uint8_t(load);   // (the colour attachments each tile loads and stores)
+            profiled_.back().stored = uint8_t(store);
+            profiled_.back().cleared = uint8_t(open_->clears);   // (cleared in the tiles)
         }
     }
     pm4::Stream tail;

@@ -2441,6 +2441,25 @@ bool gmemTiles(GmemPlan* plan, const uint32_t area[4]) {
             p.cols = divUp(w, bestW);
             p.binW = alignUp(divUp(w, p.cols), kTileAlignW);
         }
+        // (not square: of 1 to 8 more columns than the strips', the fewest bins in all, the fewer columns on a tie. The
+        // rows are a multiple of kTileAlignH, 32 on the A618, so a strip's rows can lose much of GMEM: the window
+        // server's 828 x 1792 pass at 12 bytes a pixel fit 50 rows in a 832-wide strip, cut to 32 -- 56 bins, where
+        // two columns of 416 fit 96 rows: 38)
+        if (!p.square && stripRows < kTileAlignH * 4) {
+            uint32_t bestCols = 0, bestTiles = 0;
+            for (uint32_t c = p.cols; c <= p.cols + 8; c++) {
+                const uint32_t bw = alignUp(divUp(w, c), kTileAlignW);
+                const uint32_t fit = binRows(p, bw);
+                if (fit < kTileAlignH) continue;
+                const uint32_t t = c * divUp(h, fit);
+                if (bestTiles == 0 || t < bestTiles) bestTiles = t, bestCols = c;
+                if (bw <= kTileAlignW) break;
+            }
+            if (bestCols != 0) {
+                p.cols = bestCols;
+                p.binW = alignUp(divUp(w, p.cols), kTileAlignW);
+            }
+        }
     } else {
         p.cols = divUp(w, p.binW);
     }
@@ -3686,6 +3705,7 @@ bool CommandBuffer::draw(const Program& program, const RenderPass& pass, const D
     render::GmemPlan plan;
     bool gmem = false, dual = false, promoted = false, tunedChoice = false;
     uint64_t tuneKey = 0, kind = 0;
+    uint32_t planLikely = ~0u, planNarrowed = 2;
     uint32_t ordinal = 0;
     if (joins) {
         gmem = open_->gmem;
@@ -3750,6 +3770,8 @@ bool CommandBuffer::draw(const Program& program, const RenderPass& pass, const D
         // iconservicesagent (a cleared depth, the coverage attachments touched now and then), Settings' icon drawn
         // without its background (28.11; with metal_gmem_off=65536 whole, and with this: whole, CoreAnimation's own
         // passes, which have no depth, still narrowed)
+        planLikely = ~0u;
+        planNarrowed = 2;
         if (gmem && kind != 0 && pass.depth == nullptr && pass.stencil == nullptr && !(gmemOff_ & (kGmemEveryAttachment | kGmemNoLikely))) {
             uint32_t likely = queue_.likelyTouched(kind, ordinal), attached = 0;
             for (uint32_t i = 0; i < kMaxColorOutputs; i++) {
@@ -3761,7 +3783,12 @@ bool CommandBuffer::draw(const Program& program, const RenderPass& pass, const D
             likely |= needs;
             render::GmemPlan narrow;
             std::string unused;
-            if ((attached & ~likely) != 0 && render::gmemPlan(pass, &narrow, &unused, likely, (gmemOff_ & kGmemSquareBins) != 0)) plan = narrow;
+            planLikely = likely;
+            planNarrowed = 0;
+            if ((attached & ~likely) != 0 && render::gmemPlan(pass, &narrow, &unused, likely, (gmemOff_ & kGmemSquareBins) != 0)) {
+                plan = narrow;
+                planNarrowed = 1;
+            }
         }
     }
     Piece passTable;
@@ -3982,6 +4009,8 @@ bool CommandBuffer::draw(const Program& program, const RenderPass& pass, const D
         open_->kind = kind;
         open_->ordinal = ordinal;
         open_->promoted = promoted;
+        open_->likely = planLikely;
+        open_->narrowed = planNarrowed;
         // (draw-state groups for a pass of several tiles: a tile or two reads every draw anyway, and the groups cost the
         // processor here what the deduplication does. Not a multisample one: Maps' 4x pass draws layers that reach
         // nearly every tile, so few draws are skipped, and a drawn draw's whole groups cost the tiles more than the
@@ -4373,6 +4402,14 @@ void CommandBuffer::closePass() {
             profiled_.back().loaded = uint8_t(load);   // (the colour attachments each tile loads and stores)
             profiled_.back().stored = uint8_t(store);
             profiled_.back().cleared = uint8_t(open_->clears);   // (cleared in the tiles)
+            if (profileDetail_) {
+                char said[200];
+                snprintf(said, sizeof said, "bpp %u/%u/%u/%u depth %u stencil %u unplanned %#x likely %#x %s; bins %ux%u, %ux%u",
+                         plan.bpp[0], plan.bpp[1], plan.bpp[2], plan.bpp[3], plan.depthBpp, plan.stencilBpp, plan.unplanned,
+                         open_->likely, open_->narrowed == 1 ? "narrowed" : open_->narrowed == 0 ? "not narrowed" : "narrowing skipped",
+                         plan.binW, plan.binH, plan.cols, plan.rows);
+                profiled_.back().plan = said;
+            }
         }
     }
     pm4::Stream tail;

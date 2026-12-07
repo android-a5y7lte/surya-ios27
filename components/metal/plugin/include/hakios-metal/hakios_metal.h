@@ -613,6 +613,10 @@ const char *hakios_metal_cb_gmem_refusal(hakios_metal_cb *cb);
 /* why profiled pass I (hakios_metal_cb_pass_time's) of draws was drawn in sysmem, "" for a GMEM pass or past the passes;
  * valid while CB lives */
 const char *hakios_metal_cb_pass_sysmem_why(hakios_metal_cb *cb, unsigned i);
+/* with hakios_metal_cb_set_profile_detail on (and the profile): a GMEM pass's plan in words -- each attachment's bytes a
+ * pixel, those left out, what the narrowing guessed and did, the bins -- "" otherwise */
+const char *hakios_metal_cb_pass_plan(hakios_metal_cb *cb, unsigned i);
+void hakios_metal_cb_set_profile_detail(hakios_metal_cb *cb, int on);
 int hakios_metal_cb_refuse(hakios_metal_cb *cb, const char *why);
 unsigned hakios_metal_cb_skipped(hakios_metal_cb *cb, const char **last);
 /* -generateMipmapsForTexture: */

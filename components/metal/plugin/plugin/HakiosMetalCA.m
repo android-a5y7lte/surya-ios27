@@ -621,7 +621,8 @@ static NSUInteger hm_target_samples(NSUInteger asked);       /* metal_max_sample
 #define HM_CACHE_SEED HM_IMAGE_ROOT "/share/hakios-metal-cache"     /* the same, baked into the image (read-only) */
 static BOOL hm_file_switches(void);                  /* metal_files=1: the /private/var/tmp switches looked at */
 static BOOL hm_gmem_on(void);                         /* metal_gmem=1: tiled rendering where a pass allows it */
-static BOOL hm_binning_on(void);                      /* metal_gmem_binning=1: the hardware's binning in GMEM passes */
+static BOOL hm_binning_on(void);
+static BOOL hm_fps_passes(void);                      /* metal_gmem_binning=1: the hardware's binning in GMEM passes */
 static unsigned hm_gmem_off(void);                    /* metal_gmem_off=N: GMEM's refinements off, by bit */
 - (void)hakiosShadowYCbCr:(IOSurfaceRef)surface format:(MTLPixelFormat)format;
 - (void)hakiosRefreshShadow;
@@ -7062,6 +7063,7 @@ HM_REFUSES_OUT_LOUD
 	if (_cb != NULL) {
 		hakios_metal_cb_skip_refused(_cb, !hm_strict());
 		hakios_metal_cb_set_profile(_cb, hm_fps_on());
+		hakios_metal_cb_set_profile_detail(_cb, hm_fps_passes());
 		hakios_metal_cb_set_gmem(_cb, hm_gmem_on() || hm_gmem_draws() != 0);
 		hakios_metal_cb_set_gmem_min_draws(_cb, hm_gmem_draws());
 		hakios_metal_cb_set_gmem_binning(_cb, hm_binning_on());
@@ -7693,6 +7695,21 @@ hm_binning_on(void)
 	return on != 0 && (hm_gmem_off() & 16) == 0;
 }
 
+/* metal_fps=passes: the passes of a heavy buffer listed now and then, each GMEM pass's plan with them */
+static BOOL
+hm_fps_passes(void)
+{
+	static int on = -1;
+
+	if (on < 0) {
+		char args[1024] = "";
+		size_t size = sizeof(args) - 1;
+
+		on = sysctlbyname("kern.bootargs", args, &size, NULL, 0) == 0 && strstr(args, "metal_fps=passes") != NULL;
+	}
+	return on != 0;
+}
+
 /* metal_fps=draws: each draw of a sysmem pass timed alone, by program (only sysmem passes are: without metal_gmem=1) */
 static BOOL
 hm_fps_draws(void)
@@ -7909,9 +7926,9 @@ hm_fps_note(BOOL present, double gpu, double latency, hakios_metal_cb *cb)
 						unsigned attached = 0, touched = 0, loaded = 0, stored = 0, cleared = 0;
 						hakios_metal_cb_pass_attachments(cb, (unsigned)i, &attached, &touched);
 						hakios_metal_cb_pass_load_store(cb, (unsigned)i, &loaded, &stored, &cleared);
-						hm_print("passes:   %2d kind %u %ux%u draws %u tiles %d attached %#x touched %#x loaded %#x stored %#x cleared %#x %.3f ms\n",
+						hm_print("passes:   %2d kind %u %ux%u draws %u tiles %d attached %#x touched %#x loaded %#x stored %#x cleared %#x %.3f ms %s\n",
 							 i, kind, width, height, draws, hakios_metal_cb_pass_tiles(cb, (unsigned)i), attached, touched, loaded, stored,
-							 cleared, us / 1e3);
+							 cleared, us / 1e3, hakios_metal_cb_pass_plan(cb, (unsigned)i));
 					}
 				}
 			}

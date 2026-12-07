@@ -31,6 +31,7 @@ extern std::atomic<uint64_t> draws, wordsIn, regPackets, regPacketsKept, regsHel
 extern std::atomic<uint64_t> builtBy[8], wordsBy[8], segWordsBy[8];
 extern uint32_t changed[0x10000], loads[256];
 extern std::atomic<uint64_t> staticOverlap;
+extern std::atomic<uint64_t> binnedPasses, unbinnedCorner, unbinnedOverflow, unbinnedOff;
 extern std::atomic<uint64_t> staticChecked, staticMismatch;
 extern std::mutex staticMismatchLock;
 extern std::string staticMismatchFirst;
@@ -1961,6 +1962,14 @@ int hakios_metal_draw_changed(uint32_t* regs, uint32_t* counts, int n) {
 void hakios_metal_draw_loads(uint32_t out[256]) {
     namespace d = hakios::metal::drawstats;
     for (int i = 0; i < 256; i++) out[i] = d::loads[i], d::loads[i] = 0;
+}
+
+void hakios_metal_binning_stats(uint64_t out[4]) {
+    namespace d = hakios::metal::drawstats;
+    out[0] = d::binnedPasses.exchange(0, std::memory_order_relaxed);
+    out[1] = d::unbinnedCorner.exchange(0, std::memory_order_relaxed);
+    out[2] = d::unbinnedOverflow.exchange(0, std::memory_order_relaxed);
+    out[3] = d::unbinnedOff.exchange(0, std::memory_order_relaxed);
 }
 
 uint64_t hakios_metal_draw_static_overlap(void) { return hakios::metal::drawstats::staticOverlap.exchange(0, std::memory_order_relaxed); }

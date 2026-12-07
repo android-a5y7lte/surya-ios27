@@ -3197,6 +3197,8 @@ namespace drawstats {
 std::atomic<uint64_t> draws{0}, wordsIn{0}, regPackets{0}, regPacketsKept{0}, regsHeld{0}, hintMisses{0}, groupsSeen{0},
     groupsSameSeg{0}, groupsSameContent{0}, groupsBuilt{0}, wordsToGpu{0}, joined{0}, contentWords{0};
 std::atomic<uint64_t> builtBy[8], wordsBy[8], segWordsBy[8];   // (by group: built, their contents' words, the draw's own words in them)
+// (GMEM passes: binned, and not binned for binning not asked for, the grid's corner off the window's or the streams having once overrun a pipe)
+std::atomic<uint64_t> binnedPasses{0}, unbinnedCorner{0}, unbinnedOverflow{0}, unbinnedOff{0};
 std::atomic<uint64_t> staticOverlap{0};   // (registers a draw's other words wrote that its static group holds: must stay 0)
 // (kGmemVerifyStatics: draws whose static group was found by the key, those whose own static words differed from the
 // group's, and the first difference since it was last read)
@@ -4316,6 +4318,13 @@ void CommandBuffer::closePass() {
         // alert left out of most frames while a finger moved on it. Such a pass draws every draw in its few tiles: its
         // draws' USE_VISIBILITY is ignored under CP_SET_VISIBILITY_OVERRIDE 1.
         uint64_t vsc = 0;
+        if (open_->options.gmemBinning || gmemBinning_) {
+            (!queue_.binningOk() ? drawstats::unbinnedOverflow : plan.x0 != 0 || plan.y0 != 0 ? drawstats::unbinnedCorner
+                                                                                                : drawstats::binnedPasses)
+                .fetch_add(1, std::memory_order_relaxed);
+        } else {
+            drawstats::unbinnedOff.fetch_add(1, std::memory_order_relaxed);
+        }
         if ((open_->options.gmemBinning || gmemBinning_) && queue_.binningOk() && plan.x0 == 0 && plan.y0 == 0) {
             std::shared_ptr<Buffer> v = queue_.vscBuffer(&why);
             if (v == nullptr) {

@@ -8174,6 +8174,13 @@ hm_fps_note(BOOL present, double gpu, double latency, hakios_metal_cb *cb)
 			hm_print("fps: ... draw calls by processor:%s (TPIDR_EL0 %#llx)\n", by, (unsigned long long)hm_fps.lastTpidr);
 			memset(hm_fps.drawsOn, 0, sizeof(hm_fps.drawsOn));
 			memset(hm_fps.drawUsOn, 0, sizeof(hm_fps.drawUsOn));
+			uint64_t bin[4];
+			hakios_metal_binning_stats(bin);
+			if (bin[0] + bin[1] + bin[2] + bin[3] != 0) {
+				hm_print("fps: ... GMEM passes binned %llu, not binned: %llu off the window's corner, %llu after the streams overran, "
+					 "%llu not asked to (metal_gmem_binning %s)\n", (unsigned long long)bin[0], (unsigned long long)bin[1],
+					 (unsigned long long)bin[2], (unsigned long long)bin[3], hm_binning_on() ? "on" : "off");
+			}
 		}
 		if (hm_fps.slowest[0].us > 0) {
 			static const char *const kinds[] = {"draw", "copy", "clear", "dispatch"};

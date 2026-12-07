@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "hakios-metal/command.hpp"
 #include "hakios-metal/texture.hpp"
 
@@ -385,7 +386,8 @@ void CommandQueue::checkVsc() {
     std::lock_guard<std::mutex> g(lock_);
     if (vsc_ == nullptr || vsc_->contents() == nullptr) return;
     const uint32_t word = *reinterpret_cast<const volatile uint32_t*>(static_cast<const uint8_t*>(vsc_->contents()) + 32ull * render::kVscDrawPitch + render::kVscOverflowAt);
-    if (word != 0) vscOverflowed_ = true;
+    // (said once, an error path: binning off for this queue from now on, and every tile draws every draw)
+    if (word != 0 && !vscOverflowed_.exchange(true)) std::fprintf(stderr, "HakiosMetal: visibility streams overran a pipe: binning off for this queue\n");
 }
 
 bool CommandQueue::preferGmem(uint64_t key) {

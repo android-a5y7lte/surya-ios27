@@ -78,6 +78,10 @@ void hakios_metal_draw_loads(uint32_t out[256]);
 /* (registers a tiled draw wrote outside its static state's own group that the group holds: 0 unless something is wrong;
  * the count cleared) */
 uint64_t hakios_metal_draw_static_overlap(void);
+/* GMEM passes since the last call (and cleared): binned, not binned for a render area off the window's corner, not
+ * binned since a pass's visibility streams overran a pipe (CommandQueue::checkVsc: binning off for the queue's life),
+ * not binned for binning not asked for (hakios_metal_cb_set_gmem_binning) */
+void hakios_metal_binning_stats(uint64_t out[4]);
 /* kGmemVerifyStatics (metal_gmem_off 1 << 27): draws whose static group, found by its key, held other words than the
  * draw's own -- since the last call; *checked the draws compared, first the first difference's description */
 uint64_t hakios_metal_draw_static_mismatch(uint64_t *checked, char *first, size_t size);

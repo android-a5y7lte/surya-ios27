@@ -1077,6 +1077,14 @@ int hakios_metal_cb_draw_time(hakios_metal_cb* cb, unsigned i, const char** name
     return int(cb->drawTimes.size());
 }
 
+uint64_t hakios_metal_cb_draw_samples(hakios_metal_cb* cb, unsigned i, unsigned* over) {
+    syncOne(cb);
+    if (cb->drawTimes.empty()) cb->drawTimes = cb->cb->drawTimes();
+    if (i >= cb->drawTimes.size()) return ~0ull;
+    if (over) *over = cb->drawTimes[i].samplesOver;
+    return cb->drawTimes[i].samples;
+}
+
 unsigned hakios_metal_cb_binned_passes(hakios_metal_cb* cb) {
     syncOne(cb);
     return cb->cb->counts().binnedPasses;

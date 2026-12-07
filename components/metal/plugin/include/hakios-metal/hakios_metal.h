@@ -600,6 +600,9 @@ void hakios_metal_cb_set_null_fs_textures(hakios_metal_cb *cb, int on);
  * has completed, draw I's program name (valid while CB lives) and microseconds; the count is returned, -1 past them */
 void hakios_metal_cb_set_profile_draws(hakios_metal_cb *cb, int on);
 int hakios_metal_cb_draw_time(hakios_metal_cb *cb, unsigned i, const char **name, double *us);
+/* ...and the samples the fragments of a timed draw (one of a sysmem pass, metal_fps=draws) and the *OVER - 1 after it
+ * wrote together; ~0 when not known (the hardware copies the count at every other snapshot only) */
+uint64_t hakios_metal_cb_draw_samples(hakios_metal_cb *cb, unsigned i, unsigned *over);
 /* draw I's pass (an index of hakios_metal_cb_pass_time's) and the pixels it can touch, X0 Y0 X1 Y1; -1 past them */
 int hakios_metal_cb_draw_place(hakios_metal_cb *cb, unsigned i, unsigned *pass, unsigned area[4]);
 void hakios_metal_cb_gmem_counts(hakios_metal_cb *cb, unsigned *passes, unsigned *tiles);

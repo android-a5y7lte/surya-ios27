@@ -496,6 +496,27 @@ void CommandBuffer::drawStamp(uint32_t slot) {
                            uint32_t(at >> 32)};
     stream_.packet(a6xx::CP_REG_TO_MEM, w, 3);
     use(*drawStamps_, true);
+    // ...and before each timed draw the running sample count (ZPASS_DONE's copy, an occlusion query's snapshot): a
+    // draw's samples are the next one's snapshot less its own -- what its fragments covered, to tell a full-screen
+    // layer from one over a widget (the viewport says the whole screen for both). One snapshot a draw and no wait:
+    // with a second after each draw every second one stayed 0, and waiting on it as render.cpp's queries do hung the
+    // GPU (phone, 12-07). Even so only every other ZPASS_DONE copies (begin and end of a pair, by the hardware's
+    // count of them): a snapshot that landed is taken to the next that did, over the draws between (drawTimes)
+    if ((slot & 1) != 0) return;
+    if (drawSamples_ == nullptr) {
+        std::string why;
+        drawSamples_ = queue_.takeBuffer(8 * kMaxProfiledDraws, &why);
+        if (drawSamples_ == nullptr) return;
+        memset(drawSamples_->contents(), 0, 8 * kMaxProfiledDraws);
+        keep(drawSamples_);
+    }
+    const uint64_t s = drawSamples_->gpuAddress() + 4ull * slot;   // (slot / 2 draws, 8 bytes each)
+    const uint32_t control = a6xx::A6XX_RB_SAMPLE_COUNT_CONTROL_COPY, addr[2] = {uint32_t(s), uint32_t(s >> 32)};
+    stream_.registers(a6xx::REG_A6XX_RB_SAMPLE_COUNT_CONTROL, &control, 1);
+    stream_.registers(a6xx::REG_A6XX_RB_SAMPLE_COUNT_ADDR, addr, 2);
+    const uint32_t e = a6xx::eventWrite0(a6xx::ZPASS_DONE, false);
+    stream_.packet(a6xx::CP_EVENT_WRITE, &e, 1);
+    use(*drawSamples_, true);
 }
 
 std::vector<CommandBuffer::DrawTime> CommandBuffer::drawTimes() const {
@@ -505,6 +526,18 @@ std::vector<CommandBuffer::DrawTime> CommandBuffer::drawTimes() const {
     for (size_t i = 0; i < out.size(); i++) {
         const int32_t s = out[i].slot;
         out[i].us = s >= 0 && t[2 * s + 1] > t[2 * s] ? double(t[2 * s + 1] - t[2 * s]) / 19.2 : 0.0;
+        if (s >= 0 && drawSamples_ != nullptr) {
+            const auto* c = static_cast<const uint64_t*>(drawSamples_->contents());
+            out[i].samplesAt = c[s];
+            if (c[s] != 0) {
+                uint32_t k = uint32_t(s) + 1;
+                while (k < timedDraws_ && c[k] == 0) k++;
+                if (k < timedDraws_ && c[k] >= c[s]) {
+                    out[i].samples = c[k] - c[s];
+                    out[i].samplesOver = k - uint32_t(s);
+                }
+            }
+        }
     }
     return out;
 }

@@ -7983,7 +7983,16 @@ hm_fps_note(BOOL present, double gpu, double latency, hakios_metal_cb *cb)
 							break;
 						}
 						if (pass == slow) {
-							hm_print("fps: ...   %s %.0f us over %ux%u at (%u,%u)\n", name, dus, area[2] - area[0] + 1, area[3] - area[1] + 1, area[0], area[1]);
+							unsigned over = 0;
+							const uint64_t got = hakios_metal_cb_draw_samples(cb, i, &over);
+							const double of = (double)(area[2] - area[0] + 1) * (area[3] - area[1] + 1);
+							char cover[96] = "";
+							if (got != ~0ull && over != 0 && of > 0) {
+								snprintf(cover, sizeof cover, ", %llu samples with the next %u: %.2f areas", (unsigned long long)got, over - 1,
+									 (double)got / of);
+							}
+							hm_print("fps: ...   %s %.0f us over %ux%u at (%u,%u)%s\n", name, dus, area[2] - area[0] + 1, area[3] - area[1] + 1,
+								 area[0], area[1], cover);
 						}
 					}
 				}

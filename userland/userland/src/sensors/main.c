@@ -65,6 +65,27 @@ static int q_pump(void)
 
 static const struct sns_link_ops ops = { q_send, q_pump };
 
+/*
+ * The main loop's wait: a read that blocks until the DSP's next message (or the driver's one second without any, then
+ * EAGAIN), instead of a 2 ms sleep between non-blocking reads -- 500 wakeups a second whatever came in, 6 % of a core
+ * with the phone at rest (ptop, 12-08), where the streams themselves are 15-100 messages a second. Nothing in
+ * sns_tick() needs a finer clock than its messages or half a second (orient_repost, add_missing). The request/answer
+ * exchanges (sns_link's pump) keep the descriptor non-blocking: only this one read is made blocking.
+ */
+static int q_pump_wait(void)
+{
+	const int flags = fcntl(fd, F_GETFL);
+	int r;
+
+	if (flags < 0 || fcntl(fd, F_SETFL, flags & ~O_NONBLOCK) < 0) {
+		usleep(2000);
+		return 0;
+	}
+	r = q_pump();
+	fcntl(fd, F_SETFL, flags);
+	return r;
+}
+
 /* One run of the client: 0 when this boot has no sensors (no /dev/hakios-qrtr: sns=2 not given), 1 when it ended. */
 static int run(void)
 {
@@ -91,7 +112,11 @@ static int run(void)
 	sns_service(l.node, l.port);
 	start = time(NULL);
 	while (sns_wanted() && !sns_done()) {
-		if (q_pump() <= 0)
+		const int r = q_pump();
+
+		if (r == 0)
+			q_pump_wait();
+		else if (r < 0)
 			usleep(2000);
 		sns_tick(&ops);
 		if (time(NULL) - start > 3600)

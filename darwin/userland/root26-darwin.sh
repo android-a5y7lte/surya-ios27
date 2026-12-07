@@ -61,6 +61,9 @@ pac_strip "$OBJ/rwtouch"
 # trail: the kernel's messages saved to the data volume every minute (a trail for freezes)
 $DYN -o "$OBJ/trail" "$US/src/trail.c"
 pac_strip "$OBJ/trail"
+# ptop: processor time per process over some seconds (no top(1) in the image), for job lists and SSH
+$DYN -o "$OBJ/ptop" "$US/src/ptop.c"
+pac_strip "$OBJ/ptop"
 # the Pixel 4a's sensors (boot-args fastrpc=1 sns=2): the DSP's sensors process attached and its files served
 # (src/fastrpc: Yofuness/ios-sunfish's fastrpc.c, MIT), and its samples read and handed to the kernel's hw.sensors
 # (src/sensors: Yofuness/ios-sunfish's phone/sensors, MIT)
@@ -151,6 +154,7 @@ for f in ${EXTRA_BIN:-}; do
 done
 cp "$OBJ/rwtouch" "$T/bin/rwtouch"
 cp "$OBJ/trail" "$T/bin/trail"
+cp "$OBJ/ptop" "$T/bin/ptop"
 cp "$OBJ/hakios-fastrpc" "$OBJ/hakios-sensors" "$T/bin/"
 cp "$OBJ/apfsrw_test" "$T/bin/apfsrw_test"
 "$LDID" -S "$T/bin/apfsrw_test"

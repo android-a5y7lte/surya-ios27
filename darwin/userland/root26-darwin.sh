@@ -73,6 +73,12 @@ pac_strip "$OBJ/hakios-sensors"
 # the read-write APFS volume tried through the system calls against a model (userland/src/apfsrw_test.c)
 $DYN -o "$OBJ/apfsrw_test" "$US/src/apfsrw_test.c"
 pac_strip "$OBJ/apfsrw_test"
+# XTRA, Qualcomm's predicted orbits, fetched for the modem's GNSS receiver and given to the kernel (darwin/userland/xtra_fetch.m)
+$DYN -fobjc-arc -framework Foundation -o "$OBJ/xtra_fetch" "$RN/userland/xtra_fetch.m"
+pac_strip "$OBJ/xtra_fetch"
+# the system's sleep from a shell (darwin/userland/pm_test.c: what keeps it awake, sleep now, a wake asked for)
+$DYN -Wall -Wextra -framework CoreFoundation -framework IOKit -o "$OBJ/pm_test" "$RN/userland/pm_test.c"
+pac_strip "$OBJ/pm_test"
 # the flashlight as an application reaches it, through AVFlashlight (rc.jobs.torch; darwin/userland/torch_test.c)
 $DYN -framework CoreFoundation -lobjc -o "$OBJ/torch_test" "$RN/userland/torch_test.c"
 pac_strip "$OBJ/torch_test"
@@ -150,6 +156,9 @@ cp "$OBJ/apfsrw_test" "$T/bin/apfsrw_test"
 "$LDID" -S "$T/bin/apfsrw_test"
 cp "$OBJ/torch_test" "$T/bin/torch_test"
 cp "$OBJ/var_store_guard" "$T/bin/var_store_guard"
+cp "$OBJ/xtra_fetch" "$T/bin/xtra_fetch"
+cp "$OBJ/pm_test" "$T/bin/pm_test"
+"$LDID" -S "$T/bin/pm_test"
 cp "$OBJ/record_test" "$T/bin/record_test"
 cp "$OBJ/hakios-bluetool" "$T/bin/hakios-bluetool"
 cp "$OBJ/hakios-drop" "$T/bin/hakios-drop"
@@ -575,7 +584,7 @@ echo "/hakios/lib/libhakios-locationd.dylib locationd" >> $T/etc/inject.conf
 # saves written in the order it is read, so it reads back at launch (darwin/userland/inject_weather.c; WeatherCore's
 # part in every one of them, Weather's own only in Weather)
 echo "/hakios/lib/libhakios-weather.dylib Weather WeatherWidget WeatherIntents WeatherAppIntents WeatherDiagnosticExtension WeatherPoster Fitness" >> $T/etc/inject.conf
-# STOREFRONT=1: the App Store's SAP (Mescal) signature from the host's sapd, and a storefront answered, so the
+# STOREFRONT=1: the App Store's SAP (Mescal) signature from sapd on the phone, and a storefront answered, so the
 # storefront-token request is signed and amp-api returns the catalog (components/apple-id/src/inject_store.c, inject_mescal.m).
 # STORE_FROM_VAR=1 puts the store library in /var instead, with a copy of it in var.skel so it is always
 # there at the first exec. /var is writable and kept across runs, so the library can be replaced over SSH
@@ -734,7 +743,16 @@ cat > $T/etc/rc.jobs <<'EOF'
 EOF
 fi
 # (first: /private/var saved as the run ends, with boot-arg var_store=1; without it var_store ends at once)
-{ echo "/hakios/bin/var_store watch &"; [ -z "$VAR_STORE_GUARD" ] || echo "/hakios/bin/var_store_guard &"; echo "/var/jb/bin/sh /var/jb/prep.sh &"; [ -n "${SAPD_RC:-}" ] && echo "/usr/local/sapd >> /var/sapd.log &" && echo "/private/var/hakios/sapd >> /var/sapd.log &"; cat $T/etc/rc.jobs; } > $T/etc/rc.jobs.new && mv $T/etc/rc.jobs.new $T/etc/rc.jobs
+# (then the package manager's prefix made ready, as 16.5's job lists did: prep.sh runs usr/libexec/firmware, which puts
+#  "firmware 27.2" and the cy+ packages into dpkg's database -- what most tweaks depend on ("Depends: firmware (>= 15.0)"),
+#  and which no job of iOS 27 ran, so apt called every such package not installable -- and registers the prefix's own
+#  applications; with the image made JB=0 there is no /var/jb, the exec fails and nothing else changes)
+# (the job runner, init.c run_command, is not a shell: a line is words and an optional final "&", with ">> FILE"
+#  the one redirect; no "[ -x ]", no env prefix. sapd is a plain program whose output is appended to /var; it
+#  sets its own HOME to /usr/local/sapd-home, since the runner forces HOME=/var/mobile. The system image places
+#  sapd on the flash with SAPD_DIR, so the line is harmless when it is absent: exec fails and the store falls back.
+#  xtra_fetch waits, at a minute's pace, for the modem's GNSS receiver, which is there with modem=1 alone.)
+{ echo "/hakios/bin/var_store watch &"; [ -z "$VAR_STORE_GUARD" ] || echo "/hakios/bin/var_store_guard &"; echo "/var/jb/bin/sh /var/jb/prep.sh &"; [ -n "${SAPD_RC:-}" ] && echo "/usr/local/sapd >> /var/sapd.log &" && echo "/private/var/hakios/sapd >> /var/sapd.log &"; echo "/hakios/bin/xtra_fetch >> /var/xtra.log &"; cat $T/etc/rc.jobs; } > $T/etc/rc.jobs.new && mv $T/etc/rc.jobs.new $T/etc/rc.jobs
 # The image is what somebody would be handed to run this on a second phone, and two of the things put in it
 # are secrets: the Wi-Fi network's name and passphrase, and this machine's ssh keys. One small file each in
 # an image of megabytes: said here, and the image is then readable by its owner alone.

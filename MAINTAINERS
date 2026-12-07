@@ -140,6 +140,7 @@ F:	userland/
 F:	init/
 F:	lib/
 F:	components/apple-id/
+F:	tools/sapd/
 F:	components/location/
 F:	components/statusbar/
 F:	components/tweaks/
@@ -257,6 +258,7 @@ F:	drivers/board/scmi_perf.c
 F:	drivers/board/ddr.c
 F:	drivers/board/bench.c
 F:	drivers/board/cputop.c
+F:	drivers/iokit/MiniIOReport.cpp
 T:	workbench/cpufreq_driver_test.c
 T:	workbench/scmi_perf_test.c
 T:	workbench/ddr_driver_test.c
@@ -274,6 +276,7 @@ F:	include/board/nas.h
 T:	workbench/cell_driver_test.c
 T:	workbench/mpss_driver_test.c
 T:	workbench/nas_test.c
+T:	workbench/loc_xtra_test.c
 T:	workbench/qmi/run.sh
 K:	mpss=; modem=; gnss
 

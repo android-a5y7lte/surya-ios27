@@ -10,6 +10,7 @@
 #include <cstring>
 #if defined(__APPLE__)
 #include <pthread/qos.h>
+#include <pthread.h>
 #endif
 
 namespace hakios::metal {
@@ -901,10 +902,10 @@ void CommandQueue::submit(std::shared_ptr<CommandBuffer> cb) {
 
 void CommandQueue::waiter(const std::shared_ptr<bool>& orphaned) {
 #if defined(__APPLE__)
-    // At the class Metal delivers completions at (user-interactive), not the default the thread was made with: the
-    // window server's frames wait on these, and early in a boot, with every daemon busy, a default thread came seconds
-    // late -- backboardd's commits completed 1-2 s after their commit with the GPU done in milliseconds (2026-12-06).
-    (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    // At the class Metal's own completion thread has. Made by std::thread it had the default one, and in the Control
+    // Center's closing, every core busy with the animation, it went without a core for some 350 ms: the window
+    // server's buffers had run in 11-18 ms each, and their completions all came at once at the end of that.
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
 #endif
     std::unique_lock<std::mutex> g(lock_);
     for (;;) {

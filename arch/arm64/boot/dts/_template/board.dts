@@ -339,6 +339,8 @@
 		// speed-index = <14>;             // the link raised to 3,000,000 baud (QCA command 0xfc48, the serial engine's
 		//                                 // clock 96 MHz) before the firmware, and the NVM told so: what audio needs.
 		//                                 // Needs nvm-baud-byte. Left out: 115200 (bt_speed=0 keeps 115200 too)
+		// interrupt = <604>;              // the serial engine's GIC SPI (its dt node: GIC_SPI 604): once the controller is
+		//                                 // Darwin's the receive waits on it. Left out: the FIFO polled every 100 us
 		// firmware = "fw-bt";          // the small image's directory with the controller's firmware (default fw)
 		// rampatch = "msbtfw11.mbn";   // the patch to its ROM, from the phone's own vendor/firmware (bt_fw=0: not sent)
 		// nvm = "msnv11.bin";          // its configuration, sent after the patch; without either the ROM runs as it is

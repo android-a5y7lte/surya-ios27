@@ -314,6 +314,8 @@ struct hakios_board {
 		uint32_t tlmm;                  /* the TLMM tile the UART's pins are in; 0: pins { }'s */
 		uint8_t speed_index;            /* QCA speed index the link is raised to before the firmware (14: 3,000,000 baud from
 		                                 * a 96 MHz source); 0: it stays at 115200 */
+		uint16_t interrupt;             /* the serial engine's GIC SPI (dt: GIC_SPI N): the receive waits on it once the
+		                                 * controller is Darwin's; 0: the receive polls the FIFO every 100 us */
 		uint8_t supply_count;
 		const char *supplies[8], *rf_clock;
 		uint16_t supply_mv[8];

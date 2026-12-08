@@ -150,7 +150,7 @@ BOARD_SCHEMA = {
                   'clock_source': (int, True), 'vote_register': (int, True), 'votes': ([int], True),
                   'uart_pins': ([int], True), 'uart_function': (int, True), 'enable_ppid': (int, False),
                   'sw_ctrl': (int, False), 'supplies': ([str], False), 'supply_mv': ([int], False), 'rf_clock': (str, False),
-                  'power': (str, False), 'tlmm': (int, False), 'nvm_baud_byte': (int, False), 'speed_index': (int, False),
+                  'power': (str, False), 'tlmm': (int, False), 'nvm_baud_byte': (int, False), 'speed_index': (int, False), 'interrupt': (int, False),
                   'firmware': (str, False), 'rampatch': (str, False), 'nvm': (str, False)},
     'bt_wcn6750': {'serial_engine': (int, True), 'wrapper': (int, True)},
     'speaker': {'sda': (int, True), 'scl': (int, True), 'addresses': ([int], True), 'interrupts': ([int], True),
@@ -1118,7 +1118,7 @@ def table_text(socs, boards):
         if bt:
             out.append('\t\t.bluetooth = {')
             for key in ('serial_engine', 'wrapper', 'clock_source', 'vote_register', 'uart_function', 'enable_ppid', 'sw_ctrl',
-                        'tlmm', 'nvm_baud_byte', 'speed_index'):
+                        'tlmm', 'nvm_baud_byte', 'speed_index', 'interrupt'):
                 if key in bt:
                     out.append(f'\t\t\t.{key} = {bt[key]:#x},')
             if bt.get('power') == 'pulses':

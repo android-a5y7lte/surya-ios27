@@ -624,6 +624,49 @@ struct smp2p_smem_item {
 } __attribute__((packed));
 
 
+/*
+ * The modem's GLINK interrupt (sm7150.dtsi remoteproc_mpss glink-edge: GIC_SPI 449, rising edge): it rings when it has put
+ * something in the FIFO. The service loop slept 5 ms and looked, 200 times a second for as long as the phone ran (2026-12-08,
+ * kern.hakios.wakewho); now it sleeps until the ring or its 50 ms tick, whichever comes first. Without the interrupt
+ * (not attached, or never rung) the tick still looks: 20 times a second.
+ */
+#define GLINK_MODEM_INTID       (32 + 449)
+extern kern_return_t gic_v3_spi_attach(uint32_t intid, bool edge, void (*handler)(void *context, uint32_t intid), void *context);
+extern uint64_t gic_v3_spi_count(uint32_t intid);
+static int glink_ring_chan;
+static int glink_ring_state;            /* 0 not tried, 1 attached, -1 could not be */
+static volatile uint32_t glink_rung;
+
+static void
+glink_ring(void *context __unused, uint32_t intid __unused)
+{
+	glink_rung = 1;
+	thread_wakeup(&glink_ring_chan);
+}
+
+/* until the modem rings or DEADLINE, whichever comes first */
+static void
+glink_ring_wait(uint64_t deadline)
+{
+	if (glink_ring_state == 0) {
+		kern_return_t kr = gic_v3_spi_attach(GLINK_MODEM_INTID, true, glink_ring, NULL);
+
+		glink_ring_state = kr == KERN_SUCCESS ? 1 : -1;
+		hakios_say("mpss: the modem's GLINK interrupt %u %s\n", GLINK_MODEM_INTID,
+		    kr == KERN_SUCCESS ? "attached: the service loop sleeps until it rings" : "NOT attached: looked at every 50 ms");
+	}
+	if (mach_absolute_time() >= deadline) {
+		return;
+	}
+	assert_wait_deadline(&glink_ring_chan, THREAD_UNINT, deadline);
+	if (glink_rung) {
+		clear_wait(current_thread(), THREAD_AWAKENED);
+	} else {
+		thread_block(THREAD_CONTINUE_NULL);
+	}
+	glink_rung = 0;
+}
+
 static void
 sweet_apcs_kick(uint32_t bit)
 {
@@ -8386,12 +8429,18 @@ mpss_run(void)
 			/* Fast poll loop: 50 ms ticks = 20 Hz */
 			for (int tick = 1;; tick = (tick >= 1000000) ? 201 : tick + 1) {      /* no end: the modem is polled for as long as the phone runs */
 				g_events_second = (uint32_t)(tick / 20);
-				for (int sub = 0; sub < 10; sub++) {
-					sleep_ms(5);
-					if (g_glink.ready && !g_modem_crashed) {
-						sweet_glink_poll();
-						sweet_tftp_pump();
-					}
+				/* the 50 ms tick's GLINK looks: when the modem rings (glink_ring_wait), and at the tick anyway */
+				{
+					uint64_t tick_end;
+
+					clock_interval_to_deadline(50, NSEC_PER_MSEC, &tick_end);
+					do {
+						glink_ring_wait(tick_end);
+						if (g_glink.ready && !g_modem_crashed) {
+							sweet_glink_poll();
+							sweet_tftp_pump();
+						}
+					} while (mach_absolute_time() < tick_end);
 				}
 
 				if (g_modem_crashed || g_wlan_crashed) {
@@ -8534,6 +8583,8 @@ sweet_mpss_status(char *buf, size_t buflen)
 	} while (0)
 
 	BPRINTF("mpss: %s\n", report);
+	BPRINTF("GLINK interrupt %u: %s, rung %llu times\n", GLINK_MODEM_INTID,
+	    glink_ring_state == 1 ? "attached" : glink_ring_state < 0 ? "NOT attached" : "not yet", gic_v3_spi_count(GLINK_MODEM_INTID));
 	if (g_glink.ready) {
 		BPRINTF("GLINK: v_sent=%d v_ack_rx=%d v_ack_tx=%d | tx_head=%u tx_tail=%u rx_head=%u rx_tail=%u\n",
 		    g_glink.version_sent, g_glink.version_ack_received, g_glink.version_ack_sent,

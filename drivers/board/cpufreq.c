@@ -15,6 +15,7 @@
  * Register layouts: board/cpufreq_hw.h (Linux drivers/cpufreq/qcom-cpufreq-hw.c, both of its variants). A group
  * whose hardware is not in charge of its clock (the block's enable bit clear) is left alone, as Linux leaves it.
  */
+#include <kern/sched_prim.h>
 #include <kern/clock.h>
 #include <kern/thread.h>
 #include <libkern/libkern.h>
@@ -453,6 +454,16 @@ llcc_quiesce(void)
 #define PARK_BUSY               85              /* % busy of the least busy big core: every big core is taken */
 #define PARK_CALM               60              /* % busy of the least busy big core under which the small ones go again */
 #define PARK_CALM_TIMES         8               /* ... that many looks in a row (64 ms) */
+/*
+ * The look slows to SLOW_MS once nothing happens -- every core under SLOW_BUSY % for SLOW_LOOKS looks, the interface still,
+ * no parking to watch -- and a hint (hakios_cpufreq_hint) brings the next look at once. At PARK_MS all along it was 125
+ * wakes a second per big core on an idle home screen, the governor's own (2026-12-09, kern.hakios.wakewho, cpuidle=0x7e).
+ */
+#define SLOW_MS                 64
+#define SLOW_BUSY               25
+#define SLOW_LOOKS              8
+static int park_chan;                   /* (the look's wait: a hint ends it) */
+static volatile bool park_slow;         /* the look waits SLOW_MS, and a hint is to wake it */
 extern void sched_perfcontrol_update_recommended_cores(uint32_t recommended_cores);
 extern bool ml_cpu_idle_time(int cpu_id, uint64_t *idle);    /* osfmk/arm64/machine_routines.c (patches/0002) */
 
@@ -614,6 +625,11 @@ void
 hakios_cpufreq_hint(void)
 {
 	os_atomic_store(&gov_hint_at, mach_absolute_time(), relaxed);
+	__builtin_arm_dmb(11);
+	if (park_slow) {
+		park_slow = false;
+		thread_wakeup(&park_chan);
+	}
 }
 
 /* a look: BUSY the share of the last look each core was busy, in percent */
@@ -689,7 +705,7 @@ park_thread(void *arg __unused, wait_result_t wr __unused)
 {
 	const ml_topology_info_t *topology = ml_get_topology_info();
 	uint64_t idle_before[MAX_CPUS] = { 0 }, then = mach_absolute_time(), said = then, ten;
-	uint32_t big = 0, all = 0, calm = 0;
+	uint32_t big = 0, all = 0, calm = 0, still = 0;
 	bool parked;
 
 	for (unsigned int i = 0; i < topology->num_cpus && i < MAX_CPUS && i < 32; i++) {
@@ -717,10 +733,26 @@ park_thread(void *arg __unused, wait_result_t wr __unused)
 		printf("cpufreq: small cores %#x parked while the big ones (%#x) have room (park_small=0: not)\n", all & ~big, big);
 	}
 	for (;;) {
-		uint64_t now, least = 100;
+		uint64_t now, least = 100, most = 0;
 		uint32_t busy_of[32] = { 0 };
 
-		delay_for_interval(PARK_MS, NSEC_PER_MSEC);
+		if (still >= SLOW_LOOKS && !parking) {
+			uint64_t hint;
+
+			assert_wait_timeout(&park_chan, THREAD_UNINT, SLOW_MS, NSEC_PER_MSEC);
+			park_slow = true;
+			__builtin_arm_dmb(11);
+			hint = os_atomic_load(&gov_hint_at, relaxed);
+			if (hint != 0 && mach_absolute_time() - hint < gov_hint_span) {
+				park_slow = false;
+				clear_wait(current_thread(), THREAD_AWAKENED);
+			} else {
+				thread_block(THREAD_CONTINUE_NULL);
+			}
+			park_slow = false;
+		} else {
+			delay_for_interval(PARK_MS, NSEC_PER_MSEC);
+		}
 		now = mach_absolute_time();
 		for (unsigned int i = 0; i < topology->num_cpus && i < MAX_CPUS && i < 32; i++) {
 			uint64_t idle = 0, busy;
@@ -731,6 +763,7 @@ park_thread(void *arg __unused, wait_result_t wr __unused)
 			busy = (now - then) > (idle - idle_before[i]) ? (now - then) - (idle - idle_before[i]) : 0;
 			idle_before[i] = idle;
 			busy_of[i] = (uint32_t)MIN(100, 100 * busy / (now - then));
+			most = MAX(most, busy_of[i]);
 			if ((big >> i) & 1) {
 				least = MIN(least, 100 * busy / (now - then));
 			}
@@ -739,6 +772,11 @@ park_thread(void *arg __unused, wait_result_t wr __unused)
 		park_stat.looks++;
 		if (gov_on) {
 			gov_look(busy_of);
+		}
+		{
+			const uint64_t hint = os_atomic_load(&gov_hint_at, relaxed);
+
+			still = most < SLOW_BUSY && !(hint != 0 && now - hint < gov_hint_span) ? still + 1 : 0;
 		}
 		if (!parking) {
 			/* (no parking: the governor alone) */

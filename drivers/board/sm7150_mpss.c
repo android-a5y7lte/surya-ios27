@@ -4125,7 +4125,7 @@ wp_scan_setup(void)
 			return false;
 		}
 	}
-	n = wp_cmd(c, 0x3003, 79, &num, 4);             /* SCAN_CHAN_LIST, every channel passive */
+	n = wp_cmd(c, 0x3003, 79, &num, 4);             /* SCAN_CHAN_LIST: passive on DFS and 2.4 GHz 12-13, probed elsewhere */
 	{
 		uint16_t al = (uint16_t)(WP_NCHAN * 28), tg = 18;
 
@@ -4140,7 +4140,14 @@ wp_scan_setup(void)
 		memset(ch, 0, sizeof(ch));
 		ch[0] = wp_chans[k];
 		ch[1] = wp_chans[k];
-		ch[3] = (g5 ? 0u : 1u) | (1u << 7) | (1u << 11) | (1u << 12) | (dfs ? (1u << 10) : 0);
+		/*
+		 * WMI_CHAN_FLAG_PASSIVE (bit 7) only where a probe may not be sent without hearing an AP first: the DFS
+		 * channels and 2.4 GHz 12-13 (not allowed actively in the US); every channel was passive, so a scan
+		 * listened 150 ms on each of the 38 and missed APs that beacon slowly (as Linux/Android: active elsewhere).
+		 */
+		bool passive = dfs || (wp_chans[k] >= 2467 && wp_chans[k] <= 2472);
+
+		ch[3] = (g5 ? 0u : 1u) | (passive ? (1u << 7) : 0) | (1u << 11) | (1u << 12) | (dfs ? (1u << 10) : 0);
 		ch[4] = 0u | (40u << 8) | (40u << 16);
 		ch[5] = 0u | (40u << 8);
 		wp_tlv(c, &n, 80, ch, 24);
@@ -4187,8 +4194,14 @@ wp_scan_setup(void)
 		wp_tlv(c, &n, 128, arp, 16);
 		(void)wp_wmi("sta keepalive", c, n);
 	}
-	for (unsigned k = 0; k < 3; k++) {                      /* STA_POWERSAVE_PARAM: rx wake policy 0, tx wake threshold 1, pspoll count 0 */
-		uint32_t pp[3] = { 0, k, k == 1 ? 1u : 0u };
+	/*
+	 * STA_POWERSAVE_PARAM as ath10k sets them: rx wake policy (0) WAKE, tx wake threshold (1) ALWAYS (1), pspoll
+	 * count (2) NO_MAX (0), and the inactivity time (3) the radio stays awake after traffic before sleeping again,
+	 * 200 ms (Android's gDataInactivityTimeout; ath10k: the firmware doesn't like 0). Not the cause of the 5 GHz
+	 * power save loss (NOTES, 2026-12-08).
+	 */
+	for (unsigned k = 0; k < 4; k++) {
+		uint32_t pp[3] = { 0, k, k == 1 ? 1u : k == 3 ? 200u : 0u };
 
 		(void)wp_wmi("sta ps param", c, wp_cmd(c, 0x9002, 109, pp, 12));
 	}
@@ -4241,23 +4254,34 @@ wp_scan(void)
 		s[8] = 500;
 		s[12] = 20000;
 		s[13] = 5;
-		s[14] = 0x31;                                             /* CHAN_STAT_EVENT | PASSIVE (inverted probe filter) */
+		/*
+		 * Active (ath10k's start_scan with mac80211's wildcard SSID): broadcast probes on the channels the list
+		 * allows (the firmware keeps the passive ones passive), CHAN_STAT_EVENT | FILTER_PROBE_REQ. It was
+		 * PASSIVE (0x31) everywhere: one scan took 8-25 s connected (150 ms a channel plus the home channel's rest).
+		 */
+		s[14] = 0x30;
 		s[16] = WP_NCHAN;
-		s[17] = 1;
+		s[17] = 1;                                                /* one BSSID: broadcast */
+		s[18] = 1;                                                /* one SSID: the wildcard (length 0) */
 		s[20] = 3;
 		n = wp_cmd(c, 0x3001, 77, s, 100);
 		for (unsigned k = 0; k < WP_NCHAN; k++) {
 			f[k] = wp_chans[k];
 		}
 		wp_tlv(c, &n, 16, f, (uint16_t)sizeof(f));
-		wp_tlv(c, &n, 19, NULL, 0);
+		{
+			uint32_t wildcard[9];                             /* struct wmi_ssid: length, 32 bytes */
+
+			memset(wildcard, 0, sizeof(wildcard));
+			wp_tlv(c, &n, 19, wildcard, (uint16_t)sizeof(wildcard));
+		}
 		wp_tlv(c, &n, 19, bc, 8);
 		wp_tlv(c, &n, 17, NULL, 0);
 		if (!wp_wmi("start scan", c, n)) {
 			return;
 		}
 	}
-	ev("WMI: scan started (passive)");
+	ev("WMI: scan started");
 	for (unsigned t = 0; t < 25000 && !wp.scan_done; t += 10) {
 		wp_poll();
 		sleep_ms(10);
@@ -4773,14 +4797,18 @@ jn_vdev_start(void)
 {
 	uint8_t c[128];
 	uint32_t v[18], n;
-	bool g5 = jn.mhz > 4900, dfs = jn.mhz >= 5260 && jn.mhz <= 5720;
+	bool g5 = jn.mhz > 4900;
 	uint32_t mode = g5 ? 0u : 1u;                           /* 11A / 11G */
 	uint32_t ch[6];
 
 	if (!swu_no_ht && swu_ie_find(wp.bss[jn.bss].ie, wp.bss[jn.bss].ie_len, 45) != NULL) {
 		mode = g5 ? 4u : 5u;                            /* MODE_11NA_HT20 / MODE_11NG_HT20: the peer is associated as an HT peer */
 	}
-	ch[0] = jn.mhz; ch[1] = jn.mhz; ch[2] = 0; ch[3] = mode | (dfs ? (1u << 10) : 0);
+	/*
+	 * No WMI_CHAN_FLAG_DFS for a station: ath10k_vdev_start_restart sets chan_radar for an AP vdev only. (Not the
+	 * cause of the 5 GHz power save loss either, NOTES 2026-12-08.)
+	 */
+	ch[0] = jn.mhz; ch[1] = jn.mhz; ch[2] = 0; ch[3] = mode;
 	ch[4] = 0u | (40u << 8) | (40u << 16); ch[5] = 0u | (40u << 8);
 	memset(v, 0, sizeof(v));
 	n = wp_cmd(c, 0x5003, 88, v, 72);
@@ -5981,7 +6009,17 @@ ew_a80211(bool set, struct sweet_a80211req *rq)
 			}
 			err = 0;
 			if (nt_us() - g_last_scan_us >= 20000000ull && (up || g_wlan_thread_running)) {
-				g_scan_req = 1;                         /* the service loop scans and then posts SCAN_DONE (connected or not) */
+				/*
+				 * The cache is old: the service loop scans again. With networks cached the answer is the cache at once
+				 * and the scan only refreshes it (2: no SCAN_DONE after it) -- Settings' Wi-Fi page asks again every
+				 * ~10 s and showed nothing for the whole scan (8-25 s, 2026-12-08); with none, the answer waits for it (1).
+				 */
+				if (wp.nbss > 0) {
+					g_scan_req = 2;
+					ew_a80211_event(10, NULL, 0);
+				} else {
+					g_scan_req = 1;
+				}
 			} else {
 				ew_a80211_event(10, NULL, 0);           /* the cache is fresh enough (or there is no service loop to scan for us) */
 			}
@@ -7078,11 +7116,13 @@ wlan_station_loop(void)
 			if (!wp.scan_done) {
 				break;
 			}
+			g_last_scan_us = nt_us();
 			if (g_scan_req != 0) {
-				/* (wifid asked for this one while not connected: its answer is this scan) */
+				/* (wifid asked for this one while not connected: its answer is this scan, unless the cache answered) */
+				if (g_scan_req == 1) {
+					ew_a80211_event(10, NULL, 0);
+				}
 				g_scan_req = 0;
-				g_last_scan_us = nt_us();
-				ew_a80211_event(10, NULL, 0);
 			}
 			found = jn_read_conf() && jn_pick();
 			if (!found && g_no_conf && !g_ujoin_valid) {
@@ -7189,15 +7229,21 @@ wlan_station_loop(void)
 				rc_phase = 0;
 			}
 			if (g_scan_req != 0) {
+				const uint32_t req = g_scan_req;
+				const uint64_t t0 = nt_us();
+
 				g_scan_req = 0;
+				g_last_scan_us = t0;            /* requests during the scan get the cache, not a second scan right after */
 				for (unsigned k = 0; k < wp.nbss; k++) {
 					wp.bss[k].seen = 0;
 				}
 				wp_scan();
 				wp_bss_prune();
 				g_last_scan_us = nt_us();
-				ev("EW: scan on request: %u networks", wp.nbss);
-				ew_a80211_event(10, NULL, 0);
+				ev("EW: scan on request: %u networks in %llu ms", wp.nbss, (unsigned long long)((g_last_scan_us - t0) / 1000));
+				if (req == 1) {
+					ew_a80211_event(10, NULL, 0);
+				}
 			}
 			sleep_ms(2);
 			if (nt_us() >= next_mon) {

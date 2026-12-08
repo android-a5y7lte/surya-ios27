@@ -25,6 +25,9 @@ extern void             psci_smp_stop_others(void);
 extern void             psci_smp_stop_here(void);
 
 /* The system's sleep, on the boot processor (GenericARMCPU::quiesceCPU()); and a wake asked for, in mach_absolute_time() */
+extern int64_t          psci_smp_cpu_suspend(uint32_t power_state);
+extern int64_t          psci_smp_features(uint32_t function);
+extern void             gic_v3_irq_cpu_resume(void);
 extern void             psci_smp_cpu_sleep(void) __dead2;
 extern void             psci_smp_sleep_boot_cpu(void) __dead2;
 extern uint64_t         psci_sleep_wake_at;

@@ -109,6 +109,7 @@ struct hakios_battery_state {
 void hakios_battery_report(const struct hakios_battery_state *state);
 void hakios_net_init(void);            /* en0, if there is something to carry its frames: sys/board/net.h */
 void hakios_cpufreq_init(void);        /* boot-arg cpufreq=1: the phone's processor at full speed */
+void hakios_cpuidle_start(void);     /* boot-arg cpuidle=MASK: idle cores powered down (board/cpuidle.c) */
 void hakios_ddr_init(bool with_cpufreq); /* boot-arg ddr=: the memory's bandwidth, asked of RPMh (bsd/dev/board/ddr.c) */
 void hakios_ddr_quiesce(void);         /* ... and given back on the way to the loader */
 void hakios_cpuload_start(void);        /* boot-arg cpuload=MS: how busy each core is, to the loader's log (bsd/dev/board/bench.c) */

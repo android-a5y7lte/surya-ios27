@@ -250,6 +250,65 @@ diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
  	pmap_clear_user_ttb();
  	flush_mmu_tlb();
  #endif
+@@ -874,5 +973,17 @@ arm_init_idle_cpu(
+ 
+ 	fiq_context_init(FALSE);
+ 
++#if defined(GENERIC_PSCI_SMP)
++	/* hakios: back from a power-down idle state (bsd/dev/board/cpuidle.c): the GIC's registers, its wake timer */
++	{
++		extern void (*hakios_idle_resumed)(int cpu);
++
++		if (hakios_idle_resumed != NULL) {
++			hakios_idle_resumed(cpu_data_ptr->cpu_number);
++		}
++		ClearIdlePop(FALSE);
++	}
++#endif
++
+ 	cpu_idle_exit(TRUE);
+ }
+diff --git a/osfmk/arm/arm_timer.c b/osfmk/arm/arm_timer.c
+--- a/osfmk/arm/arm_timer.c
++++ b/osfmk/arm/arm_timer.c
+@@ -74,6 +74,11 @@ timer_intr(__unused int inuser, __unused uint64_t iaddr)
+ 	cpu_data_ptr = getCpuDatap();
+ 	mytimer = &cpu_data_ptr->rtclock_timer; /* Point to the event timer */
+ 	abstime = mach_absolute_time(); /* Get the time now */
++#if defined(GENERIC_PSCI_SMP)
++	/* hakios (boot-arg wakewho=1): what this timer interrupt was for (osfmk/kern/timer_call.c hakios_wake_note) */
++	const uint64_t hakios_entry = abstime, hakios_queue_deadline = mytimer->deadline;
++	bool hakios_due = false;
++#endif
+ 
+ 	/* is it time for an idle timer event? */
+ 	if ((cpu_data_ptr->idle_timer_deadline > 0) && (cpu_data_ptr->idle_timer_deadline <= abstime)) {
+@@ -95,6 +100,9 @@ timer_intr(__unused int inuser, __unused uint64_t iaddr)
+ 	/* has a pending clock timer expired? */
+ 	if (mytimer->deadline <= abstime) {     /* Have we expired the
+ 		                                 * deadline? */
++#if defined(GENERIC_PSCI_SMP)
++		hakios_due = true;
++#endif
+ 		mytimer->has_expired = TRUE;    /* Remember that we popped */
+ 		mytimer->deadline = EndOfAllTime;       /* Set timer request to
+ 		                                         * the end of all time
+@@ -106,7 +114,15 @@ timer_intr(__unused int inuser, __unused uint64_t iaddr)
+ 	}
+ 
+ 	processor = PERCPU_GET_RELATIVE(processor, cpu_data, cpu_data_ptr);
++#if defined(GENERIC_PSCI_SMP)
++	if (!running_timers_expire(processor, abstime) && !hakios_due) {
++		extern void hakios_wake_nothing(uint64_t early);
++
++		hakios_wake_nothing(hakios_queue_deadline > hakios_entry ? hakios_queue_deadline - hakios_entry : 0);
++	}
++#else
+ 	(void)running_timers_expire(processor, abstime);
++#endif
+ 	/*
+ 	 * No need to update abstime.
+ 	 */
 diff --git a/osfmk/arm/commpage/commpage.c b/osfmk/arm/commpage/commpage.c
 --- a/osfmk/arm/commpage/commpage.c
 +++ b/osfmk/arm/commpage/commpage.c
@@ -276,6 +335,35 @@ diff --git a/osfmk/arm/commpage/commpage.c b/osfmk/arm/commpage/commpage.c
  #endif /* __ARM_V8_CRYPTO_EXTENSIONS__ */
  
  	*commpage_bits |= bits;
+diff --git a/osfmk/arm/cpu_common.c b/osfmk/arm/cpu_common.c
+--- a/osfmk/arm/cpu_common.c
++++ b/osfmk/arm/cpu_common.c
+@@ -614,6 +614,25 @@ cpu_signal_handler_internal(boolean_t disable_signal)
+ 
+ 	cpu_data_ptr->cpu_stat.ipi_cnt++;
+ 	cpu_data_ptr->cpu_stat.ipi_cnt_wake++;
++#if defined(GENERIC_PSCI_SMP)
++	/* hakios: what the other cores ask this one for (kern.hakios.cpuidle: what keeps waking idle cores); [12] none */
++	{
++		extern uint64_t hakios_sigp_count[MAX_CPUS][13];
++		const unsigned n = (unsigned)cpu_data_ptr->cpu_number;
++		const uint32_t sig = os_atomic_load(&cpu_data_ptr->cpu_signal, relaxed) & 0xfffu;
++
++		if (n < MAX_CPUS) {
++			if (sig == 0) {
++				hakios_sigp_count[n][12]++;
++			}
++			for (unsigned b = 0; b < 12; b++) {
++				if (sig & (1u << b)) {
++					hakios_sigp_count[n][b]++;
++				}
++			}
++		}
++	}
++#endif
+ 	SCHED_STATS_INC(ipi_count);
+ 
+ 	/*
 diff --git a/osfmk/arm/machine_cpuid.c b/osfmk/arm/machine_cpuid.c
 --- a/osfmk/arm/machine_cpuid.c
 +++ b/osfmk/arm/machine_cpuid.c
@@ -455,7 +543,18 @@ diff --git a/osfmk/arm64/corecrypto/arm64_isa_compatibility.h b/osfmk/arm64/core
 diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
 --- a/osfmk/arm64/cpu.c
 +++ b/osfmk/arm64/cpu.c
-@@ -586,7 +586,12 @@ cpu_idle(void)
+@@ -75,6 +75,10 @@
+ 
+ extern boolean_t        idle_enable;
+ extern uint64_t         wake_abstime;
++#if defined(GENERIC_PSCI_SMP)
++extern void (*hakios_idle_enter)(int cpu, uint64_t deadline, bool big);
++extern void (*hakios_idle_resumed)(int cpu);
++#endif
+ 
+ #if WITH_CLASSIC_S2R
+ void sleep_token_buffer_init(void);
+@@ -586,7 +590,12 @@ cpu_idle(void)
  #endif /* CONFIG_CPU_COUNTERS */
  
  	if (wfi) {
@@ -469,6 +568,53 @@ diff --git a/osfmk/arm64/cpu.c b/osfmk/arm64/cpu.c
  		platform_cache_idle_enter();
  #endif
  
+@@ -610,6 +619,18 @@ cpu_idle(void)
+ 		__builtin_arm_dsb(DSB_SY);
+ #if HAS_RETENTION_STATE
+ 		arm64_retention_wfi();
++#elif defined(GENERIC_PSCI_SMP)
++		/*
++		 * hakios: deep idle (bsd/dev/board/cpuidle.c, boot-arg cpuidle): the hook waits, in WFI or in a power-down
++		 * state the firmware enters (PSCI CPU_SUSPEND); from the latter the core comes back through the reset
++		 * vector to arm_init_idle_cpu, not here.
++		 */
++		if (hakios_idle_enter != NULL) {
++			hakios_idle_enter(cpu_data_ptr->cpu_number, cpu_data_ptr->rtcPop,
++			    cpu_data_ptr->cpu_cluster_type == CLUSTER_TYPE_P);
++		} else {
++			__builtin_arm_wfi();
++		}
+ #else
+ 		__builtin_arm_wfi();
+ #endif
+@@ -1275,6 +1296,27 @@ cpu_machine_idle_init(boolean_t from_boot)
+ 	clean_dcache((vm_offset_t)cpu_data_ptr, sizeof(cpu_data_t), FALSE);
+ }
+ 
++#if defined(GENERIC_PSCI_SMP)
++/* hakios: deep idle's two halves, set by bsd/dev/board/cpuidle.c (NULL: WFI, as before) */
++void (*hakios_idle_enter)(int cpu, uint64_t deadline, bool big);
++void (*hakios_idle_resumed)(int cpu);
++uint64_t hakios_sigp_count[MAX_CPUS][13];
++
++/* hakios: a core's interrupts so far -- all, from other cores (by SIGP bit, [12] none), its timer's (kern.hakios.cpuidle) */
++void hakios_cpu_wakes(int cpu, uint64_t *irq, uint64_t *timer, uint64_t sigp[13]);
++void
++hakios_cpu_wakes(int cpu, uint64_t *irq, uint64_t *timer, uint64_t sigp[13])
++{
++	cpu_data_t *cdp = (cpu < 0 || cpu > ml_get_max_cpu_number()) ? NULL : cpu_datap(cpu);
++
++	*irq = cdp ? cdp->cpu_stat.irq_ex_cnt : 0;
++	*timer = cdp ? cdp->cpu_stat.timer_cnt : 0;
++	for (int b = 0; b < 13; b++) {
++		sigp[b] = cdp ? hakios_sigp_count[cpu][b] : 0;
++	}
++}
++#endif
++
+ _Atomic uint32_t cpu_idle_count = 0;
+ 
+ void
 diff --git a/osfmk/arm64/kpc.c b/osfmk/arm64/kpc.c
 --- a/osfmk/arm64/kpc.c
 +++ b/osfmk/arm64/kpc.c

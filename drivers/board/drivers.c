@@ -93,6 +93,7 @@ hakios_drivers_init(void)
 	if (CONFIG_QCOM_CPUFREQ) {
 		hakios_cpufreq_init();  /* boot-arg cpufreq=1: full speed; with it the memory's vote (ddr=) and cpuload=, membench= */
 	}
+	hakios_cpuidle_start();         /* boot-arg cpuidle=MASK: idle cores powered down (board/cpuidle.c); off by default */
 
 	/* what a person touches and sees */
 	if (CONFIG_VIRTIO_INPUT) {

@@ -669,6 +669,34 @@ psci_smp_sleep_boot_cpu(void)
 	panic("arm_init_cpu() came back on waking");
 }
 
+/*
+ * hakios: deep idle (bsd/dev/board/cpuidle.c). PSCI CPU_SUSPEND of this core in POWER_STATE: a power-down state
+ * comes back the way CPU_ON starts a core -- through the loader's stub (its keys) to the kernel's reset vector,
+ * which takes the core's reset handler, resume_idle_cpu, after boot (cpu_machine_idle_init) -- and does not return
+ * here. A return is 0 when the firmware ended the suspend early (an interrupt was pending: as a WFI that ended),
+ * or a PSCI error. Called by the idle thread with interrupts masked.
+ */
+#define PSCI_CPU_SUSPEND        0xC4000001u
+#define PSCI_FEATURES           0x8400000Au
+
+int64_t
+psci_smp_cpu_suspend(uint32_t power_state)
+{
+	uint64_t entry = ml_static_vtop((vm_offset_t)&LowResetVectorBase);
+
+	if (psci_smp_loader_entry != 0) {
+		return psci_call(PSCI_CPU_SUSPEND, power_state, psci_smp_loader_entry, entry);
+	}
+	return psci_call(PSCI_CPU_SUSPEND, power_state, entry, 0);
+}
+
+/* PSCI_FEATURES of FUNCTION: < 0 not there; for CPU_SUSPEND bit 1 = the extended StateID format */
+int64_t
+psci_smp_features(uint32_t function)
+{
+	return psci_call(PSCI_FEATURES, function, 0, 0);
+}
+
 #endif /* defined(GENERIC_PSCI_SMP) */
 
 

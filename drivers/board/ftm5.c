@@ -23,6 +23,7 @@
  * the part: Documentation/writing-a-driver.md).
  */
 #include <kern/clock.h>
+#include <sys/sysctl.h>
 #include <kern/sched_prim.h>
 #include <kern/startup.h>
 #include <kern/thread.h>
@@ -129,6 +130,49 @@ touch_wr(vm_offset_t base, uint32_t off, uint32_t val)
 	__asm__ volatile("dmb oshst" ::: "memory");
 	*(volatile uint32_t *)(base + off) = val;
 	__asm__ volatile("dsb osh" ::: "memory");
+}
+
+/*
+ * The chip's interrupt line (GPIO 9, low while its FIFO holds events: mainline stmfts.c's IRQF_TRIGGER_LOW). The look every
+ * 10 ms reads the chip over I2C only when the line is low, or its falling edge was latched since the last look (the pin's own
+ * edge detector, raw status on and the interrupt itself left off, as goodix.c has it): a read costs some 45 timer wake-ups
+ * of the bus waits (touch_wait_clear), 4,500 a second on an idle screen when every look read (2026-12-08, kern.hakios.wakewho).
+ * Until the line has shown it works (LINE_TRUSTED reports it announced), the chip is also read every 80 ms anyway; should such
+ * a read find an event the line did not announce, the line is not trusted again and every look reads, as before.
+ */
+#define TOUCH_INTR_CFG(n)       (TOUCH_GPIO_CFG(n) + 8u)
+#define TOUCH_INTR_STATUS(n)    (TOUCH_GPIO_CFG(n) + 0xcu)
+#define LINE_TRUSTED            20
+static unsigned line_announced;
+static bool line_broken;
+static uint64_t looks, reads, seen_low, seen_latched;   /* kern.hakios.ftm5 */
+
+static void
+touch_latch_on(void)
+{
+	uint32_t cfg = touch_rd(st.gpio, TOUCH_INTR_CFG(9));
+
+	cfg &= ~(1u | (3u << 2));                       /* interrupt off, detection cleared */
+	cfg |= (2u << 2) | (1u << 1) | (1u << 4);       /* the falling edge (detection 2, polarity 1), raw status on */
+	touch_wr(st.gpio, TOUCH_INTR_CFG(9), cfg);
+	touch_wr(st.gpio, TOUCH_INTR_STATUS(9), 0);
+}
+
+/* the line says a report waits: low now, or an edge latched since the last look (taken back here, before the read) */
+static bool
+touch_announced(void)
+{
+	bool latched = (touch_rd(st.gpio, TOUCH_INTR_STATUS(9)) & 1u) != 0;
+
+	bool low = !(touch_rd(st.gpio, TOUCH_GPIO_IO(9)) & 1u);
+
+	if (latched) {
+		touch_wr(st.gpio, TOUCH_INTR_STATUS(9), 0);
+	}
+	looks++;
+	seen_latched += latched;
+	seen_low += low;
+	return latched || low;
 }
 
 static void
@@ -764,8 +808,25 @@ touch_thread(void *arg, wait_result_t result)
 		}
 		say("ftm5: running, 1080x2340, every 10 ms (attempt %u of %u)\n", attempt, retries);
 		PE_parse_boot_argn("touch_log", &touch_log, sizeof(touch_log));
+		touch_latch_on();
 		for (unsigned polls = 1; !st.dead; ++polls) {
-			int err = touch_ftm5();
+			const bool announced = touch_announced();
+			const unsigned before = touch_events;
+			int err = 0;
+
+			if (announced || line_broken || st.active != 0 || errors != 0 ||
+			    (line_announced < LINE_TRUSTED && polls % 8u == 0)) {
+				reads++;
+				err = touch_ftm5();
+				if (!err && touch_events != before) {
+					if (announced) {
+						line_announced++;
+					} else if (!line_broken && st.active == 0) {
+						line_broken = true;
+						say("ftm5: an event the interrupt line did not announce: the chip is read every 10 ms again\n");
+					}
+				}
+			}
 
 			if (touch_log && polls % 1000u == 0) {
 				say("ftm5: %u polls, %u events, %u errors, IRQ pin %#x\n", polls, touch_events, errors,
@@ -791,6 +852,20 @@ out:
 	(void)thread_terminate(current_thread());
 	thread_block(THREAD_CONTINUE_NULL);
 }
+
+static int
+sysctl_ftm5 SYSCTL_HANDLER_ARGS
+{
+#pragma unused(oidp, arg1, arg2)
+	char out[200];
+
+	snprintf(out, sizeof(out), "looks %llu reads %llu line low %llu edge latched %llu announced %u trusted %d broken %d events %u\n",
+	    looks, reads, seen_low, seen_latched, line_announced, line_announced >= LINE_TRUSTED, line_broken, touch_events);
+	return SYSCTL_OUT(req, out, strlen(out) + 1);
+}
+SYSCTL_DECL(_kern_hakios);
+SYSCTL_PROC(_kern_hakios, OID_AUTO, ftm5, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED, NULL, 0, sysctl_ftm5, "A",
+    "the touch screen's looks, its reads, what its interrupt line said");
 
 void hakios_ftm5_init(void);
 

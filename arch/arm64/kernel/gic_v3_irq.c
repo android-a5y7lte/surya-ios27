@@ -139,6 +139,8 @@ void gic_v3_spi_unmask(uint32_t intid);
 void gic_v3_spi_detach(uint32_t intid);
 uint64_t gic_v3_spi_count(uint32_t intid);
 void gic_v3_irq_cpu_shutdown(void);
+void gic_v3_irq_cpu_resume(void);
+kern_return_t gic_v3_spi_route_cpu(uint32_t intid, int cpu);
 void gic_v3_irq_sleep_enter(void);
 void gic_v3_irq_sleep_exit(void);
 void gic_v3_irq_signal(uint32_t phys_id);
@@ -306,6 +308,25 @@ gic_v3_spi_attach(uint32_t intid, bool edge, void (*handler)(void *context, uint
 	simple_unlock(&gic_spi_lock);
 	gic_distributor_settle();
 	gic_v3_spi_unmask(intid);
+	return KERN_SUCCESS;
+}
+
+/*
+ * hakios: ... and sends an attached one to processor CPU instead of the one that attached it (a core's own wake timer,
+ * bsd/dev/board/cpuidle.c: the GIC wakes a powered-down core for an interrupt routed to it).
+ */
+kern_return_t
+gic_v3_spi_route_cpu(uint32_t intid, int cpu)
+{
+	cpu_data_t *cdp = (cpu < 0 || cpu > ml_get_max_cpu_number()) ? NULL : cpu_datap(cpu);
+
+	if (gicd_base == 0 || cdp == NULL || intid < GIC_INTID_SPI_MIN || intid >= GIC_INTID_SPURIOUS_MIN) {
+		return KERN_INVALID_ARGUMENT;
+	}
+	simple_lock(&gic_spi_lock, LCK_GRP_NULL);
+	*(volatile uint64_t *)(gicd_base + GICD_IROUTER(intid)) = cdp->cpu_phys_id & 0xffffff;
+	simple_unlock(&gic_spi_lock);
+	gic_distributor_settle();
 	return KERN_SUCCESS;
 }
 
@@ -647,6 +668,24 @@ gic_v3_irq_cpu_init(void)
 	ml_install_interrupt_handler(NULL, 0, NULL, gic_irq_handler, NULL);
 	kprintf("gic: v3, distributor %p, cpu %d's redistributor %p, virtual timer on PPI %d\n",
 	    (void *)gicd_base, cpu, (void *)gicr, GIC_INTID_VTIMER);
+}
+
+/*
+ * hakios: a core back from a power-down idle state (PSCI CPU_SUSPEND, bsd/dev/board/cpuidle.c): its CPU interface's
+ * system registers were lost with it, its redistributor -- in the GIC's own power domain -- kept its state, as Linux's
+ * gic_cpu_pm_notifier has it (only gic_cpu_sys_reg_init on CPU_PM_EXIT). So the registers alone, as
+ * gic_v3_irq_cpu_init leaves them; none of its clearing of the SGIs, which would drop the one that woke the core.
+ */
+void
+gic_v3_irq_cpu_resume(void)
+{
+	__builtin_arm_wsr64("ICC_SRE_EL1", __builtin_arm_rsr64("ICC_SRE_EL1") | 1);
+	__builtin_arm_isb(ISB_SY);
+	__builtin_arm_wsr64("ICC_AP1R0_EL1", 0);
+	__builtin_arm_wsr64("ICC_PMR_EL1", 0xff);
+	__builtin_arm_wsr64("ICC_BPR1_EL1", 0);
+	__builtin_arm_wsr64("ICC_IGRPEN1_EL1", 1);
+	__builtin_arm_isb(ISB_SY);
 }
 
 #endif /* GENERIC_GIC_V3_IRQ */

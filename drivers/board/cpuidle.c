@@ -1,0 +1,280 @@
+/*
+ * Deep idle on sm7150 (boot-arg cpuidle=MASK, off by default): an idle core whose next timer is far enough away is
+ * powered down by the firmware (PSCI CPU_SUSPEND, the stock device tree's core power collapse 0x40000003) instead
+ * of waiting in WFI, which keeps it clocked and powered. MASK: the XNU cores (cpu numbers) allowed, e.g. 0x40 one
+ * core, 0x7f all.
+ *
+ * Every stock idle state is local-timer-stop: a powered-down core loses its generic timer, so each core has a wake
+ * timer of its own, a frame of the SoC's memory-mapped timer (timer-mem 0x17c20000, frames 0-6 at 0x17c21000 +
+ * 0x2000 n, physical timer on SPI 8, 9-14), its interrupt routed to that core (the GIC wakes a powered-down core
+ * for an interrupt routed to it).
+ *
+ * The way back (osfmk/arm64/psci_smp.c psci_smp_cpu_suspend): the firmware starts the core at the loader's stub
+ * (its keys), then the kernel's reset vector, resume_idle_cpu, arm_init_idle_cpu (timer, event stream), our
+ * resumed half (GIC CPU interface, the frame disarmed) and cpu_idle_exit(TRUE) -- back into machine_idle's caller.
+ *
+ * kern.hakios.cpuidle: per core, the idles seen, those powered down (and for how long), those the firmware ended
+ * early or refused, and those too short to be worth it. Nothing is logged per idle.
+ */
+#include <kern/clock.h>
+#include <kern/kalloc.h>
+#include <libkern/libkern.h>
+#include <mach/mach_types.h>
+#include <machine/machine_routines.h>
+#include <pexpert/pexpert.h>
+#include <sys/sysctl.h>
+#include <sys/systm.h>
+#include <sys/board/input.h>
+
+#include "board.h"
+#include "log.h"
+
+#define tell hakios_say
+
+extern vm_offset_t ml_io_map(vm_offset_t phys_addr, vm_size_t size);
+extern kern_return_t gic_v3_spi_attach(uint32_t intid, bool edge, void (*handler)(void *context, uint32_t intid), void *context);
+extern kern_return_t gic_v3_spi_route_cpu(uint32_t intid, int cpu);
+extern void gic_v3_irq_cpu_resume(void);
+extern int64_t psci_smp_cpu_suspend(uint32_t power_state);
+extern int64_t psci_smp_features(uint32_t function);
+/* osfmk/arm64/cpu.c cpu_idle and osfmk/arm/arm_init.c arm_init_idle_cpu: this core's number, its next timer, big or not */
+extern void (*hakios_idle_enter)(int cpu, uint64_t deadline, bool big);
+extern void (*hakios_idle_resumed)(int cpu);
+extern void hakios_cpu_wakes(int cpu, uint64_t *irq, uint64_t *timer, uint64_t sigp[13]);
+
+#define IDLE_CORES              7
+#define TIMER_CTL_BASE          0x17c20000ul
+#define TIMER_FRAME(n)          (0x17c21000ul + 0x2000ul * (n))
+#define CNTACR(n)               (0x40 + 4 * (n))
+#define CNTP_TVAL               0x28
+#define CNTP_CTL                0x2c
+#define CNTP_CTL_ENABLE         1u
+#define FRAME_HZ                19200000ull
+#define POWER_COLLAPSE          0x40000003u     /* little-/big-power-collapse (ACK sm7150.dtsi idle-states) */
+#define PSCI_CPU_SUSPEND_FN     0xC4000001u
+
+/* entry + exit latency + minimum residency of the stock states, us; and the exit latency woken ahead by */
+#define LITTLE_WORTH_US         (549 + 901 + 1774)
+#define LITTLE_EXIT_US          901
+#define BIG_WORTH_US            (523 + 1244 + 2207)
+#define BIG_EXIT_US             1244
+
+struct idle_core {
+	uint64_t idles, downs, early, refused, short_ones;
+	uint64_t down_ns, down_at;
+	int64_t last_rc;
+	uint64_t gap[8];                        /* idles by the time to the next timer (HIST_US) */
+	vm_offset_t frame;
+	bool ready;
+} __attribute__((aligned(64)));
+
+static struct idle_core idle_cores[IDLE_CORES];
+static uint32_t idle_mask;
+static uint64_t little_worth_abs, big_worth_abs;
+static const uint32_t HIST_US[7] = { 250, 500, 1000, 2000, 4000, 10000, 50000 };
+static uint64_t hist_abs[7];
+
+static inline void
+frame_disarm(struct idle_core *c)
+{
+	*(volatile uint32_t *)(c->frame + CNTP_CTL) = 0;
+	(void)*(volatile uint32_t *)(c->frame + CNTP_CTL);
+}
+
+/* the wake timer's interrupt, should it be taken (the core woke for something else first and it fired after) */
+static void
+frame_interrupt(void *context, uint32_t intid __unused)
+{
+	frame_disarm(context);
+}
+
+static void
+idle_enter(int cpu, uint64_t deadline, bool big)
+{
+	struct idle_core *c;
+	uint64_t now, ns, ticks;
+	int64_t rc;
+
+	if (cpu < 0 || cpu >= IDLE_CORES || !(idle_mask & (1u << cpu)) || !idle_cores[cpu].ready) {
+		__builtin_arm_wfi();
+		return;
+	}
+	c = &idle_cores[cpu];
+	c->idles++;
+	now = mach_absolute_time();
+	{
+		const uint64_t gap = deadline > now ? deadline - now : 0;
+		unsigned b = 0;
+
+		while (b < 7 && gap >= hist_abs[b]) {
+			b++;
+		}
+		c->gap[b]++;
+	}
+	if (deadline <= now || deadline - now < (big ? big_worth_abs : little_worth_abs)) {
+		c->short_ones++;
+		__builtin_arm_wfi();
+		return;
+	}
+	absolutetime_to_nanoseconds(deadline - now, &ns);
+	ns -= (big ? BIG_EXIT_US : LITTLE_EXIT_US) * 1000ull;
+	ticks = ns / 1000ull * (FRAME_HZ / 1000000ull) + (ns % 1000ull) * (FRAME_HZ / 1000000ull) / 1000ull;
+	if (ticks > 0x7fffffffull) {
+		ticks = 0x7fffffffull;
+	}
+	*(volatile uint32_t *)(c->frame + CNTP_TVAL) = (uint32_t)ticks;
+	*(volatile uint32_t *)(c->frame + CNTP_CTL) = CNTP_CTL_ENABLE;
+	__builtin_arm_dsb(15);   /* dsb sy */
+	c->down_at = now;
+	rc = psci_smp_cpu_suspend(POWER_COLLAPSE);
+	/* here only when the core did not power down: ended early (0) or refused (< 0) */
+	frame_disarm(c);
+	if (rc == 0) {
+		c->early++;
+	} else {
+		c->refused++;
+		c->last_rc = rc;
+	}
+}
+
+static void
+idle_resumed(int cpu)
+{
+	struct idle_core *c;
+	uint64_t ns;
+
+	gic_v3_irq_cpu_resume();
+	if (cpu < 0 || cpu >= IDLE_CORES || !idle_cores[cpu].ready) {
+		return;
+	}
+	c = &idle_cores[cpu];
+	frame_disarm(c);
+	c->downs++;
+	absolutetime_to_nanoseconds(mach_absolute_time() - c->down_at, &ns);
+	c->down_ns += ns;
+}
+
+/* Each core's frame, its interrupt attached (level, as the device tree has it) and then routed to that core. */
+static void
+idle_core_setup(int cpu)
+{
+	struct idle_core *c = &idle_cores[cpu];
+	const uint32_t intid = 32 + 8 + (uint32_t)cpu;         /* frame 0: SPI 8; frames 1-6: SPI 9-14 */
+	kern_return_t kr;
+
+	c->frame = ml_io_map(TIMER_FRAME(cpu), 0x1000);
+	frame_disarm(c);
+	kr = gic_v3_spi_attach(intid, false, frame_interrupt, c);
+	if (kr == KERN_SUCCESS) {
+		kr = gic_v3_spi_route_cpu(intid, cpu);
+	}
+	if (kr != KERN_SUCCESS) {
+		tell("cpuidle: cpu %d: its wake timer's interrupt %u not attached (%d): it stays in WFI\n", cpu, intid, kr);
+		return;
+	}
+	c->ready = true;
+}
+
+void
+hakios_cpuidle_start(void)
+{
+	const struct hakios_board *board = hakios_board();
+	vm_offset_t ctl;
+	int64_t features;
+	int cpus = ml_get_max_cpu_number() + 1;
+
+	PE_parse_boot_argn("cpuidle", &idle_mask, sizeof(idle_mask));
+	if (idle_mask == 0) {
+		return;
+	}
+	if (board == NULL || board->soc == NULL || strcmp(board->soc, "sm7150") != 0) {
+		tell("cpuidle: only on sm7150 (its timer-mem and idle states): off\n");
+		idle_mask = 0;
+		return;
+	}
+	features = psci_smp_features(PSCI_CPU_SUSPEND_FN);
+	if (features < 0 || !(features & 2)) {
+		tell("cpuidle: the firmware's CPU_SUSPEND: features %lld (wanted: there, extended StateID): off\n", features);
+		idle_mask = 0;
+		return;
+	}
+	nanoseconds_to_absolutetime(LITTLE_WORTH_US * 1000ull, &little_worth_abs);
+	nanoseconds_to_absolutetime(BIG_WORTH_US * 1000ull, &big_worth_abs);
+	for (int b = 0; b < 7; b++) {
+		nanoseconds_to_absolutetime(HIST_US[b] * 1000ull, &hist_abs[b]);
+	}
+	ctl = ml_io_map(TIMER_CTL_BASE, 0x1000);
+	if (cpus > IDLE_CORES) {
+		cpus = IDLE_CORES;
+	}
+	for (int cpu = 0; cpu < cpus; cpu++) {
+		*(volatile uint32_t *)(ctl + CNTACR(cpu)) = 0x3f;
+		if (idle_mask & (1u << cpu)) {
+			idle_core_setup(cpu);
+		}
+	}
+	hakios_idle_resumed = idle_resumed;
+	__builtin_arm_dmb(11);   /* dmb ish */
+	hakios_idle_enter = idle_enter;
+	tell("cpuidle: on for cores %#x of %d (CPU_SUSPEND features %#llx): power collapse when the next timer is %u/%u us away\n",
+	    idle_mask, ml_get_max_cpu_number() + 1, features, LITTLE_WORTH_US, BIG_WORTH_US);
+}
+
+static int
+sysctl_cpuidle SYSCTL_HANDLER_ARGS
+{
+#pragma unused(oidp, arg1, arg2)
+	char out[IDLE_CORES * 400];
+	size_t at = 0;
+
+	out[0] = 0;
+	for (int cpu = 0; cpu < IDLE_CORES && at < sizeof(out); cpu++) {
+		const struct idle_core *c = &idle_cores[cpu];
+
+		if (!c->ready) {
+			continue;
+		}
+		at += (size_t)snprintf(out + at, sizeof(out) - at, "cpu%d idles %llu down %llu (%llu ms) early %llu refused %llu (%lld) short %llu\n",
+		    cpu, c->idles, c->downs, c->down_ns / 1000000, c->early, c->refused, c->last_rc, c->short_ones);
+		if (at < sizeof(out)) {
+			at += (size_t)snprintf(out + at, sizeof(out) - at,
+			    "  next timer <0.25 %llu <0.5 %llu <1 %llu <2 %llu <4 %llu <10 %llu <50 %llu more %llu (ms)\n",
+			    c->gap[0], c->gap[1], c->gap[2], c->gap[3], c->gap[4], c->gap[5], c->gap[6], c->gap[7]);
+		}
+		if (at < sizeof(out)) {
+			uint64_t irq, timer, sg[13];
+
+			hakios_cpu_wakes(cpu, &irq, &timer, sg);
+			at += (size_t)snprintf(out + at, sizeof(out) - at,
+			    "  interrupts %llu timer %llu; from other cores: none %llu maint %llu xcall %llu ast %llu imm %llu timerlocal %llu deferred %llu\n",
+			    irq, timer, sg[12], sg[0], sg[2], sg[3], sg[9], sg[10], sg[11]);
+		}
+	}
+	return SYSCTL_OUT(req, out, strlen(out) + 1);
+}
+
+SYSCTL_DECL(_kern_hakios);
+
+extern size_t hakios_wakewho_print(char *out, size_t size);     /* osfmk/kern/timer_call.c, boot-arg wakewho=1 */
+
+static int
+sysctl_wakewho SYSCTL_HANDLER_ARGS
+{
+#pragma unused(oidp, arg1, arg2)
+	const size_t size = 32768;
+	char *out = kalloc_data(size, Z_WAITOK | Z_ZERO);
+	int error;
+
+	if (out == NULL) {
+		return ENOMEM;
+	}
+	hakios_wakewho_print(out, size - 1);
+	error = SYSCTL_OUT(req, out, strlen(out) + 1);
+	kfree_data(out, size);
+	return error;
+}
+
+SYSCTL_PROC(_kern_hakios, OID_AUTO, wakewho, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED, NULL, 0, sysctl_wakewho, "A",
+    "boot-arg wakewho=1: the timer callouts that ran most on each core (unslid addresses)");
+SYSCTL_PROC(_kern_hakios, OID_AUTO, cpuidle, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED, NULL, 0, sysctl_cpuidle, "A",
+    "deep idle per core: idles, powered down (time), ended early, refused (last error), too short");

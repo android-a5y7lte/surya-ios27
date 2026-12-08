@@ -619,6 +619,169 @@ diff --git a/osfmk/kern/thread_policy.c b/osfmk/kern/thread_policy.c
  			result = KERN_INVALID_ARGUMENT;
  			break;
  		}
+diff --git a/osfmk/kern/timer_call.c b/osfmk/kern/timer_call.c
+--- a/osfmk/kern/timer_call.c
++++ b/osfmk/kern/timer_call.c
+@@ -157,6 +157,135 @@ typedef struct {
+ 	uint64_t        scan_pauses;    /* num scans exceeding time limit */
+ } timer_longterm_t;
+ 
++#if defined(GENERIC_PSCI_SMP)
++/*
++ * hakios: boot-arg wakewho=1 (off by default), a diagnostic of what keeps waking idle cores (bsd/dev/board/cpuidle.c,
++ * kern.hakios.wakewho): per core, the timer callouts that ran most, by function and first argument; for a thread's wait
++ * timeout, the thread's id, whether it is a kernel thread, what it waits on and where it continues. Unslid addresses.
++ * Approximate (a full table drops its least counted entry for a new one).
++ */
++#define HAKIOS_WAKE_SLOTS       12
++struct hakios_wake {
++	uintptr_t func, param0, event, cont, pc[8];
++	uint64_t tid, count;
++	bool kernel;
++};
++static TUNABLE(uint32_t, hakios_wakewho, "wakewho", 0);
++static struct hakios_wake hakios_wakes[MAX_CPUS][HAKIOS_WAKE_SLOTS];
++
++static void
++hakios_wake_note(timer_call_func_t func, timer_call_param_t param0)
++{
++	const int cpu = cpu_number();
++	struct hakios_wake *t, *least;
++
++	if (cpu < 0 || cpu >= MAX_CPUS) {
++		return;
++	}
++	t = hakios_wakes[cpu];
++	least = &t[0];
++	for (int i = 0; i < HAKIOS_WAKE_SLOTS; i++) {
++		if (t[i].func == (uintptr_t)func && t[i].param0 == (uintptr_t)param0) {
++			t[i].count++;
++			return;
++		}
++		if (t[i].count < least->count) {
++			least = &t[i];
++		}
++	}
++	least->func = (uintptr_t)func;
++	least->param0 = (uintptr_t)param0;
++	least->count = 1;
++	least->event = least->cont = least->tid = 0;
++	least->kernel = false;
++	if (func == thread_timer_expire && param0 != NULL) {
++		thread_t th = (thread_t)param0;
++
++		least->event = (uintptr_t)th->wait_event;
++		least->cont = (uintptr_t)th->continuation;
++		least->tid = thread_tid(th);
++		least->kernel = get_threadtask(th) == kernel_task;
++		/* where it sleeps: its saved frame chain, within its own kernel stack */
++		{
++			const arm_kernel_context_t *ctx = (const arm_kernel_context_t *)th->machine.kstackptr;
++			const uintptr_t lo = th->kernel_stack, hi = th->kernel_stack + kernel_stack_size;
++			uintptr_t fp, lr;
++			int n = 0;
++
++			memset(least->pc, 0, sizeof(least->pc));
++			if (ctx != NULL && lo != 0 && (uintptr_t)ctx >= lo && (uintptr_t)ctx < hi) {
++				fp = (uintptr_t)ctx->ss.fp;
++				lr = (uintptr_t)ctx->ss.lr;
++				while (n < 8) {
++#if __has_feature(ptrauth_calls)
++					lr = (uintptr_t)ptrauth_strip((void *)lr, ptrauth_key_return_address);
++#endif
++					least->pc[n++] = lr;
++					if (fp < lo || fp + 16 > hi || (fp & 7) != 0) {
++						break;
++					}
++					lr = ((const uintptr_t *)fp)[1];
++					fp = ((const uintptr_t *)fp)[0];
++				}
++			}
++		}
++	}
++}
++
++/* a timer interrupt with nothing due: noted as func 1, its argument how early, as a power of two of ticks */
++void hakios_wake_nothing(uint64_t early);
++void
++hakios_wake_nothing(uint64_t early)
++{
++	if (__improbable(hakios_wakewho)) {
++		uintptr_t log2 = 0;
++
++		while (early > 1 && log2 < 63) {
++			early >>= 1;
++			log2++;
++		}
++		hakios_wake_note((timer_call_func_t)(uintptr_t)1, (timer_call_param_t)log2);
++	}
++}
++
++size_t hakios_wakewho_print(char *out, size_t size);
++size_t
++hakios_wakewho_print(char *out, size_t size)
++{
++	size_t at = 0;
++
++	if (!hakios_wakewho) {
++		return (size_t)snprintf(out, size, "boot-arg wakewho=1 to count\n");
++	}
++	for (int cpu = 0; cpu <= ml_get_max_cpu_number() && cpu < MAX_CPUS && at < size; cpu++) {
++		for (int i = 0; i < HAKIOS_WAKE_SLOTS && at < size; i++) {
++			const struct hakios_wake *w = &hakios_wakes[cpu][i];
++
++			if (w->count == 0) {
++				continue;
++			}
++			at += (size_t)snprintf(out + at, size - at, "cpu%d %llu func %#lx", cpu, w->count,
++			    (unsigned long)VM_KERNEL_UNSLIDE(w->func));
++			if (at < size && w->tid != 0) {
++				at += (size_t)snprintf(out + at, size - at, " thread %llu%s event %#lx cont %#lx", w->tid,
++				    w->kernel ? " (kernel)" : "", (unsigned long)VM_KERNEL_UNSLIDE(w->event),
++				    (unsigned long)VM_KERNEL_UNSLIDE(w->cont));
++				for (int k = 0; k < 8 && w->pc[k] != 0 && at < size; k++) {
++					at += (size_t)snprintf(out + at, size - at, "%s%#lx", k ? "," : " pcs ",
++					    (unsigned long)VM_KERNEL_UNSLIDE(w->pc[k]));
++				}
++			} else if (at < size) {
++				at += (size_t)snprintf(out + at, size - at, " arg %#lx", (unsigned long)VM_KERNEL_UNSLIDE(w->param0));
++			}
++			if (at < size) {
++				at += (size_t)snprintf(out + at, size - at, "\n");
++			}
++		}
++	}
++	return at < size ? at : size;
++}
++#endif /* GENERIC_PSCI_SMP */
++
+ timer_longterm_t                timer_longterm = {
+ 	.scan_limit = TIMER_LONGTERM_SCAN_LIMIT,
+ 	.scan_interval = TIMER_LONGTERM_SCAN_INTERVAL,
+@@ -1028,6 +1157,11 @@ timer_queue_expire_with_options(
+ 			 */
+ 			uint64_t *ttdp = &current_processor()->timer_call_ttd;
+ 			*ttdp = call->tc_ttd;
++#if defined(GENERIC_PSCI_SMP)
++			if (__improbable(hakios_wakewho)) {
++				hakios_wake_note(func, param0);
++			}
++#endif
+ 			(*func)(param0, param1);
+ 			*ttdp = 0;
+ #if CONFIG_DTRACE
+@@ -2129,6 +2263,11 @@ running_timers_expire(processor_t processor, uint64_t now)
+ 		}
+ 
+ 		expired = true;
++#if defined(GENERIC_PSCI_SMP)
++		if (__improbable(hakios_wakewho)) {
++			hakios_wake_note(call->tc_func, (timer_call_param_t)(uintptr_t)(0x100 + i));   /* running timer i */
++		}
++#endif
+ 		timer_call_trace_expire_entry(call);
+ 		call->tc_func(call->tc_param0, call->tc_param1);
+ 		timer_call_trace_expire_return(call);
 diff --git a/osfmk/kern/work_interval.c b/osfmk/kern/work_interval.c
 --- a/osfmk/kern/work_interval.c
 +++ b/osfmk/kern/work_interval.c

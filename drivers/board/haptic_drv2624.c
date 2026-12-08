@@ -34,6 +34,7 @@
  */
 #include <kern/clock.h>
 #include <kern/locks.h>
+#include <kern/sched_prim.h>
 #include <kern/thread.h>
 #include <libkern/libkern.h>
 #include <mach/mach_types.h>
@@ -434,6 +435,13 @@ static volatile uint32_t heard_peak;            /* the largest sample of that wa
 static uint64_t written_frames;
 static unsigned taps, loops, capped;
 
+/*
+ * serve() sleeps here while nothing plays (it looked every 4 ms before: ~250 timer wake-ups a second for nothing, 2026-12-08
+ * kern.hakios.wakewho); a write that is not silence wakes it (thread_wakeup does not wait).
+ */
+static int haptic_wake_chan;
+static volatile bool haptic_sleeping;
+
 /* From the audio server's I/O thread: never waits. */
 static int
 haptic_write(__unused dev_t dev, struct uio *uio, __unused int ioflag)
@@ -468,6 +476,10 @@ haptic_write(__unused dev_t dev, struct uio *uio, __unused int ioflag)
 			heard_us = now;
 			if (peak > heard_peak) {
 				heard_peak = peak;
+			}
+			__builtin_arm_dmb(11);          /* (heard_us seen before haptic_sleeping is read: serve()'s re-check) */
+			if (haptic_sleeping) {
+				thread_wakeup(&haptic_wake_chan);
 			}
 		} else {
 			quiet_us = now_us();
@@ -596,7 +608,25 @@ serve(void)
 				break;
 			}
 		}
-		wait_ms(4);
+		if (state == IDLE && !leaving && !(heard_us != 0 && now_us() - heard_us < ACTIVE_US)) {
+			/* nothing plays: asleep until Darwin writes something not silent (haptic_write) */
+			assert_wait(&haptic_wake_chan, THREAD_UNINT);
+			haptic_sleeping = true;
+			__builtin_arm_dmb(11);
+			if (heard_us != 0 && now_us() - heard_us < ACTIVE_US) {
+				clear_wait(current_thread(), THREAD_AWAKENED);
+			} else {
+				thread_block(THREAD_CONTINUE_NULL);
+			}
+			haptic_sleeping = false;
+		} else if (state == REST) {
+			uint64_t left = now_us();
+
+			left = rest_until > left ? rest_until - left : 0;
+			wait_ms((uint32_t)(left / 1000) + 1);
+		} else {
+			wait_ms(4);
+		}
 	}
 	HakiosHapticsGone();
 	say("haptic: the motor is given up on (%u taps and %u vibrations played, %u cut at %u ms)\n", taps, loops, capped,

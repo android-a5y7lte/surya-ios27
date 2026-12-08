@@ -2640,13 +2640,119 @@ zap_load(void)
 	return true;
 }
 
+/*
+ * The 3D core's hardware clock gating: each block's clock stopped while that block has nothing to do, as Linux has it for
+ * the A615 family (a6xx_catalog.c a615_hwcg, a6xx_gpu.c a6xx_set_hwcg; the offsets from a6xx.xml). Left out at bring-up
+ * ("matters once programs draw"), so every block of the core ran at the GMU's speed through every idle moment. With the
+ * home screen at rest iOS runs ~22 C hotter than Android on the same sensor (ddr-usr 60-62 C against 38.8, 12-08); this
+ * took ~1 C of it (61.5 against 62.4 at 4-12 min), frame times the same (the main pass 12.5 ms): not the main source.
+ * Boot-arg gpu_hwcg=0: left off, as before.
+ */
+static const struct { uint16_t word; uint32_t value; } a618_hwcg[] = {
+	{ 0x00b0, 0x02222222 },	/* RBBM_CLOCK_CNTL_SP0 */
+	{ 0x00b4, 0x02222220 },	/* RBBM_CLOCK_CNTL2_SP0 */
+	{ 0x00b8, 0x00000080 },	/* RBBM_CLOCK_DELAY_SP0 */
+	{ 0x00bc, 0x0000f3cf },	/* RBBM_CLOCK_HYST_SP0 */
+	{ 0x00c0, 0x02222222 },	/* RBBM_CLOCK_CNTL_TP0 */
+	{ 0x00c1, 0x02222222 },	/* RBBM_CLOCK_CNTL_TP1 */
+	{ 0x00c4, 0x22222222 },	/* RBBM_CLOCK_CNTL2_TP0 */
+	{ 0x00c5, 0x22222222 },	/* RBBM_CLOCK_CNTL2_TP1 */
+	{ 0x00c8, 0x22222222 },	/* RBBM_CLOCK_CNTL3_TP0 */
+	{ 0x00c9, 0x22222222 },	/* RBBM_CLOCK_CNTL3_TP1 */
+	{ 0x00cc, 0x00022222 },	/* RBBM_CLOCK_CNTL4_TP0 */
+	{ 0x00cd, 0x00022222 },	/* RBBM_CLOCK_CNTL4_TP1 */
+	{ 0x00e0, 0x77777777 },	/* RBBM_CLOCK_HYST_TP0 */
+	{ 0x00e1, 0x77777777 },	/* RBBM_CLOCK_HYST_TP1 */
+	{ 0x00e4, 0x77777777 },	/* RBBM_CLOCK_HYST2_TP0 */
+	{ 0x00e5, 0x77777777 },	/* RBBM_CLOCK_HYST2_TP1 */
+	{ 0x00e8, 0x77777777 },	/* RBBM_CLOCK_HYST3_TP0 */
+	{ 0x00e9, 0x77777777 },	/* RBBM_CLOCK_HYST3_TP1 */
+	{ 0x00ec, 0x00077777 },	/* RBBM_CLOCK_HYST4_TP0 */
+	{ 0x00ed, 0x00077777 },	/* RBBM_CLOCK_HYST4_TP1 */
+	{ 0x00d0, 0x11111111 },	/* RBBM_CLOCK_DELAY_TP0 */
+	{ 0x00d1, 0x11111111 },	/* RBBM_CLOCK_DELAY_TP1 */
+	{ 0x00d4, 0x11111111 },	/* RBBM_CLOCK_DELAY2_TP0 */
+	{ 0x00d5, 0x11111111 },	/* RBBM_CLOCK_DELAY2_TP1 */
+	{ 0x00d8, 0x11111111 },	/* RBBM_CLOCK_DELAY3_TP0 */
+	{ 0x00d9, 0x11111111 },	/* RBBM_CLOCK_DELAY3_TP1 */
+	{ 0x00dc, 0x00011111 },	/* RBBM_CLOCK_DELAY4_TP0 */
+	{ 0x00dd, 0x00011111 },	/* RBBM_CLOCK_DELAY4_TP1 */
+	{ 0x010b, 0x22222222 },	/* RBBM_CLOCK_CNTL_UCHE */
+	{ 0x010c, 0x22222222 },	/* RBBM_CLOCK_CNTL2_UCHE */
+	{ 0x010d, 0x22222222 },	/* RBBM_CLOCK_CNTL3_UCHE */
+	{ 0x010e, 0x00222222 },	/* RBBM_CLOCK_CNTL4_UCHE */
+	{ 0x0110, 0x00000004 },	/* RBBM_CLOCK_HYST_UCHE */
+	{ 0x010f, 0x00000002 },	/* RBBM_CLOCK_DELAY_UCHE */
+	{ 0x00f0, 0x22222222 },	/* RBBM_CLOCK_CNTL_RB0 */
+	{ 0x00f4, 0x00002222 },	/* RBBM_CLOCK_CNTL2_RB0 */
+	{ 0x00f8, 0x00002020 },	/* RBBM_CLOCK_CNTL_CCU0 */
+	{ 0x00f9, 0x00002220 },	/* RBBM_CLOCK_CNTL_CCU1 */
+	{ 0x00fa, 0x00002220 },	/* RBBM_CLOCK_CNTL_CCU2 */
+	{ 0x00fb, 0x00002220 },	/* RBBM_CLOCK_CNTL_CCU3 */
+	{ 0x0100, 0x00040f00 },	/* RBBM_CLOCK_HYST_RB_CCU0 */
+	{ 0x0101, 0x00040f00 },	/* RBBM_CLOCK_HYST_RB_CCU1 */
+	{ 0x0102, 0x00040f00 },	/* RBBM_CLOCK_HYST_RB_CCU2 */
+	{ 0x0103, 0x00040f00 },	/* RBBM_CLOCK_HYST_RB_CCU3 */
+	{ 0x0104, 0x05022022 },	/* RBBM_CLOCK_CNTL_RAC */
+	{ 0x0105, 0x00005555 },	/* RBBM_CLOCK_CNTL2_RAC */
+	{ 0x0106, 0x00000011 },	/* RBBM_CLOCK_DELAY_RAC */
+	{ 0x0107, 0x00445044 },	/* RBBM_CLOCK_HYST_RAC */
+	{ 0x0108, 0x04222222 },	/* RBBM_CLOCK_CNTL_TSE_RAS_RBBM */
+	{ 0x0114, 0x00222222 },	/* RBBM_CLOCK_MODE_GPC */
+	{ 0x0111, 0x00002222 },	/* RBBM_CLOCK_MODE_VFD */
+	{ 0x010a, 0x00000000 },	/* RBBM_CLOCK_HYST_TSE_RAS_RBBM */
+	{ 0x0116, 0x04104004 },	/* RBBM_CLOCK_HYST_GPC */
+	{ 0x0113, 0x00000000 },	/* RBBM_CLOCK_HYST_VFD */
+	{ 0x011c, 0x00000000 },	/* RBBM_CLOCK_DELAY_HLSQ */
+	{ 0x0109, 0x00004000 },	/* RBBM_CLOCK_DELAY_TSE_RAS_RBBM */
+	{ 0x0115, 0x00000200 },	/* RBBM_CLOCK_DELAY_GPC */
+	{ 0x0112, 0x00002222 },	/* RBBM_CLOCK_DELAY_VFD */
+	{ 0x0117, 0x00000002 },	/* RBBM_CLOCK_DELAY_HLSQ_2 */
+	{ 0x011b, 0x00002222 },	/* RBBM_CLOCK_MODE_HLSQ */
+	{ 0x0118, 0x00000222 },	/* RBBM_CLOCK_CNTL_GMU_GX */
+	{ 0x0119, 0x00000111 },	/* RBBM_CLOCK_DELAY_GMU_GX */
+	{ 0x011a, 0x00000555 },	/* RBBM_CLOCK_HYST_GMU_GX */
+};
+#define GMU_GX_SPTPRAC_CLOCK_CONTROL GMU_WORD(0x0080)
+#define GMU_AO_GMU_CGC_MODE_CNTL     GMU_WORD(0x9309)
+#define GMU_AO_GMU_CGC_DELAY_CNTL    GMU_WORD(0x930a)
+#define GMU_AO_GMU_CGC_HYST_CNTL     GMU_WORD(0x930b)
+#define A618_CLOCK_CNTL_ON           0x8aa8aa82u
+
+static void
+core_hwcg(void)
+{
+	uint32_t on = 1;
+	const bool was_quiet = quiet;
+
+	PE_parse_boot_argn("gpu_hwcg", &on, sizeof(on));
+	if (!on) {
+		hakios_say("adreno: %u: the core's clock gating left off (gpu_hwcg=0)\n", step);
+		return;
+	}
+	put(&gmu, "ao_gmu_cgc_mode_cntl", GMU_AO_GMU_CGC_MODE_CNTL, 0x00000222);
+	put(&gmu, "ao_gmu_cgc_delay_cntl", GMU_AO_GMU_CGC_DELAY_CNTL, 0x111);
+	put(&gmu, "ao_gmu_cgc_hyst_cntl", GMU_AO_GMU_CGC_HYST_CNTL, 0x555);
+	/* the shader processors' clock off while their gating is written (Linux: "Disable SP clock before programming HWCG") */
+	put(&gmu, "gx_sptprac_clock_control", GMU_GX_SPTPRAC_CLOCK_CONTROL, rd(gmu.base + GMU_GX_SPTPRAC_CLOCK_CONTROL) & ~1u);
+	quiet = true;
+	for (unsigned i = 0; i < sizeof(a618_hwcg) / sizeof(a618_hwcg[0]); i++) {
+		put(&gpu, "hwcg", GPU_WORD(a618_hwcg[i].word), a618_hwcg[i].value);
+	}
+	quiet = was_quiet;
+	put(&gmu, "gx_sptprac_clock_control", GMU_GX_SPTPRAC_CLOCK_CONTROL, rd(gmu.base + GMU_GX_SPTPRAC_CLOCK_CONTROL) | 1u);
+	put(&gpu, "rbbm_clock_cntl", GPU_WORD(0x00ae), A618_CLOCK_CNTL_ON);
+	hakios_say("adreno: %u: the core's clock gating on: %u registers as Linux sets them for the A615 family\n", step,
+	    (unsigned)(sizeof(a618_hwcg) / sizeof(a618_hwcg[0])));
+}
+
 /* ---- step 20: the 3D core's registers, its command processor started, its first command ------------------- */
 
 /*
  * linux a6xx_gpu.c hw_init with the A618's values (a6xx_catalog.c: prim_fifo_threshold, the
  * defaults of the A615 family; UBWC 2.0 with highest bank bit 14: ubwc_config.c for sm7150), less
- * clock gating, the protection of registers against user programs and interrupts: those matter
- * once programs draw.
+ * the protection of registers against user programs and interrupts (those matter once programs
+ * draw); clock gating is core_hwcg()'s.
  */
 static bool
 step_core_start(void)
@@ -2667,6 +2773,7 @@ step_core_start(void)
 	for (unsigned i = 0; i < sizeof(address_modes) / sizeof(address_modes[0]); i++) {
 		put(&gpu, "address mode: 64 bits", GPU_WORD(address_modes[i]), 1);
 	}
+	core_hwcg();                    /* (where Linux's hw_init has it: after the 64-bit addressing) */
 	put(&gpu, "rbbm_vbif_client_qos_cntl", RBBM_VBIF_CLIENT_QOS_CNTL, 3);
 	put(&gpu, "rbbm_perfctr_gpu_busy_masked", RBBM_PERFCTR_GPU_BUSY_MASKED, 0xffffffff);
 	put64(&gpu, "uche_write_range_max", UCHE_WRITE_RANGE_MAX, 0x1fffffffff000ull + 0xfc0);

@@ -2459,11 +2459,33 @@ IOMobileFramebuffer::presenter(void)
 	}
 }
 
+#define HINT_GAP_MS     50      /* a frame within this of the one before: the interface moves (show()) */
+
 /* A swap's surfaces onto the panel, once the GPU is done with them. */
 void
 IOMobileFramebuffer::show(const uint8_t * swap, MiniIOSurface ** surfaces)
 {
-	hakios_cpufreq_hint();                  /* (a frame: the interface moves -- board/cpufreq.c GOV_HINT_MS) */
+	/*
+	 * A frame: the interface moves (board/cpufreq.c GOV_HINT_MS: the governed cores' floor at the top) -- when it
+	 * comes within HINT_GAP_MS of the one before, an animation at 20 frames a second or more. The home screen at
+	 * rest shows 10 a second (the window server's own animation, its clients idle; ptop 12-08) and with every frame
+	 * a hint the big cores stood at their top row for good, the SoC at ~63 C and the thermal limiter then holding
+	 * them back when work came. A lone frame, or 10 a second, is the load's to judge; touches hint by themselves
+	 * (board/input.c), and an animation's second frame does.
+	 */
+	{
+		static uint64_t lastShow;
+		const uint64_t now = mach_absolute_time();
+		uint64_t gapNs = UINT64_MAX;
+
+		if (lastShow != 0) {
+			absolutetime_to_nanoseconds(now - lastShow, &gapNs);
+		}
+		lastShow = now;
+		if (gapNs < HINT_GAP_MS * 1000000ull) {
+			hakios_cpufreq_hint();
+		}
+	}
 	uint32_t set = swapWord(swap, SWAP_LAYERS_SET);
 	uint64_t began = mach_absolute_time(), nanos, ready, shown, composed, drawn;
 	uint32_t layers = 0;

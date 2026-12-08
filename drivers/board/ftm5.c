@@ -158,6 +158,65 @@ touch_latch_on(void)
 	touch_wr(st.gpio, TOUCH_INTR_STATUS(9), 0);
 }
 
+/*
+ * And the edge interrupts the processor (sm7150.dtsi tlmm: the TLMM's summary line, GIC_SPI 208, level; the pin's interrupt
+ * routed to the application processor, intr_target 3 at bit 5, pinctrl-sm7150.c): while nothing happens on the screen the
+ * thread sleeps until the edge, a look every 250 ms all the same, instead of a look every 10 ms -- 100 wakes a second on an
+ * idle home screen, and the read every 80 ms (2026-12-09). The handler turns the pin's interrupt off (the summary is a level)
+ * and wakes the thread, whose look takes the latched edge back. Off the moment anything else rings the summary line.
+ */
+#define TOUCH_SUMMARY_INTID     (32 + 208)
+#define TOUCH_IDLE_MS           250
+extern kern_return_t gic_v3_spi_attach(uint32_t intid, bool edge, void (*handler)(void *context, uint32_t intid), void *context);
+extern void gic_v3_spi_mask(uint32_t intid);
+static bool line_irq;                   /* the summary line attached and to be waited on */
+static uint64_t irq_rings, irq_strays;  /* kern.hakios.ftm5 */
+
+static void
+touch_line_interrupt(__unused void *context, uint32_t intid)
+{
+	uint32_t cfg = touch_rd(st.gpio, TOUCH_INTR_CFG(9));
+
+	touch_wr(st.gpio, TOUCH_INTR_CFG(9), cfg & ~1u);        /* (the pin's interrupt off: the summary line drops) */
+	if (!(touch_rd(st.gpio, TOUCH_INTR_STATUS(9)) & 1u)) {
+		/* another pin rang it: not ours to quiet, so the line is left alone and the look goes back to 10 ms */
+		gic_v3_spi_mask(intid);
+		line_irq = false;
+		irq_strays++;
+	}
+	irq_rings++;
+	thread_wakeup(&touch_sleep_chan);
+}
+
+static void
+touch_line_irq_on(void)
+{
+	uint32_t cfg = touch_rd(st.gpio, TOUCH_INTR_CFG(9));
+
+	cfg = (cfg & ~(7u << 5)) | (3u << 5);   /* routed to the application processor */
+	touch_wr(st.gpio, TOUCH_INTR_CFG(9), cfg & ~1u);
+	line_irq = gic_v3_spi_attach(TOUCH_SUMMARY_INTID, false, touch_line_interrupt, NULL) == KERN_SUCCESS;
+	say("ftm5: the TLMM summary interrupt (%u) %s\n", TOUCH_SUMMARY_INTID,
+	    line_irq ? "attached: an idle screen waits on the line" : "NOT attached: a look every 10 ms");
+}
+
+/* nothing on the screen: until the line's edge, TOUCH_IDLE_MS at most */
+static void
+touch_wait_line(void)
+{
+	uint64_t deadline;
+
+	clock_interval_to_deadline(TOUCH_IDLE_MS, NSEC_PER_MSEC, &deadline);
+	(void)assert_wait_deadline(&touch_sleep_chan, THREAD_UNINT, deadline);
+	touch_wr(st.gpio, TOUCH_INTR_CFG(9), touch_rd(st.gpio, TOUCH_INTR_CFG(9)) | 1u);
+	if ((touch_rd(st.gpio, TOUCH_INTR_STATUS(9)) & 1u) || !(touch_rd(st.gpio, TOUCH_GPIO_IO(9)) & 1u) || !line_irq) {
+		clear_wait(current_thread(), THREAD_AWAKENED);
+	} else {
+		thread_block(THREAD_CONTINUE_NULL);
+	}
+	touch_wr(st.gpio, TOUCH_INTR_CFG(9), touch_rd(st.gpio, TOUCH_INTR_CFG(9)) & ~1u);
+}
+
 /* the line says a report waits: low now, or an edge latched since the last look (taken back here, before the read) */
 static bool
 touch_announced(void)
@@ -809,6 +868,9 @@ touch_thread(void *arg, wait_result_t result)
 		say("ftm5: running, 1080x2340, every 10 ms (attempt %u of %u)\n", attempt, retries);
 		PE_parse_boot_argn("touch_log", &touch_log, sizeof(touch_log));
 		touch_latch_on();
+		if (!line_irq) {
+			touch_line_irq_on();
+		}
 		for (unsigned polls = 1; !st.dead; ++polls) {
 			const bool announced = touch_announced();
 			const unsigned before = touch_events;
@@ -842,7 +904,11 @@ touch_thread(void *arg, wait_result_t result)
 			} else {
 				errors = 0;
 			}
-			touch_wait(10);
+			if (line_irq && !line_broken && st.active == 0 && errors == 0 && !announced) {
+				touch_wait_line();
+			} else {
+				touch_wait(10);
+			}
 		}
 		touch_report(0, st.x, st.y);
 		say("ftm5: the bus stopped answering after %u events: starting over\n", touch_events);
@@ -857,10 +923,12 @@ static int
 sysctl_ftm5 SYSCTL_HANDLER_ARGS
 {
 #pragma unused(oidp, arg1, arg2)
-	char out[200];
+	char out[260];
 
-	snprintf(out, sizeof(out), "looks %llu reads %llu line low %llu edge latched %llu announced %u trusted %d broken %d events %u\n",
-	    looks, reads, seen_low, seen_latched, line_announced, line_announced >= LINE_TRUSTED, line_broken, touch_events);
+	snprintf(out, sizeof(out), "looks %llu reads %llu line low %llu edge latched %llu announced %u trusted %d broken %d events %u; "
+	    "summary interrupt %s, rang %llu, strays %llu\n",
+	    looks, reads, seen_low, seen_latched, line_announced, line_announced >= LINE_TRUSTED, line_broken, touch_events,
+	    line_irq ? "on" : "off", irq_rings, irq_strays);
 	return SYSCTL_OUT(req, out, strlen(out) + 1);
 }
 SYSCTL_DECL(_kern_hakios);

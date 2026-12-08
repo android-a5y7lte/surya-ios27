@@ -813,6 +813,39 @@ hakios_cpufreq_quiesce(void)
 	llcc_quiesce();
 }
 
+/*
+ * cpuidle_probe=1 (off by default): what the SoC's memory-mapped timer (arm,armv7-timer-mem, CNTCTLBase 0x17c20000 on
+ * sm7150, frames 0-6 at 0x17c21000 + 0x2000 n) lets the normal world use -- the wake timers a core powered down by
+ * PSCI CPU_SUSPEND needs (every stock idle state is local-timer-stop). =2 also reads each frame's CNTFRQ and CNTP_CTL
+ * (a frame the firmware keeps secure may abort: a test boot). One-time lines in the log.
+ */
+static void
+cpuidle_probe(void)
+{
+	uint32_t probe = 0;
+	vm_offset_t ctl;
+
+	PE_parse_boot_argn("cpuidle_probe", &probe, sizeof(probe));
+	if (probe == 0 || !hakios_board_has(HAKIOS_HAS_CPUFREQ_EPSS)) {
+		return;
+	}
+	ctl = ml_io_map(0x17c20000, 0x1000);
+	tell("cpuidle: timer-mem CNTFRQ %u CNTNSAR %#x CNTTIDR %#x\n", *(volatile uint32_t *)(ctl + 0x0),
+	    *(volatile uint32_t *)(ctl + 0x4), *(volatile uint32_t *)(ctl + 0x8));
+	for (uint32_t n = 0; n < 7; n++) {
+		uint32_t acr = *(volatile uint32_t *)(ctl + 0x40 + 4 * n);
+
+		*(volatile uint32_t *)(ctl + 0x40 + 4 * n) = 0x3f;     /* as Linux: ask for every access (RPCT..RWPT) */
+		tell("cpuidle: frame %u CNTACR %#x -> %#x\n", n, acr, *(volatile uint32_t *)(ctl + 0x40 + 4 * n));
+		if (probe >= 2) {
+			vm_offset_t f = ml_io_map(0x17c21000 + 0x2000 * n, 0x1000);
+
+			tell("cpuidle: frame %u CNTFRQ %u CNTP_CTL %#x CNTPCT %#x\n", n, *(volatile uint32_t *)(f + 0x10),
+			    *(volatile uint32_t *)(f + 0x2c), *(volatile uint32_t *)(f + 0x0));
+		}
+	}
+}
+
 void
 hakios_cpufreq_init(void)
 {
@@ -820,6 +853,7 @@ hakios_cpufreq_init(void)
 	uint32_t enabled = 0, cores[CPUFREQ_GROUPS] = { 0 }, before, here;
 
 	hakios_cpuload_start();
+	cpuidle_probe();
 	PE_parse_boot_argn("cpufreq", &enabled, sizeof(enabled));
 	if (CONFIG_QCOM_DDR_VOTE) {
 		hakios_ddr_init(enabled != 0);  /* (the memory first, as before: bsd/dev/board/ddr.c) */

@@ -28,6 +28,30 @@ note_kernel_progress(const struct kernel_live *live, uint64_t slide, uint64_t se
 	print("\n");
 }
 
+/*
+ * The generic timer's event stream on this core: a WFE event every 2^(EVNTI+1) counter ticks (EVNTI 9: 1024
+ * ticks, 53 us at 19.2 MHz), so the watch loop waits in WFE instead of spinning at full clock for as long as
+ * the kernel runs (the core and its cluster never idled). The kernel's SEV after a block request (board/ufs.c)
+ * wakes it at once; USB and the rest are looked at within a few event periods.
+ */
+static void
+event_stream_on(void)
+{
+	const uint64_t evnti = 9, bits = (1ull << 2) | (evnti << 4);    /* EVNTEN, EVNTDIR 0, EVNTI */
+	uint64_t el, v;
+
+	__asm__ volatile ("mrs %0, CurrentEL" : "=r" (el));
+	if (((el >> 2) & 3) == 2) {
+		__asm__ volatile ("mrs %0, cnthctl_el2" : "=r" (v));      /* (EVNTEN/EVNTI sit at the same bits) */
+		v = (v & ~0xf4ull) | bits;
+		__asm__ volatile ("msr cnthctl_el2, %0\n\tisb" : : "r" (v));
+	} else {
+		__asm__ volatile ("mrs %0, cntkctl_el1" : "=r" (v));
+		v = (v & ~0xf4ull) | bits;
+		__asm__ volatile ("msr cntkctl_el1, %0\n\tisb" : : "r" (v));
+	}
+}
+
 /* A call of the firmware's power interface, the way this platform makes them. */
 static int64_t
 psci_call(uint64_t function, uint64_t a1, uint64_t a2, uint64_t a3)
@@ -100,6 +124,7 @@ run_on_other_cpu(uint64_t mpidr, uint64_t entry, uint64_t boot_args_pa, const st
 
 	started = last_pet = last_battery = last_beat_at = READ_SYSREG(CNTVCT_EL0);
 	print("core %x: the firmware answers %d to the request to start it\n", mpidr, (uint64_t)status);
+	event_stream_on();
 	if (PLAT->log_other_cpu) {
 		flush_log();
 	}
@@ -192,11 +217,11 @@ run_on_other_cpu(uint64_t mpidr, uint64_t entry, uint64_t boot_args_pa, const st
 			 */
 			for (int k = 0; k < 64; k++) {
 				block_poll();
-				for (volatile int i = 0; i < 300; i++) {
-				}
+				__asm__ volatile ("wfe" ::: "memory");  /* the kernel's SEV after a request, or the event stream */
 			}
 		} else {
-			for (volatile int i = 0; i < 20000; i++) {
+			for (int k = 0; k < 8; k++) {
+				__asm__ volatile ("wfe" ::: "memory");
 			}
 		}
 	}

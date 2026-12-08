@@ -466,6 +466,10 @@ ufs_request(uint32_t op, uint32_t part, uint64_t lba, uint64_t count, uint8_t *d
 	}
 	ufs_page->ask.request = seq;
 	ufs_barrier();
+#if defined(__arm64__) || defined(__aarch64__)
+	/* the loader's core waits in WFE between looks (othercore_start.c): wake it for this request at once */
+	__asm__ volatile ("dsb sy\n\tsev" ::: "memory");
+#endif
 
 	started = mach_absolute_time();
 	while (ufs_page->answer.answered != seq) {

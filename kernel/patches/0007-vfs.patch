@@ -80,7 +80,16 @@ diff --git a/bsd/dev/memdev.c b/bsd/dev/memdev.c
 diff --git a/bsd/miscfs/bindfs/bind_vfsops.c b/bsd/miscfs/bindfs/bind_vfsops.c
 --- a/bsd/miscfs/bindfs/bind_vfsops.c
 +++ b/bsd/miscfs/bindfs/bind_vfsops.c
-@@ -136,8 +136,12 @@ bindfs_mount(struct mount * mp, __unused vnode_t devvp, user_addr_t user_data, v
+@@ -94,6 +94,8 @@ bindfs_vfs_getlowerattr(mount_t mp, struct vfs_attr * vfap, vfs_context_t ctx)
+ 	VFSATTR_WANTED(vfap, f_files);
+ 	VFSATTR_WANTED(vfap, f_ffree);
+ 	VFSATTR_WANTED(vfap, f_capabilities);
++	VFSATTR_WANTED(vfap, f_create_time);    /* hakios: this mount's identity (bindfs_vfs_getattr) */
++	VFSATTR_WANTED(vfap, f_uuid);
+ 
+ 	return vfs_getattr(mp, vfap, ctx);
+ }
+@@ -136,8 +138,12 @@ bindfs_mount(struct mount * mp, __unused vnode_t devvp, user_addr_t user_data, v
  		return ENOTSUP;
  	}
  
@@ -95,7 +104,7 @@ diff --git a/bsd/miscfs/bindfs/bind_vfsops.c b/bsd/miscfs/bindfs/bind_vfsops.c
  		return EPERM;
  	}
  
-@@ -407,12 +411,10 @@ bindfs_vfs_getattr(struct mount * mp, struct vfs_attr * vfap, vfs_context_t ctx)
+@@ -407,12 +413,10 @@ bindfs_vfs_getattr(struct mount * mp, struct vfs_attr * vfap, vfs_context_t ctx)
  	if (bindfs_vfs_getlowerattr(vnode_mount(bind_mp->bindm_lowerrootvp), &vfa, ctx) == 0) {
  		if (VFSATTR_IS_SUPPORTED(&vfa, f_capabilities)) {
  			memcpy(&capabilities, &vfa.f_capabilities, sizeof(capabilities));
@@ -109,7 +118,47 @@ diff --git a/bsd/miscfs/bindfs/bind_vfsops.c b/bsd/miscfs/bindfs/bind_vfsops.c
  
  			capabilities.valid[VOL_CAPABILITIES_FORMAT] |= VOL_CAP_FMT_HIDDEN_FILES; /* Always support UF_HIDDEN */
  
-@@ -533,6 +535,66 @@ bindfs_vfs_start(__unused struct mount * mp, __unused int flags, __unused vfs_co
+@@ -426,8 +430,37 @@ bindfs_vfs_getattr(struct mount * mp, struct vfs_attr * vfap, vfs_context_t ctx)
+ 		}
+ 	}
+ 
+-	if (VFSATTR_IS_ACTIVE(vfap, f_create_time)) {
+-		VFSATTR_RETURN(vfap, f_create_time, tzero);
++	/*
++	 * hakios: an identity that lasts from boot to boot, which a bookmark (alias) knows a volume by -- LaunchServices
++	 * keeps each volume it has applications on that way, and one it cannot find again at the next boot loses them.
++	 * Apple's bindfs gives none (no UUID, created at 0). The lower volume's creation date, and its UUID mixed with the
++	 * bound directory's path (FNV-1a): the same at every mount of that directory, another volume's than the lower one's.
++	 */
++	{
++		bool lower = bindfs_vfs_getlowerattr(vnode_mount(bind_mp->bindm_lowerrootvp), &vfa, ctx) == 0;
++
++		if (VFSATTR_IS_ACTIVE(vfap, f_create_time)) {
++			VFSATTR_RETURN(vfap, f_create_time, lower && VFSATTR_IS_SUPPORTED(&vfa, f_create_time) ? vfa.f_create_time : tzero);
++		}
++		if (VFSATTR_IS_ACTIVE(vfap, f_uuid) && lower && VFSATTR_IS_SUPPORTED(&vfa, f_uuid)) {
++			char *path = zalloc(ZV_NAMEI);
++			int len = MAXPATHLEN;
++			uint64_t h = 0xcbf29ce484222325ULL;
++
++			if (vn_getpath(bind_mp->bindm_lowerrootvp, path, &len) == 0) {
++				for (int i = 0; path[i] != '\0'; i++) {
++					h = (h ^ (uint8_t)path[i]) * 0x100000001b3ULL;
++				}
++				memcpy(vfap->f_uuid, vfa.f_uuid, sizeof(vfap->f_uuid));
++				for (int i = 0; i < 8; i++) {
++					vfap->f_uuid[8 + i] ^= (uint8_t)(h >> (8 * i));
++				}
++				vfap->f_uuid[6] = (vfap->f_uuid[6] & 0x0f) | 0x40;      /* (an RFC 4122 random UUID's version and variant) */
++				vfap->f_uuid[8] = (vfap->f_uuid[8] & 0x3f) | 0x80;
++				VFSATTR_SET_SUPPORTED(vfap, f_uuid);
++			}
++			zfree(ZV_NAMEI, path);
++		}
+ 	}
+ 
+ 	if (VFSATTR_IS_ACTIVE(vfap, f_modify_time)) {
+@@ -533,6 +566,66 @@ bindfs_vfs_start(__unused struct mount * mp, __unused int flags, __unused vfs_co
  	return 0;
  }
  
@@ -176,7 +225,7 @@ diff --git a/bsd/miscfs/bindfs/bind_vfsops.c b/bsd/miscfs/bindfs/bind_vfsops.c
  extern const struct vnodeopv_desc bindfs_vnodeop_opv_desc;
  
  const struct vnodeopv_desc * bindfs_vnodeopv_descs[] = {
-@@ -544,6 +606,7 @@ struct vfsops bindfs_vfsops = {
+@@ -544,6 +637,7 @@ struct vfsops bindfs_vfsops = {
  	.vfs_unmount            = bindfs_unmount,
  	.vfs_start              = bindfs_vfs_start,
  	.vfs_root               = bindfs_root,

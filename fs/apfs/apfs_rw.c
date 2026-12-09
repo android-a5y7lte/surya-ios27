@@ -2741,9 +2741,12 @@ apfs_rw_vfs_getattr(mount_t mp, struct vfs_attr *fsap, __unused vfs_context_t ct
 	uint64_t free, avail, files, dirs;
 	uuid_t uuid;
 	char name[256];
+	uint64_t created, modified;
 
 	rw_lock_shared(rm);
 	vsb = VSBW(rm);
+	created = vsb->apfs_formatted_by.timestamp;
+	modified = vsb->apfs_last_mod_time;
 	free = apfs_w_space(&rm->rm_w);
 	/* (what a write may have: not the trees' reserve, nor what writes were promised) */
 	avail = free > APFS_RW_RESERVE + rm->rm_resv ? free - APFS_RW_RESERVE - rm->rm_resv : 0;
@@ -2804,11 +2807,18 @@ apfs_rw_vfs_getattr(mount_t mp, struct vfs_attr *fsap, __unused vfs_context_t ct
 	}
 	if (VFSATTR_IS_ACTIVE(fsap, f_create_time) || VFSATTR_IS_ACTIVE(fsap, f_modify_time) ||
 	    VFSATTR_IS_ACTIVE(fsap, f_access_time) || VFSATTR_IS_ACTIVE(fsap, f_backup_time)) {
+		/*
+		 * The volume's own dates (nanoseconds), as Apple's APFS gives them: when it was made (formatted_by) and last
+		 * changed. Not the mount time: a bookmark (alias) knows a volume by its UUID and creation date, and with a new
+		 * date at every boot LaunchServices took /private/var for another volume and dropped what it had there.
+		 */
 		struct timespec t = { (time_t)rm->rm_mount_time, 0 }, z = { 0, 0 };
+		struct timespec c = created ? (struct timespec){ (time_t)(created / 1000000000ULL), (long)(created % 1000000000ULL) } : t;
+		struct timespec m = modified ? (struct timespec){ (time_t)(modified / 1000000000ULL), (long)(modified % 1000000000ULL) } : t;
 
-		VFSATTR_RETURN(fsap, f_create_time, t);
-		VFSATTR_RETURN(fsap, f_modify_time, t);
-		VFSATTR_RETURN(fsap, f_access_time, t);
+		VFSATTR_RETURN(fsap, f_create_time, c);
+		VFSATTR_RETURN(fsap, f_modify_time, m);
+		VFSATTR_RETURN(fsap, f_access_time, m);
 		VFSATTR_RETURN(fsap, f_backup_time, z);
 	}
 	if (VFSATTR_IS_ACTIVE(fsap, f_uuid)) {

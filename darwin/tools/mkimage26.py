@@ -593,8 +593,13 @@ def main():
     if not minimal:
         package_prefix()
         modem_firmware()
+    # The shared cache's .atlas (3 MB) goes beside it: Dyld.framework opens a cache only with it
+    # (dyld_for_each_installed_shared_cache, dyld_shared_cache_for_file), and logd_helper harvests the cache's format
+    # strings into /private/var/db/uuidtext/dsc that way. Without it logd asked for the harvest at every message of a system
+    # library (an os_assumes line and an fsync in logd.0.log each time, 100 a minute) and could not decode them (Pixel 4a,
+    # 2026-12-09). The .symbols (1.2 GB of local symbols) stays out.
     for name in sorted(os.listdir(CACHE)):
-        if name.endswith(('.symbols', '.atlas')):
+        if name.endswith('.symbols'):
             continue
         os.link(os.path.join(CACHE, name), os.path.join(WORK, CACHE_DIR, name))
     # SAPD_DIR (tools/sapd/build-ios.sh output): the on-phone SAP/Mescal signer (components/apple-id/src/inject_mescal.m POSTs to it at

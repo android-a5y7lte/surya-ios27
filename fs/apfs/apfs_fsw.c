@@ -2370,10 +2370,52 @@ orph_cb(void *c, const char *name, size_t len, uint64_t id, uint8_t dtype, uint6
 	return 0;
 }
 
+/* Orphan ID's extents of data among the N longest in BEST (sorted, longest first) */
+static int
+orphan_longest(struct apfs_wvol *v, uint64_t id, struct extent *best, uint32_t *n)
+{
+	struct extents ex = { 0 };
+	struct stream s;
+	struct ino i;
+	int err;
+
+	if ((err = ino_load(v, id, &i)) != 0) {
+		return err;
+	}
+	if (S_TYPE(IV(&i)->mode) == S_REG && i.has_ds && (err = file_stream(v, &i, &s)) == 0 &&
+	    (err = extents_read(v, s.id, &ex)) == 0) {
+		for (uint32_t k = 0; k < ex.n; k++) {
+			uint32_t at = *n;
+
+			if (ex.e[k].phys == 0 || ex.e[k].length < v->w->bs) {
+				continue;
+			}
+			while (at > 0 && best[at - 1].length < ex.e[k].length) {
+				at--;
+			}
+			if (at == APFS_W_LEND_MAX) {
+				continue;
+			}
+			if (*n < APFS_W_LEND_MAX) {
+				(*n)++;
+			}
+			memmove(&best[at + 1], &best[at], (*n - 1 - at) * sizeof(best[0]));
+			best[at] = ex.e[k];
+		}
+		extents_free(&ex);
+	}
+	ino_free(v, &i);
+	return err;
+}
+
+/* (fewer free blocks than this: an orphan's purge borrows from what the orphans hold, apfs_w_lend) */
+#define ORPHANS_LEND_BELOW      1024
+
 int
 apfs_fs_orphans(struct apfs_wvol *v, int (*cb)(void *ctx, uint64_t id), void *ctx)
 {
 	struct orph_ctx *oc = apfs_alloc(sizeof(*oc));
+	bool lent = false;
 	int err = 0;
 
 	if (oc == NULL) {
@@ -2386,11 +2428,41 @@ apfs_fs_orphans(struct apfs_wvol *v, int (*cb)(void *ctx, uint64_t id), void *ct
 		if (err == 1) {
 			err = 0;
 		}
+		/*
+		 * A volume with no block free (a delete needs some: the trees are copied on write): the longest extent the
+		 * orphans of this lot hold lent to the purge and the commit after it -- the purge frees it -- which may
+		 * otherwise not begin
+		 */
+		if (err == 0 && !lent && apfs_w_space(v->w) < ORPHANS_LEND_BELOW) {
+			struct extent *best = apfs_alloc(APFS_W_LEND_MAX * sizeof(*best));
+			uint32_t n = 0;
+			uint64_t blocks = 0;
+
+			if (best == NULL) {
+				err = ENOMEM;
+			}
+			for (uint32_t k = 0; k < oc->n && err == 0; k++) {
+				err = orphan_longest(v, oc->ids[k], best, &n);
+			}
+			for (uint32_t k = 0; k < n && err == 0; k++) {
+				blocks += best[k].length / v->w->bs;
+				err = apfs_w_lend(v->w, best[k].phys, best[k].length / v->w->bs);
+			}
+			if (err == 0 && n != 0) {
+				apfs_log("orphans: %llu blocks free: %llu of the orphans' (%u extents) lent to their purge\n",
+				    (unsigned long long)apfs_w_space(v->w), (unsigned long long)blocks, n);
+			}
+			lent = true;
+			if (best != NULL) {
+				apfs_free(best, APFS_W_LEND_MAX * sizeof(*best));
+			}
+		}
 		for (uint32_t k = 0; k < oc->n && err == 0; k++) {
 			err = cb(ctx, oc->ids[k]);
 		}
 	} while (err == 0 && oc->more);
 	apfs_free(oc, sizeof(*oc));
+	/* (what was lent and not used is freed by the commit, apfs_w_lend_end) */
 	return err == ENOENT ? 0 : err;
 }
 

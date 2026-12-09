@@ -64,6 +64,8 @@ struct apfs_wfq {
 	apfs_oid_t           tree_oid;          /* the ephemeral tree's identifier, kept */
 };
 
+#define APFS_W_LEND_MAX   64            /* extents lent at once (apfs_w_lend) */
+
 /* A chunk-info block, in memory */
 struct apfs_wcib {
 	uint64_t addr;                  /* where it is now (a new block once changed) */
@@ -115,6 +117,15 @@ struct apfs_w {
 	uint64_t          allocated, freed;     /* in this transaction, for the counts */
 	int64_t          *account;              /* when set: blocks allocated added to it, blocks freed taken off (a volume's) */
 	const char       *why;                  /* the last error's reason */
+	/*
+	 * Blocks lent (apfs_w_lend): an extent of a file being destroyed that nothing live names, handed out when no
+	 * free block is left, carved out of the free queue when the extent is freed, its unused rest freed at the end
+	 */
+	struct apfs_wlend {
+		uint64_t  addr, count, used;
+		bool      carved;               /* its extent freed */
+	}                 lend[APFS_W_LEND_MAX];
+	uint32_t          nlend;
 };
 
 /* The container on DEV opened for writing: the live checkpoint read, a transaction begun */
@@ -132,6 +143,14 @@ int apfs_w_alloc_run(struct apfs_w *w, uint64_t count, uint64_t *addr);
 
 /* Blocks ADDR..ADDR+COUNT-1 freed: into the main free queue, back in the bitmaps from the next transaction on */
 int apfs_w_free(struct apfs_w *w, uint64_t addr, uint64_t count);
+/*
+ * When no free block is left: blocks ADDR..+COUNT, allocated now to a file no live tree names (an orphan's extent,
+ * refcount 1: this writer shares none) that the transaction frees, lent to the allocator meanwhile. Writing over
+ * them is harmless however the transaction ends: the live checkpoint names them only as an orphan's, whose contents
+ * nobody reads. apfs_w_lend_end (the commit's first step): what was not lent freed, as the rest of the extent was.
+ */
+int apfs_w_lend(struct apfs_w *w, uint64_t addr, uint64_t count);      /* (up to APFS_W_LEND_MAX extents) */
+int apfs_w_lend_end(struct apfs_w *w);
 
 /*
  * A physical object changed: if it was allocated in this transaction, its buffer as it is; else a new block
@@ -168,7 +187,7 @@ int apfs_w_commit(struct apfs_w *w);
 void apfs_w_set_deferred(struct apfs_w *w, bool on);
 struct apfs_wiolist *apfs_w_take_io(struct apfs_w *w);
 int apfs_w_io_write(const struct apfs_dev *dev, uint32_t bs, const struct apfs_wiolist *l);
-void apfs_w_io_done(struct apfs_w *w, struct apfs_wiolist *l, int err);
+int apfs_w_io_done(struct apfs_w *w, struct apfs_wiolist *l, int err);  /* (and what it freed free: an error, the queues wrong) */
 
 /* A virtual object identifier, from the container's nx_next_oid */
 uint64_t apfs_w_next_oid(struct apfs_w *w);

@@ -894,7 +894,51 @@ apfs_w_alloc_run(struct apfs_w *w, uint64_t count, uint64_t *addr)
 		}
 		return 0;
 	}
+	/* none: from what a destroyed file lends (apfs_w_lend), the bitmap's bits set already */
+	for (uint32_t k = 0; k < w->nlend; k++) {
+		struct apfs_wlend *l = &w->lend[k];
+
+		if (l->count - l->used >= count) {
+			*addr = l->addr + l->used;
+			l->used += count;
+			w->allocated += count;
+			if (w->account != NULL) {
+				*w->account += (int64_t)count;
+			}
+			return 0;
+		}
+	}
 	return fail(w, ENOSPC, "no free run of blocks that long");
+}
+
+int
+apfs_w_lend(struct apfs_w *w, uint64_t addr, uint64_t count)
+{
+	if (w->nlend == APFS_W_LEND_MAX || count == 0 || addr + count > w->block_count) {
+		return fail(w, EINVAL, "too many extents lent, or none, or past the container");
+	}
+	w->lend[w->nlend++] = (struct apfs_wlend){ addr, count, 0, false };
+	return 0;
+}
+
+int
+apfs_w_lend_end(struct apfs_w *w)
+{
+	int err = 0;
+
+	for (uint32_t k = 0; k < w->nlend; k++) {
+		struct apfs_wlend *l = &w->lend[k];
+
+		if (!l->carved) {
+			/* (the extent was not freed: the transaction may not commit) */
+			err = fail(w, EIO, "blocks lent of an extent the transaction did not free");
+		} else if (err == 0 && l->count != l->used) {
+			w->freed += l->count - l->used;
+			err = fq_add(&w->fq[APFS_SFQ_MAIN], w->xid, l->addr + l->used, l->count - l->used);
+		}
+	}
+	w->nlend = 0;
+	return err;
 }
 
 int
@@ -942,10 +986,33 @@ apfs_w_free(struct apfs_w *w, uint64_t addr, uint64_t count)
 		}
 	}
 	cul(w);
-	w->freed += count;
 	if (w->account != NULL) {
 		*w->account -= (int64_t)count;
 	}
+	/* an extent lent from: what of it was lent stays in use, the rest is freed by apfs_w_lend_end */
+	for (uint32_t k = 0; k < w->nlend; k++) {
+		struct apfs_wlend *l = &w->lend[k];
+		uint64_t lo = l->addr, hi = l->addr + l->count;
+		int err = 0;
+
+		if (!(addr < hi && lo < addr + count)) {
+			continue;
+		}
+		if (addr > lo || addr + count < hi || l->carved) {
+			return fail(w, EIO, "part of an extent lent from freed, or it twice");
+		}
+		l->carved = true;
+		if (addr < lo) {
+			w->freed += lo - addr;
+			err = fq_add(&w->fq[APFS_SFQ_MAIN], w->xid, addr, lo - addr);
+		}
+		if (err == 0 && addr + count > hi) {
+			w->freed += addr + count - hi;
+			err = fq_add(&w->fq[APFS_SFQ_MAIN], w->xid, hi, addr + count - hi);
+		}
+		return err;
+	}
+	w->freed += count;
 	return fq_add(&w->fq[APFS_SFQ_MAIN], w->xid, addr, count);
 }
 
@@ -1314,13 +1381,25 @@ apfs_w_io_write(const struct apfs_dev *dev, uint32_t bs, const struct apfs_wioli
 	return err;
 }
 
-void
+int
 apfs_w_io_done(struct apfs_w *w, struct apfs_wiolist *l, int err)
 {
+	bool more = false;
+
 	if (l != NULL && err == 0 && l->xid > w->durable) {
 		w->durable = l->xid;
+		more = true;
 	}
 	io_free(l, w->bs);
+	/*
+	 * What that transaction freed, free now: not only at the end of the next commit -- which a volume with no
+	 * other free block would never make, every change refused for want of space (the bitmaps' change, made in
+	 * the transaction now open, is committed with whatever comes next; until then the queues still hold them)
+	 */
+	if (more && (fq_flush(w, APFS_SFQ_IP) != 0 || fq_flush(w, APFS_SFQ_MAIN) != 0)) {
+		return fail(w, EIO, "the free queues not released after a commit");
+	}
+	return 0;
 }
 
 int
@@ -1335,6 +1414,11 @@ apfs_w_commit(struct apfs_w *w)
 	int err;
 
 	memset(&el, 0, sizeof(el));
+
+	/* 0. blocks lent (apfs_w_lend): the trees' copies made (the volumes' flushes), what was not lent freed */
+	if ((err = apfs_w_lend_end(w)) != 0) {
+		return err;
+	}
 
 	/* 1. the chunk bitmaps changed: each to a new block of the internal pool, the old one to its free queue */
 	for (uint64_t c = 0; c < w->chunk_count; c++) {

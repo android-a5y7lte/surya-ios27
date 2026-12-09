@@ -111,6 +111,11 @@ struct apfs_rwmount {
 	uint64_t             rm_dirty_at;       /* since (mach_absolute_time): the first of them */
 	bool                 rm_commit_now;     /* it has grown too big to wait for its age */
 	bool                 rm_broken;         /* half of an operation is in it: never committed */
+	/*
+	 * Blocks promised to write(2)s whose pages are not on the device yet (their blocks are allocated at the page-out,
+	 * VNOP_BLOCKMAP): a write takes them from the free space it is told about, so that the page-outs find them
+	 */
+	uint64_t             rm_resv;
 	const char          *rm_broken_why;
 	bool                 rm_stopping;
 	bool                 rm_committer_on;
@@ -145,6 +150,7 @@ struct apfs_rwnode {
 	bool                 n_orphan;          /* its last name gone while it had this vnode: purged when that goes */
 	bool                 n_gone;            /* no inode any more */
 	uint64_t             n_wbytes;          /* file data written to the device through it (kern.apfs_rw's list) */
+	uint64_t             n_resv;            /* of rm_resv, its writes' (under the mount's lock) */
 	/*
 	 * Where its blocks are, the last few runs VNOP_BLOCKMAP found (pblk 0: a hole), under rm_map_spin: the page
 	 * cache's I/O finds them without the mount's lock. Dropped whenever the extents change other than by a
@@ -495,7 +501,13 @@ rw_commit(struct apfs_rwmount *rm, bool push)
 	/* the writes, without the lock */
 	error = l != NULL ? apfs_w_io_write(&rm->rm_dev, rm->rm_w.bs, l) : 0;
 	rw_lock_at(rm, "rw_commit (after the writes)");
-	apfs_w_io_done(&rm->rm_w, l, error);
+	{
+		int e2 = apfs_w_io_done(&rm->rm_w, l, error);
+
+		if (error == 0) {
+			error = e2;
+		}
+	}
 	if (error != 0) {
 		rm->rm_broken = true;
 		rm->rm_broken_why = "a commit's writes";
@@ -1594,8 +1606,25 @@ apfs_rw_write(struct vnop_write_args *ap)
 	}
 	rw_lock(rm);
 	error = rm->rm_broken ? EROFS : (node->n_gone ? ENOENT : 0);
-	if (error == 0 && apfs_w_space(&rm->rm_w) < APFS_RW_RESERVE + (uint64_t)uio_resid(uio) / 4096 + 1) {
-		error = rw_may_change(rm, (uint64_t)uio_resid(uio) / 4096 + 1);
+	if (error == 0) {
+		/*
+		 * The blocks past the file's end it writes are new: promised now (rm_resv), allocated at the page-out. A
+		 * write no free space is left for is refused here, where it can be -- not at the page-out, where it is
+		 * lost. (A hole inside the file, made by ftruncate, is not counted: rw_map refuses that page-out instead.)
+		 */
+		uint64_t have = ((uint64_t)ubc_getsize(vp) + 4095) / 4096;
+		uint64_t from = (ap->a_ioflag & IO_APPEND) ? have : MAX(have, (uint64_t)uio_offset(uio) / 4096);
+		uint64_t to = ((ap->a_ioflag & IO_APPEND) ? (uint64_t)ubc_getsize(vp) : (uint64_t)uio_offset(uio)) +
+		    (uint64_t)uio_resid(uio);
+		uint64_t need = (to + 4095) / 4096 > from ? (to + 4095) / 4096 - from : 0;
+
+		if (apfs_w_space(&rm->rm_w) < APFS_RW_RESERVE + rm->rm_resv + need + 1) {
+			error = rw_may_change(rm, rm->rm_resv + need + 1);
+		}
+		if (error == 0) {
+			rm->rm_resv += need;
+			node->n_resv += need;
+		}
 	}
 	rw_unlock(rm);
 	if (error) {
@@ -1659,12 +1688,28 @@ rw_map(struct apfs_rwmount *rm, struct apfs_rwnode *node, uint64_t lblk, uint64_
 		return 0;
 	}
 	if (write) {
+		uint64_t mine;
+
 		rw_lock(rm);
 		t0 = mach_absolute_time();
 		error = rm->rm_broken ? EROFS : 0;
+		/*
+		 * What its write(2)s promised it (n_resv) it may have; anything more only from what is free besides the
+		 * promises and the reserve the trees' changes need. Refused before anything changes (the page-out fails,
+		 * the mount goes on), never half-way.
+		 */
+		mine = MIN(node->n_resv, want);
+		if (error == 0 && apfs_w_space(&rm->rm_w) < APFS_RW_RESERVE + (rm->rm_resv - mine) + want) {
+			error = ENOSPC;
+		}
 		if (error == 0) {
 			rw_begin(rm);
 			error = rw_changed(rm, apfs_fs_map(&rm->rm_v, node->n_id, lblk, want, true, p, run), "allocating blocks");
+		}
+		if (error == 0) {
+			mine = MIN(node->n_resv, *run);
+			node->n_resv -= mine;
+			rm->rm_resv -= mine;
 		}
 	} else {
 		rw_lock_shared(rm);
@@ -2088,6 +2133,13 @@ apfs_rw_reclaim(struct vnop_reclaim_args *ap)
 
 	if (node->n_orphan) {
 		rw_purge(vp, node);
+	}
+	if (node->n_resv != 0) {
+		/* (its pages are gone: written, or dropped with the file) */
+		rw_lock(rm);
+		rm->rm_resv -= MIN(node->n_resv, rm->rm_resv);
+		node->n_resv = 0;
+		rw_unlock(rm);
 	}
 	lck_mtx_lock(&rm->rm_nlock);
 	node->n_vp = NULLVP;
@@ -2595,13 +2647,15 @@ apfs_rw_vfs_getattr(mount_t mp, struct vfs_attr *fsap, __unused vfs_context_t ct
 {
 	struct apfs_rwmount *rm = RM(mp);
 	struct apfs_superblock *vsb;
-	uint64_t free, files, dirs;
+	uint64_t free, avail, files, dirs;
 	uuid_t uuid;
 	char name[256];
 
 	rw_lock_shared(rm);
 	vsb = VSBW(rm);
 	free = apfs_w_space(&rm->rm_w);
+	/* (what a write may have: not the trees' reserve, nor what writes were promised) */
+	avail = free > APFS_RW_RESERVE + rm->rm_resv ? free - APFS_RW_RESERVE - rm->rm_resv : 0;
 	files = vsb->apfs_num_files + vsb->apfs_num_symlinks + vsb->apfs_num_other_fsobjects;
 	dirs = vsb->apfs_num_directories;
 	memcpy(uuid, vsb->apfs_vol_uuid, sizeof(uuid));
@@ -2616,7 +2670,7 @@ apfs_rw_vfs_getattr(mount_t mp, struct vfs_attr *fsap, __unused vfs_context_t ct
 	VFSATTR_RETURN(fsap, f_iosize, 131072);
 	VFSATTR_RETURN(fsap, f_blocks, rm->rm_w.block_count);
 	VFSATTR_RETURN(fsap, f_bfree, free);
-	VFSATTR_RETURN(fsap, f_bavail, free);
+	VFSATTR_RETURN(fsap, f_bavail, avail);
 	VFSATTR_RETURN(fsap, f_bused, rm->rm_w.block_count - MIN(free, rm->rm_w.block_count));
 	VFSATTR_RETURN(fsap, f_files, rm->rm_w.block_count);
 	VFSATTR_RETURN(fsap, f_ffree, free);

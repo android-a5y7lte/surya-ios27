@@ -3457,6 +3457,17 @@ publishDisplayNode(void)
 /* Metal's step 2 reads exactly these two, in this order, off this service (docs/metal.md 1). */
 #define kAcceleratorPluginNameKey      "MetalPluginName"
 #define kAcceleratorPluginClassNameKey "MetalPluginClassName"
+/*
+ * OpenGL ES finds its renderer on this service too (libGFXShared): IOGLESBundleName, a GPU's own GL driver, and
+ * IOGLESMetalBundleName, GL on Metal -- /System/Library/Extensions/<name>.bundle. iOS 27 ships only the second kind,
+ * AppleMetalGLRenderer, which draws through MTLCreateSystemDefaultDevice(): ours, for a process HakiosMetal is shown
+ * to. Without them every EAGLContext is nil (an OpenGL ES game, Geometry Dash's cocos2d, then crashes on
+ * glGetString's NULL). IOGLESDefaultUseMetal: an iPhone's, the Metal one chosen when both are named.
+ */
+#define kAcceleratorGLESMetalBundleKey "IOGLESMetalBundleName"
+#define kAcceleratorGLESMetalBundle    "AppleMetalGLRenderer"
+#define kAcceleratorGLESUseMetalKey    "IOGLESDefaultUseMetal"
+
 /* ... and the only values they take here: our plug-in's (components/metal/plugin) */
 #define kAcceleratorPluginName         "HakiosMetal"
 #define kAcceleratorPluginClassName    "HakiosMetalDevice"
@@ -3592,6 +3603,8 @@ publishAccelerator(IOService * provider)
 		if (gAcceleratorTakesProperties) {
 			accelerator->setProperty(kAcceleratorPluginNameKey, kAcceleratorPluginName);
 			accelerator->setProperty(kAcceleratorPluginClassNameKey, kAcceleratorPluginClassName);
+			accelerator->setProperty(kAcceleratorGLESMetalBundleKey, kAcceleratorGLESMetalBundle);
+			accelerator->setProperty(kAcceleratorGLESUseMetalKey, kOSBooleanTrue);
 			/* the first line to look for in the log of such a boot */
 			IOLog("IOAcceleratorES: metal=%u: Metal's plug-in is HakiosMetal (HakiosMetalDevice); user space may "
 			    "remove or restore " kAcceleratorPluginNameKey " and " kAcceleratorPluginClassNameKey "\n", metal);

@@ -532,8 +532,12 @@ _Static_assert(sizeof(struct MTLTargetDeviceArch) == 24 && __builtin_offsetof(st
 	char _targetName[96];                    /* the bytes _target.name points at, inside the object */
 	id _architecture;                        /* iOS 26 and later: -targetDeviceArchitecture's object, made once */
 	NSString *_name;
+	NSHashTable *_queues;                    /* (under @synchronized(self)) its command queues, not retained: each leaves at dealloc */
 }
 - (hakios_metal_device *)hakiosDevice;
+- (void)hakiosAddQueue:(id)queue;
+- (void)hakiosRemoveQueue:(id)queue;
+- (BOOL)hakiosCommittedComplete:(BOOL)wait;
 @end
 
 @interface HakiosMetalBuffer : _MTLResource {
@@ -2053,8 +2057,12 @@ HM_REFUSES_OUT_LOUD
 	dispatch_queue_t _completionQueue;       /* only where Apple's own ivar is missing */
 	dispatch_queue_t _deferred;              /* commits held for an event, in commit order; made on the first one */
 	long _deferring;                         /* commits on _deferred not yet made (atomic) */
+	id _lastCommitted;                       /* (under @synchronized(self)) the last command buffer committed, until it completes */
 }
 - (instancetype)initWithHakiosDevice:(HakiosMetalDevice *)device descriptor:(id)descriptor;
+- (void)hakiosCommitted:(id)commandBuffer;
+- (void)hakiosCompleted:(id)commandBuffer;
+- (id)hakiosLastCommitted;                   /* retained, or nil */
 - (hakios_metal_queue *)hakiosQueue;
 - (dispatch_queue_t)hakiosCompletionQueue;
 - (BOOL)hakiosDeferring;
@@ -2086,6 +2094,7 @@ HM_REFUSES_OUT_LOUD
 - (void)hakiosCanaryNote:(id)buffer offset:(uint64_t)offset stage:(unsigned)stage index:(unsigned)index;
 - (HakiosMetalBuffer *)hakiosArenaBytes:(const void *)bytes length:(NSUInteger)length offset:(NSUInteger *)offset;
 - (void)hakiosTurnAtCommit:(id)texture;
+- (void)hakiosLeaveQueue;                    /* (its completion) no longer its queue's last committed */
 - (hakios_metal_cb *)hakiosCommandBuffer;
 - (double)hakiosCreatedAt;
 @end
@@ -3416,10 +3425,60 @@ hm_shared_cache_parent(const char *dir)
 	}
 	[_name release];
 	[_architecture release];
+	[_queues release];
 	[super dealloc];
 }
 
 - (hakios_metal_device *)hakiosDevice { return _gpu; }
+
+- (void)hakiosAddQueue:(id)queue
+{
+	@synchronized (self) {
+		if (_queues == nil) {
+			_queues = [[NSHashTable alloc] initWithOptions:NSPointerFunctionsOpaqueMemory | NSPointerFunctionsObjectPointerPersonality
+							      capacity:4];
+		}
+		[_queues addObject:queue];
+	}
+}
+
+- (void)hakiosRemoveQueue:(id)queue
+{
+	@synchronized (self) {
+		[_queues removeObject:queue];
+	}
+}
+
+/*
+ * Whether everything committed on this device's queues so far has completed; with WAIT, once it has. What a resource's
+ * -isComplete and -waitUntilComplete answer (MTLResourceSPI): AppleMetalGLRenderer -- OpenGL ES on Metal -- waits on a
+ * buffer so before the processor writes into it again (a glBufferSubData of a buffer a draw still reads). No resource
+ * keeps the command buffers that use it, so this waits for all of them: as late as the resource's own, never sooner.
+ */
+- (BOOL)hakiosCommittedComplete:(BOOL)wait
+{
+	NSMutableArray *last = [NSMutableArray array];
+	BOOL done = YES;
+
+	@synchronized (self) {
+		for (id q in _queues) {
+			id cb = [q hakiosLastCommitted];
+
+			if (cb != nil) {
+				[last addObject:cb];
+				[cb release];
+			}
+		}
+	}
+	for (id cb in last) {
+		if (wait) {
+			[cb waitUntilCompleted];
+		} else if ([cb status] < MTLCommandBufferStatusCompleted) {
+			done = NO;
+		}
+	}
+	return done;
+}
 
 /* The profile is what -[_MTLDevice initLimits] switches on: measured on the phone, 0, 1 and 4 to 9 fill the limits
  * table and 2, 3 and 10 to 12 abort inside Apple on _limits.maxColorAttachments > 0. 0 claims only Apple1 and Common1
@@ -5128,9 +5187,30 @@ hm_memoryless_give(hakios_metal_texture *t, unsigned type, unsigned format, unsi
 	swizzle = [descriptor swizzle];
 	if (swizzle.red != MTLTextureSwizzleRed || swizzle.green != MTLTextureSwizzleGreen || swizzle.blue != MTLTextureSwizzleBlue ||
 	    swizzle.alpha != MTLTextureSwizzleAlpha) {
-		return hm_refuse_texture([NSString stringWithFormat:@"a swizzle of (%u %u %u %u); only the identity (red 2, green 3, blue 4, "
-							    "alpha 5) is served: the descriptor's own swizzle field carries the format's channel "
-							    "order", swizzle.red, swizzle.green, swizzle.blue, swizzle.alpha]);
+		/*
+		 * A texture read through a swizzle (OpenGL ES on Metal makes its luminance and alpha formats so: red, red, red,
+		 * one): the texture made plain, and the whole of it seen through the swizzle -- a view sharing its memory, the
+		 * swizzle composed over the format's own channel order by the core, as -newTextureViewWithPixelFormat:...swizzle:
+		 */
+		MTLTextureDescriptor *plain = [descriptor copy];
+		HakiosMetalTexture *texture;
+		id view = nil;
+
+		[plain setSwizzle:MTLTextureSwizzleChannelsMake(MTLTextureSwizzleRed, MTLTextureSwizzleGreen, MTLTextureSwizzleBlue,
+								MTLTextureSwizzleAlpha)];
+		texture = [self newTextureWithDescriptor:plain];
+		if (texture != nil) {
+			const MTLTextureType type = [plain textureType];
+			const NSUInteger slices = type == MTLTextureType2DArray || type == MTLTextureType1DArray ? [plain arrayLength] :
+						  type == MTLTextureTypeCubeArray ? 6 * [plain arrayLength] : type == MTLTextureTypeCube ? 6 : 1;
+
+			view = [texture newTextureViewWithPixelFormat:[plain pixelFormat] textureType:type
+							       levels:NSMakeRange(0, [plain mipmapLevelCount]) slices:NSMakeRange(0, slices)
+							      swizzle:swizzle];
+			[texture release];
+		}
+		[plain release];
+		return view;
 	}
 	/* (a memoryless texture of one 1D or 2D slice: its memory from hm_memoryless_take, and back there at its dealloc) */
 	const BOOL memoryless = [descriptor storageMode] == MTLStorageModeMemoryless && !hm_compress(descriptor, usage) &&
@@ -5787,6 +5867,17 @@ HM_REFUSES_OUT_LOUD
 /* debug markers name ranges for a GPU debugger; there is none here, and keeping nothing loses nothing */
 - (void)addDebugMarker:(NSString *)marker range:(NSRange)range { (void)marker; (void)range; }
 - (void)removeAllDebugMarkers { }
+
+/* --- <MTLResourceSPI> --- */
+
+/* complete once the GPU is done with what was committed before: AppleMetalGLRenderer waits so before it writes into a
+ * buffer a draw may still read (-[HakiosMetalDevice hakiosCommittedComplete:]) */
+- (BOOL)isComplete                               { return [_device hakiosCommittedComplete:NO]; }
+- (void)waitUntilComplete                        { (void)[_device hakiosCommittedComplete:YES]; }
+- (NSUInteger)protectionOptions                  { return 0; }   /* no protected memory on this port */
+- (BOOL)isPurgeable                              { return NO; }
+- (BOOL)doesAliasResource:(id)resource           { (void)resource; return NO; }
+- (BOOL)doesAliasAnyResources:(const id *)resources count:(NSUInteger)count { (void)resources; (void)count; return NO; }
 
 @end
 
@@ -6635,6 +6726,7 @@ HM_REFUSES_OUT_LOUD
 		}
 	}
 	_device = [device retain];
+	[device hakiosAddQueue:self];
 	HM_ONCE("a command queue takes %lu command buffers at a time (maxCommandBufferCount); each one waits on the queue's "
 		"semaphore in -[_MTLCommandBuffer initWithQueue:...], and this plug-in gives the slot back when the buffer "
 		"completes%s\n", (unsigned long)[self maxCommandBufferCount],
@@ -6644,6 +6736,7 @@ HM_REFUSES_OUT_LOUD
 
 - (void)dealloc
 {
+	[_device hakiosRemoveQueue:self];
 	if (_queue != NULL) {
 		hakios_metal_queue_free(_queue);
 	}
@@ -6656,6 +6749,42 @@ HM_REFUSES_OUT_LOUD
 }
 
 - (hakios_metal_queue *)hakiosQueue { return _queue; }
+
+/*
+ * A queue's command buffers complete in the order they were committed, so the last one committed stands for all of them:
+ * what a resource's -waitUntilComplete waits for (-[HakiosMetalDevice hakiosCommittedComplete:]). Dropped at its
+ * completion -- it holds this queue, which would otherwise hold it back.
+ */
+- (void)hakiosCommitted:(id)commandBuffer
+{
+	id old;
+
+	@synchronized (self) {
+		old = _lastCommitted;
+		_lastCommitted = [commandBuffer retain];
+	}
+	[old release];
+}
+
+- (void)hakiosCompleted:(id)commandBuffer
+{
+	id old = nil;
+
+	@synchronized (self) {
+		if (_lastCommitted == commandBuffer) {
+			old = _lastCommitted;
+			_lastCommitted = nil;
+		}
+	}
+	[old release];   /* (never its last reference: the command buffer holds itself until its completion is done) */
+}
+
+- (id)hakiosLastCommitted
+{
+	@synchronized (self) {
+		return [_lastCommitted retain];
+	}
+}
 - (id)device { return _device; }
 
 - (id)commandBuffer
@@ -8647,8 +8776,11 @@ hm_completed(hakios_metal_cb *cb, void *context)
 	@autoreleasepool {
 		[self hakiosCompletedNow];
 	}
+	[self hakiosLeaveQueue];
 	[self release];
 }
+
+- (void)hakiosLeaveQueue { [_queue hakiosCompleted:self]; }
 
 - (void)hakiosTurnAtCommit:(id)texture
 {
@@ -8667,6 +8799,7 @@ hm_completed(hakios_metal_cb *cb, void *context)
 	@synchronized (self) {
 		_committed = YES;
 	}
+	[_queue hakiosCommitted:self];
 	_committedAt = hm_now();
 	if (hm_canary_on()) {
 		/* (metal_canary: registers a draw's other words wrote that its static group holds -- appendGrouped's invariant, 0) */

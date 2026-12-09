@@ -4084,6 +4084,15 @@ wp_tlv(uint8_t *c, uint32_t *n, uint16_t tag, const void *v, uint16_t len)
 }
 
 static void wp_poll(void);
+/*
+ * The connected loop's pace: every 2 ms while anything moves (a message from the radio, a frame to send, one not yet
+ * completed), and after 100 quiet looks until a frame is to be sent (ew_net_transmit wakes it) or 10 ms pass. At 2 ms
+ * all along it was ~500 wakes a second on an idle phone (2026-12-09, kern.hakios.wakewho); a frame from outside after a
+ * quiet spell now waits up to 10 ms, as with net.c's links.
+ */
+static uint32_t wp_rx_seen;             /* messages taken from the radio's rings */
+static int wlan_kick_chan;
+static volatile bool wlan_waiting;
 
 /* send one WMI command once the single credit is back (HTC trailers return it) */
 static bool
@@ -5412,6 +5421,11 @@ ew_net_transmit(mbuf_t m, size_t len)
 	ew.txq_len[(ew.head + ew.n) % EW_TXQ] = (uint16_t)len;
 	ew.n++;
 	lck_mtx_unlock(ew.lock);
+	__builtin_arm_dmb(11);                  /* (the frame counted before the look at wlan_waiting: no wake lost) */
+	if (wlan_waiting) {
+		wlan_waiting = false;
+		thread_wakeup(&wlan_kick_chan);
+	}
 	return true;
 }
 
@@ -6993,6 +7007,7 @@ wp_poll(void)
 			}
 			wp_sync(buf, MIN((uint32_t)nb, WP_BUF));
 			wp_rx(wp_cfg[r].ce, buf, MIN((uint32_t)nb, WP_BUF));
+			wp_rx_seen++;
 			wp.sw[r] = (wp.sw[r] + 1) & mask;
 			if ((wp.wr[r] & 3) != 0) {
 				wp_repost(r);                   /* not on a line boundary: the old way */
@@ -7127,6 +7142,7 @@ wlan_station_loop(void)
 	bool hist_done = false;
 	unsigned rc_phase = 0;
 	uint64_t rc_next = nt_us() + 3000000, rc_at = 0;
+	unsigned quiet = 0;
 
 	for (;;) {
 		bool found = false;
@@ -7249,6 +7265,8 @@ wlan_station_loop(void)
 					break;
 				}
 			}
+			const uint32_t seen_before = wp_rx_seen;
+
 			wp_poll();
 			wlan_tx_pump();
 			if (g_vparam != 0) {
@@ -7288,7 +7306,24 @@ wlan_station_loop(void)
 					ew_a80211_event(10, NULL, 0);
 				}
 			}
-			sleep_ms(2);
+			quiet = wp_rx_seen != seen_before || ew.n != 0 || jn.tx_inflight != 0 ? 0 : quiet + 1;
+			if (quiet < 100) {
+				sleep_ms(2);
+			} else {
+				uint64_t deadline;
+
+				clock_interval_to_deadline(10, NSEC_PER_MSEC, &deadline);
+				assert_wait_deadline(&wlan_kick_chan, THREAD_UNINT, deadline);
+				wlan_waiting = true;
+				__builtin_arm_dmb(11);
+				if (ew.n != 0) {
+					wlan_waiting = false;
+					clear_wait(current_thread(), THREAD_AWAKENED);
+				} else {
+					thread_block(THREAD_CONTINUE_NULL);
+				}
+				wlan_waiting = false;
+			}
 			if (nt_us() >= next_mon) {
 				uint8_t c[16];
 				uint32_t id = 0x1d001, v = ++wp.echo_sent, sg = g_smmu[0x48 / 4];

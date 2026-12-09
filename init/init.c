@@ -2833,7 +2833,11 @@ system_image_applications(void)
 
 		/* (the pruned image has no /Library/Ringtones to mount on: /private/var/hakios/Library is laid over /Library as a
 		 * union, as /Applications is above, and the system's own entries of /Library are found below it) */
-		if (stat("/private/var/hakios/Library/Ringtones/Reflection.m4r", &rt) == 0) {
+		/* (boot-arg library_union=0: not laid over -- a way back when what was put there breaks a daemon, as a
+		 * Preferences/Logging there did: wifid and nehelper crashed, no Wi-Fi, no SSH to take it away, 2026-12-09) */
+		const char *lu = boot_arg("library_union");
+
+		if ((lu == NULL || strcmp(lu, "0") != 0) && stat("/private/var/hakios/Library/Ringtones/Reflection.m4r", &rt) == 0) {
 			int union_ok = mount("bindfs", "/Library", MNT_RDONLY | MNT_UNION, (void *)"/private/var/hakios/Library") == 0;
 
 			if (!union_ok) {

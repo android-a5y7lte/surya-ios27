@@ -12,6 +12,8 @@
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/sysctl.h>
 #include <unistd.h>
 
 #define DIR "/private/var/jb/Applications"
@@ -31,8 +33,27 @@ known(NSString *identifier)
 	return r != nil;
 }
 
+/* boot-arg NAME=0 given (kern.bootargs) */
+static BOOL
+boot_arg_off(const char *name)
+{
+	char args[1024] = " ", want[64];
+	size_t size = sizeof(args) - 2;
+
+	if (sysctlbyname("kern.bootargs", args + 1, &size, NULL, 0) != 0) {
+		return NO;
+	}
+	snprintf(want, sizeof(want), " %s=0", name);
+	for (char *at = strstr(args, want); at != NULL; at = strstr(at + 1, want)) {
+		if (at[strlen(want)] == ' ' || at[strlen(want)] == 0) {
+			return YES;
+		}
+	}
+	return NO;
+}
+
 int
-main(void)
+main(int argc, char **argv)
 {
 	@autoreleasepool {
 		NSError *listing = nil;
@@ -42,13 +63,27 @@ main(void)
 		SEL rebuild = sel_registerName("_LSPrivateRebuildApplicationDatabasesForSystemApps:internal:user:uid:");
 
 		setbuf(stdout, NULL);
+		/* --boot (the job list): boot-arg lsapps=0 leaves LaunchServices as the boot left it, to see what it dropped */
+		if (argc > 1 && strcmp(argv[1], "--boot") == 0 && boot_arg_off("lsapps")) {
+			printf("hakios-lsapps: lsapps=0, nothing done\n");
+			return 0;
+		}
 		sleep(30);              /* (lsd up and its database loaded) */
 		apps = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:@DIR error:&listing];
 		if (apps == nil) {
 			printf("hakios-lsapps: " DIR " not listed: %s\n", [[listing description] UTF8String]);
 		}
-		printf("hakios-lsapps: /Applications/GeometryJump.app %s through the union mount\n",
-		    [[NSFileManager defaultManager] fileExistsAtPath:@"/Applications/GeometryJump.app"] ? "is seen" : "is NOT seen");
+		for (NSString *name in apps) {
+			/* (one of them, through the union: without it nothing here can be registered) */
+			if ([name hasSuffix:@".app"]) {
+				NSString *through = [@"/Applications" stringByAppendingPathComponent:name];
+
+				if (![[NSFileManager defaultManager] fileExistsAtPath:through]) {
+					printf("hakios-lsapps: %s is NOT seen through the union mount\n", [through UTF8String]);
+				}
+				break;
+			}
+		}
 		for (NSString *name in apps) {
 			NSDictionary *info;
 

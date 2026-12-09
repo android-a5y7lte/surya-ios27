@@ -108,6 +108,11 @@ pac_strip "$OBJ/hakios-oslog"
 $DYN -framework Foundation -lobjc -o "$OBJ/hakios-lsapps" "$RN/../components/files/lsapps.m"
 pac_strip "$OBJ/hakios-lsapps"
 "$LDID" -S"$RN/../components/files/lsapps.entitlements" "$OBJ/hakios-lsapps"
+# applications installed through installd, as user applications LaunchServices keeps (components/files/install.m;
+# the device repository's ios27/install-ipa.sh prepares an IPA and calls it)
+$DYN -framework Foundation -lobjc -o "$OBJ/hakios-install" "$RN/../components/files/install.m"
+pac_strip "$OBJ/hakios-install"
+"$LDID" -S"$RN/../components/files/install.entitlements" "$OBJ/hakios-install"
 # files from the computer into the Files app's "On My iPhone" at boot (components/files/drop.c; DROP=DIR below)
 $DYN -o "$OBJ/hakios-drop" "$RN/../components/files/drop.c"
 pac_strip "$OBJ/hakios-drop"
@@ -168,6 +173,7 @@ cp "$OBJ/hakios-bluetool" "$T/bin/hakios-bluetool"
 cp "$OBJ/hakios-drop" "$T/bin/hakios-drop"
 cp "$OBJ/hakios-vttest" "$T/bin/hakios-vttest"
 cp "$OBJ/hakios-lsapps" "$T/bin/hakios-lsapps"
+cp "$OBJ/hakios-install" "$T/bin/hakios-install"
 cp "$OBJ/hakios-oslog" "$T/bin/hakios-oslog"
 cp "$OBJ/keychain_test" "$T/bin/keychain_test"
 # DROP=DIR: that directory's files go to "On My iPhone" (rc.jobs: /hakios/bin/hakios-drop &). Yours, not the repository's.

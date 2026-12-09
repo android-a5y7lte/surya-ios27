@@ -3063,6 +3063,16 @@ hm_shown(const char *name)
 	if (strstr(args, "metal_all=1") != NULL) {
 		return true;
 	}
+	/* Applications that are not Apple's (and their extensions) bring their own shaders, which our compiler takes: what
+	 * aborts with a device is Apple's own software, built for Apple's GPUs. Without one, an app that needs Metal
+	 * aborts (Geekbench's GPU test, AnTuTu) or shows nothing (Roblox, CapCut). Boot-arg metal_apps=0: not them. */
+	if (strstr(args, "metal_apps=0") == NULL) {
+		NSString *bundle = [[NSBundle mainBundle] bundleIdentifier];
+
+		if (bundle != nil && ![bundle hasPrefix:@"com.apple."]) {
+			return true;
+		}
+	}
 	snprintf(list, sizeof(list), "%s", HM_SHOWN);
 	if ((at = strstr(args, "metal_procs=")) != NULL) {
 		size_t used = strlen(list);
@@ -3140,8 +3150,8 @@ hm_shared_cache_parent(const char *dir)
 		const char *name = getprogname();
 
 		if (!hm_shown(name)) {
-			HM_ONCE("%s is not shown the device: the window server is%s%s (metal_all=1: every process; "
-			    "metal_procs=NAME,NAME: those too)\n", name ? name : "?", HM_SHOWN[0] ? ", and " : "", HM_SHOWN);
+			HM_ONCE("%s is not shown the device: the window server is%s%s, and applications not Apple's "
+			    "(metal_all=1: every process; metal_procs=NAME,NAME: those too)\n", name ? name : "?", HM_SHOWN[0] ? ", and " : "", HM_SHOWN);
 			return nil;     /* (not released: before -init, _MTLDevice's -dealloc reads what -init never set) */
 		}
 	}

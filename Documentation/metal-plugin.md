@@ -50,7 +50,7 @@ week before these were 20 frames a second everywhere and 31–36 ms for the home
 | The bundle | `darwin/userland/metal.sh` | the plug-in over the driver and Mesa, arm64e, pacstrip, ldid → `$OBJ/HakiosMetal` |
 | The images | `darwin/userland/root26-darwin.sh`, `darwin/tools/mkimage26.py --metal` | the bundle in the small image (`/hakios/lib/HakiosMetal.bundle`); in the system image the link `/System/Library/Extensions/HakiosMetal.bundle` to it, and the system's `.metallib` files |
 
-Only the window server is shown the device (the plug-in's default). `metal_all=1` shows it to every process.
+Only the window server, a few named system processes and applications that are not Apple's (bundle identifier not `com.apple.*`; `metal_apps=0`: not them) are shown the device. `metal_all=1` shows it to every process.
 
 ## Building and booting
 

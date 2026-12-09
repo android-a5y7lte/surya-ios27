@@ -1612,6 +1612,29 @@ diff --git a/bsd/kern/lockdown_mode.c b/bsd/kern/lockdown_mode.c
  __startup_func
  void
  lockdown_mode_init(void)
+diff --git a/bsd/kern/sys_persona.c b/bsd/kern/sys_persona.c
+--- a/bsd/kern/sys_persona.c
++++ b/bsd/kern/sys_persona.c
+@@ -341,7 +341,8 @@ kpersona_info_syscall(user_addr_t idp, user_addr_t infop)
+ 
+ 	if (persona_id && persona_id != lookup_persona_id) {
+ 		if (!kauth_cred_issuser(kauth_cred_get()) &&
+-		    !IOCurrentTaskHasEntitlement(PERSONA_MGMT_ENTITLEMENT)) {
++		    !IOCurrentTaskHasEntitlement(PERSONA_MGMT_ENTITLEMENT) &&
++		    !IOCurrentTaskHasEntitlement(PERSONA_PROC_INFO_ENTITLEMENT)) {
+ 			return EPERM;
+ 		}
+ 		lookup_persona_id = persona_id;
+@@ -378,7 +379,8 @@ kpersona_pidinfo_syscall(user_addr_t idp, user_addr_t infop)
+ 	}
+ 
+ 	if (!kauth_cred_issuser(kauth_cred_get())
+-	    && (pid != proc_getpid(current_proc()))) {
++	    && (pid != proc_getpid(current_proc()))
++	    && !IOCurrentTaskHasEntitlement(PERSONA_PROC_INFO_ENTITLEMENT)) {
+ 		return EPERM;
+ 	}
+ 
 diff --git a/bsd/kern/ubc_subr.c b/bsd/kern/ubc_subr.c
 --- a/bsd/kern/ubc_subr.c
 +++ b/bsd/kern/ubc_subr.c
@@ -1686,6 +1709,23 @@ diff --git a/bsd/sys/eventvar.h b/bsd/sys/eventvar.h
  
  #if CONFIG_PREADOPT_TG
  	/* The point of the kqwl_preadopt_tg_needs_redrive bit is to be able to
+diff --git a/bsd/sys/persona.h b/bsd/sys/persona.h
+--- a/bsd/sys/persona.h
++++ b/bsd/sys/persona.h
+@@ -89,6 +89,13 @@ _Static_assert(sizeof(struct kpersona_info) == 348, "sizeof(kpersona_info) == 34
+ #define PERSONA_OP_FIND_BY_TYPE  9
+ 
+ #define PERSONA_MGMT_ENTITLEMENT "com.apple.private.persona-mgmt"
++/*
++ * hakios: what logd is signed with to read other processes' personas (PERSONA_OP_PIDINFO for each process whose log
++ * buffers it drains). Refused, logd wrote "Failed to get persona ... Operation not permitted" and an assertion to its own
++ * log file and fsync()ed it for every drain -- 7200 times a boot on the Pixel 4a -- and the processes waiting for it to
++ * drain stalled in os_log (audiomxd's route discoverer past its XPC timeout, which crashes it on purpose).
++ */
++#define PERSONA_PROC_INFO_ENTITLEMENT "com.apple.private.persona-proc-info"
+ 
+ #ifndef KERNEL
+ /*
 diff --git a/bsd/sys/spawn_internal.h b/bsd/sys/spawn_internal.h
 --- a/bsd/sys/spawn_internal.h
 +++ b/bsd/sys/spawn_internal.h

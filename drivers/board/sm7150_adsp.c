@@ -57,6 +57,7 @@
 #include <kern/startup.h>
 #include <kern/thread_call.h>
 #include <kern/thread.h>
+#include <kern/sched_prim.h>
 #include <kern/clock.h>
 #include <machine/machine_routines.h>
 #include <pexpert/pexpert.h>
@@ -151,6 +152,45 @@ static void
 sleep_ms(uint32_t ms)
 {
 	delay_for_interval(ms, 1000 * 1000);
+}
+
+/*
+ * The DSP's GLINK interrupt (sm7150.dtsi remoteproc_adsp glink-edge: GIC_SPI 170, rising edge): it rings when it has put
+ * something in the FIFO -- a period played and handed back, every 10 ms while the stream runs. Darwin's sound loop
+ * looked every 1 ms (~500 wakes a second on an idle phone, 2026-12-09, kern.hakios.wakewho); now it waits for the ring,
+ * 10 ms at most (8 periods queued: 80 ms of slack). Without the interrupt the 10 ms look alone keeps it going.
+ */
+#define ADSP_GLINK_INTID        (32 + 170)
+extern kern_return_t gic_v3_spi_attach(uint32_t intid, bool edge, void (*handler)(void *context, uint32_t intid), void *context);
+static int adsp_ring_chan;
+static int adsp_ring_state;             /* 0 not tried, 1 attached, -1 could not be */
+static volatile uint32_t adsp_rung;
+static uint64_t adsp_rings;
+
+static void
+adsp_ring(__unused void *context, __unused uint32_t intid)
+{
+	adsp_rung = 1;
+	adsp_rings++;
+	thread_wakeup(&adsp_ring_chan);
+}
+
+static void
+adsp_ring_wait(uint32_t ms)
+{
+	uint64_t deadline;
+
+	if (adsp_ring_state == 0) {
+		adsp_ring_state = gic_v3_spi_attach(ADSP_GLINK_INTID, true, adsp_ring, NULL) == KERN_SUCCESS ? 1 : -1;
+	}
+	clock_interval_to_deadline(ms, NSEC_PER_MSEC, &deadline);
+	assert_wait_deadline(&adsp_ring_chan, THREAD_UNINT, deadline);
+	if (adsp_rung) {
+		clear_wait(current_thread(), THREAD_AWAKENED);
+	} else {
+		thread_block(THREAD_CONTINUE_NULL);
+	}
+	adsp_rung = 0;
 }
 
 static int32_t
@@ -2652,8 +2692,17 @@ step_tone(bool darwin)
 		    dead ? "; THE AMPLIFIER IS NOT READY: nothing will be heard" : "");
 		while (wrote) {
 			bool sound_now = false;
+			uint64_t waited_from = mach_absolute_time(), waited_ns;
+			uint32_t step;
 
-			sleep_ms(1);
+			/* (the microphone's periods are looked for every 1 ms while it runs, as before) */
+			if (mic.running) {
+				sleep_ms(1);
+			} else {
+				adsp_ring_wait(10);
+			}
+			absolutetime_to_nanoseconds(mach_absolute_time() - waited_from, &waited_ns);
+			step = (uint32_t)MAX(1ull, MIN(waited_ns / NSEC_PER_MSEC, 1000ull));    /* the ms the counts below go by */
 			glink_poll();
 			qrtr_step();
 			for (uint32_t p = 0; p < PERIODS && wrote; p++) {
@@ -2668,14 +2717,14 @@ step_tone(bool darwin)
 				(void)mic_up();
 				mic_idle_ms = 0;
 			} else if (mic.running) {
-				mic_idle_ms = mic_wanted ? 0 : mic_idle_ms + 1;
+				mic_idle_ms = mic_wanted ? 0 : mic_idle_ms + step;
 				if (!mic_poll() || mic_idle_ms >= 3000) {
 					mic_down();
 				}
 			} else if (!mic_wanted) {
 				mic.failed = false;             /* (a failed start is tried again when Darwin opens it anew) */
 			}
-			silent_ms = sound_now ? 0 : silent_ms + 1;
+			silent_ms = sound_now ? 0 : silent_ms + step;
 			if (!dead && sound_now && !amp_on) {
 				amp_on = hakios_amp_start();
 				starts++;
@@ -2692,7 +2741,7 @@ step_tone(bool darwin)
 					say("adsp: sound: the amplifier did not pause: powered down for the rest of the run\n");
 				}
 			}
-			if (amp_on && ++look_ms >= 500) {
+			if (amp_on && (look_ms += step) >= 500) {
 				look_ms = 0;
 				if (!hakios_amp_healthy()) {
 					amp_on = false;
@@ -2701,10 +2750,12 @@ step_tone(bool darwin)
 					say("adsp: sound: THE AMPLIFIER REPORTS AN ERROR: powered down for the rest of the run\n");
 				}
 			}
-			if (++report_ms >= 30000) {
+			if ((report_ms += step) >= 30000) {
 				report_ms = 0;
-				say("adsp: sound: %u periods played (%u errors, %u underflows), %u frames lost at the ring, amplifier %s, on %u times\n",
-				    apr.written_done, apr.write_errors, apr.underflows, ring_lost, dead ? "dead" : amp_on ? "on" : "paused", starts);
+				say("adsp: sound: %u periods played (%u errors, %u underflows), %u frames lost at the ring, amplifier %s, on %u times; "
+				    "GLINK interrupt %s, rang %llu times\n",
+				    apr.written_done, apr.write_errors, apr.underflows, ring_lost, dead ? "dead" : amp_on ? "on" : "paused", starts,
+				    adsp_ring_state > 0 ? "attached" : "NOT attached", adsp_rings);
 			}
 		}
 		hakios_audio_set_sink("nothing", NULL);

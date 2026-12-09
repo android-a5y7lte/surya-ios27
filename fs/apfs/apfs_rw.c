@@ -116,6 +116,16 @@ struct apfs_rwmount {
 	 * VNOP_BLOCKMAP): a write takes them from the free space it is told about, so that the page-outs find them
 	 */
 	uint64_t             rm_resv;
+	/*
+	 * The files write(2) gave data since they were last pushed here (n_wnext). A commit records a file's new length
+	 * at once, but its new blocks only when its pages go out (rw_map): a commit an fsync(2) of ANOTHER file asked for
+	 * -- sqlite and cfprefsd ask several times a second -- recorded the length of a file just written as a hole, and
+	 * a reset then left it the right size and all zeroes (Pixel 4a, 2026-12-09: a binary copied ten seconds before
+	 * the reset; suspected for LaunchServices' store, rebuilt at every boot). rw_push_written sends their pages
+	 * first.
+	 */
+	struct apfs_rwnode  *rm_written;
+	uint64_t             rm_pushed_at;      /* (mach_absolute_time) every file's pages last pushed (rw_commit's PUSH) */
 	const char          *rm_broken_why;
 	bool                 rm_stopping;
 	bool                 rm_committer_on;
@@ -151,6 +161,8 @@ struct apfs_rwnode {
 	bool                 n_gone;            /* no inode any more */
 	uint64_t             n_wbytes;          /* file data written to the device through it (kern.apfs_rw's list) */
 	uint64_t             n_resv;            /* of rm_resv, its writes' (under the mount's lock) */
+	struct apfs_rwnode  *n_wnext;           /* rm_written's chain (under the mount's lock) */
+	bool                 n_written;         /* on rm_written: write(2) gave it data not pushed since */
 	/*
 	 * Where its blocks are, the last few runs VNOP_BLOCKMAP found (pblk 0: a hole), under rm_map_spin: the page
 	 * cache's I/O finds them without the mount's lock. Dropped whenever the extents change other than by a
@@ -455,6 +467,47 @@ rw_may_change(struct apfs_rwmount *rm, uint64_t blocks)
  * transaction freed are used again only after its writes are out (apfs_w's DURABLE). PUSH: every file's dirty pages
  * to the device first, for the extents committed to say what is there.
  */
+/*
+ * The pages of the files on rm_written to the device (no lock held), before a commit that does not push every file
+ * (fsync's): what it records of their length, their blocks are under. Taken off the list a few at a time, under the
+ * lock; a file reclaimed meanwhile is not on it any more (apfs_rw_reclaim), one recycled is skipped (its vid).
+ */
+static void
+rw_push_written(struct apfs_rwmount *rm)
+{
+	for (int rounds = 0; rounds < 64; rounds++) {
+		struct {
+			vnode_t  vp;
+			uint32_t vid;
+		} batch[16];
+		int n = 0;
+
+		rw_lock(rm);
+		while (rm->rm_written != NULL && n < (int)(sizeof(batch) / sizeof(batch[0]))) {
+			struct apfs_rwnode *node = rm->rm_written;
+
+			rm->rm_written = node->n_wnext;
+			node->n_wnext = NULL;
+			node->n_written = false;
+			if (node->n_vp != NULLVP) {
+				batch[n].vp = node->n_vp;
+				batch[n].vid = node->n_vid;
+				n++;
+			}
+		}
+		rw_unlock(rm);
+		if (n == 0) {
+			return;
+		}
+		for (int i = 0; i < n; i++) {
+			if (vnode_getwithvid(batch[i].vp, batch[i].vid) == 0) {
+				(void)cluster_push(batch[i].vp, IO_SYNC);
+				vnode_put(batch[i].vp);
+			}
+		}
+	}
+}
+
 static int
 rw_commit(struct apfs_rwmount *rm, bool push)
 {
@@ -463,7 +516,9 @@ rw_commit(struct apfs_rwmount *rm, bool push)
 	int error;
 
 	if (push) {
+		rw_push_written(rm);    /* (rm_written emptied: every file's pages go out just below) */
 		(void)vnode_iterate(rm->rm_mp, 0, rw_push_cb, NULL);
+		rm->rm_pushed_at = mach_absolute_time();
 	}
 	lck_mtx_lock(&rm->rm_cmtx);
 	rw_lock(rm);
@@ -525,6 +580,25 @@ rw_commit(struct apfs_rwmount *rm, bool push)
 	rw_unlock(rm);
 	lck_mtx_unlock(&rm->rm_cmtx);
 	return error;
+}
+
+/*
+ * The commit fsync(2), F_FULLFSYNC and F_BARRIERFSYNC ask for. They come several times a second (sqlite, cfprefsd),
+ * so the committer's own commit -- a transaction a second old, every file's pages pushed first -- hardly ever came:
+ * pages written through mmap reached the device only when memory ran short. So every file's pages here as well once
+ * a second has gone by since they last were, and the files write(2) gave data at every one.
+ */
+static int
+rw_commit_fsync(struct apfs_rwmount *rm)
+{
+	uint64_t age_ns;
+
+	absolutetime_to_nanoseconds(mach_absolute_time() - rm->rm_pushed_at, &age_ns);
+	if (age_ns >= APFS_RW_COMMIT_AGE_MS * NSEC_PER_MSEC) {
+		return rw_commit(rm, true);
+	}
+	rw_push_written(rm);
+	return rw_commit(rm, false);
 }
 
 /* Every file's dirty pages to the device: what the extents committed next say is there, is (no lock held) */
@@ -1659,6 +1733,11 @@ apfs_rw_write(struct vnop_write_args *ap)
 		t0 = mach_absolute_time();
 		rw_begin(rm);
 		e = rw_changed(rm, apfs_fs_written(&rm->rm_v, node->n_id, (uint64_t)MAX(size, end)), "a write's length and time");
+		if (!node->n_written) {
+			node->n_written = true;
+			node->n_wnext = rm->rm_written;
+			rm->rm_written = node;
+		}
 		rm->rm_t_wmeta += rw_us(t0);
 		rm->rm_n_wmeta++;
 		rw_unlock(rm);
@@ -1862,7 +1941,7 @@ apfs_rw_fsync(struct vnop_fsync_args *ap)
 	 */
 	if (ap->a_waitfor == MNT_WAIT && !vnode_isrecycled(vp) && !NODE(vp)->n_gone) {
 		rm->rm_fsyncs++;
-		return rw_commit(rm, false);
+		return rw_commit_fsync(rm);
 	}
 	return 0;
 }
@@ -2049,7 +2128,7 @@ apfs_rw_ioctl(struct vnop_ioctl_args *ap)
 			(void)cluster_push(ap->a_vp, IO_SYNC);
 		}
 		rm->rm_fsyncs++;
-		return rw_commit(rm, false);
+		return rw_commit_fsync(rm);
 	case RAMFSIOC_GET_DOCID:
 	case RAMFSIOC_GET_GENCOUNT:
 		rw_lock_shared(rm);
@@ -2134,11 +2213,23 @@ apfs_rw_reclaim(struct vnop_reclaim_args *ap)
 	if (node->n_orphan) {
 		rw_purge(vp, node);
 	}
-	if (node->n_resv != 0) {
+	if (node->n_resv != 0 || node->n_written) {
 		/* (its pages are gone: written, or dropped with the file) */
 		rw_lock(rm);
 		rm->rm_resv -= MIN(node->n_resv, rm->rm_resv);
 		node->n_resv = 0;
+		if (node->n_written) {
+			struct apfs_rwnode **at = &rm->rm_written;
+
+			while (*at != NULL && *at != node) {
+				at = &(*at)->n_wnext;
+			}
+			if (*at == node) {
+				*at = node->n_wnext;
+			}
+			node->n_written = false;
+			node->n_wnext = NULL;
+		}
 		rw_unlock(rm);
 	}
 	lck_mtx_lock(&rm->rm_nlock);

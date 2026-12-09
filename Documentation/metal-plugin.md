@@ -50,7 +50,7 @@ week before these were 20 frames a second everywhere and 31–36 ms for the home
 | The bundle | `darwin/userland/metal.sh` | the plug-in over the driver and Mesa, arm64e, pacstrip, ldid → `$OBJ/HakiosMetal` |
 | The images | `darwin/userland/root26-darwin.sh`, `darwin/tools/mkimage26.py --metal` | the bundle in the small image (`/hakios/lib/HakiosMetal.bundle`); in the system image the link `/System/Library/Extensions/HakiosMetal.bundle` to it, and the system's `.metallib` files |
 
-Only the window server, a few named system processes and applications that are not Apple's (bundle identifier not `com.apple.*`; `metal_apps=0`: not them) are shown the device. `metal_all=1` shows it to every process.
+Every process is shown the device but `cameracaptured` and `Spotlight` (`HM_HIDDEN`: the camera's shaders and MPS's neural-network libraries are not served; `metal_off=NAME,NAME` hides more). `metal_all=1` shows it to every process; `metal_all=0` only to the window server, a few named system processes and applications that are not Apple's (bundle identifier not `com.apple.*`; `metal_apps=0`: not them).
 
 ## Building and booting
 

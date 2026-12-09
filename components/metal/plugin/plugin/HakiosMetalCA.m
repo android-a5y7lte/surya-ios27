@@ -3039,8 +3039,36 @@ hm_window_server(void)
 	return is != 0;
 }
 
-/* whether the process NAME is shown the device: the window server, HM_SHOWN, boot-arg metal_procs=NAME,NAME, or
- * every process with metal_all=1 */
+/*
+ * 2026-12-09 (Pixel 4a): every process is shown the device but HM_HIDDEN's. A boot with metal_all=1 had two processes fail
+ * with it: cameracaptured (camera shaders our compiler refuses: imageblocks, texture prefetch, pointers out of argument
+ * buffers) and Spotlight (MPS's neural-network libraries, which the system image leaves out: mkimage26.py METAL_LEFT_OUT).
+ * Everything else drew with it -- Maps, Notes' drawing (PencilKit) and the Now Playing controls for the first time.
+ * Boot-arg metal_all=0: the old way, the window server, HM_SHOWN, metal_procs= and applications not Apple's alone.
+ */
+#define HM_HIDDEN       "cameracaptured,Spotlight"
+
+/* whether NAME is a word of the comma-separated LIST (LENGTH bytes of it) */
+static bool
+hm_listed(const char *list, size_t length, const char *name)
+{
+	size_t n = strlen(name);
+
+	for (const char *word = list, *end = list + length; word < end;) {
+		const char *comma = memchr(word, ',', (size_t)(end - word));
+		size_t wl = (size_t)((comma != NULL ? comma : end) - word);
+
+		if (wl == n && strncmp(word, name, n) == 0) {
+			return true;
+		}
+		word += wl + 1;
+	}
+	return false;
+}
+
+/* whether the process NAME is shown the device: every process but HM_HIDDEN's and boot-arg metal_off=NAME,NAME's;
+ * metal_all=1 every process whatever; metal_all=0 the window server, HM_SHOWN, metal_procs=NAME,NAME and applications
+ * not Apple's alone */
 static bool
 hm_shown(const char *name)
 {
@@ -3059,21 +3087,14 @@ hm_shown(const char *name)
 	}
 	/* boot-arg metal_off=NAME,NAME: those not shown the device, whatever else says so (to compare a process's drawing
 	 * with and without it) */
-	if ((at = strstr(args, "metal_off=")) != NULL) {
-		size_t length = strcspn(at + 10, " "), n = strlen(name);
-
-		for (const char *word = at + 10, *end = at + 10 + length; word < end;) {
-			const char *comma = memchr(word, ',', (size_t)(end - word));
-			size_t wl = (size_t)((comma != NULL ? comma : end) - word);
-
-			if (wl == n && strncmp(word, name, n) == 0) {
-				return false;
-			}
-			word += wl + 1;
-		}
+	if ((at = strstr(args, "metal_off=")) != NULL && hm_listed(at + 10, strcspn(at + 10, " "), name)) {
+		return false;
 	}
 	if (strstr(args, "metal_all=1") != NULL) {
 		return true;
+	}
+	if (strstr(args, "metal_all=0") == NULL) {
+		return !hm_listed(HM_HIDDEN, strlen(HM_HIDDEN), name);
 	}
 	/* Applications that are not Apple's (and their extensions) bring their own shaders, which our compiler takes: what
 	 * aborts with a device is Apple's own software, built for Apple's GPUs. Without one, an app that needs Metal
@@ -3162,8 +3183,9 @@ hm_shared_cache_parent(const char *dir)
 		const char *name = getprogname();
 
 		if (!hm_shown(name)) {
-			HM_ONCE("%s is not shown the device: the window server is%s%s, and applications not Apple's "
-			    "(metal_all=1: every process; metal_procs=NAME,NAME: those too)\n", name ? name : "?", HM_SHOWN[0] ? ", and " : "", HM_SHOWN);
+			HM_ONCE("%s is not shown the device: every process is but %s (metal_all=0: the window server%s%s and "
+			    "applications not Apple's alone; metal_all=1: every process; metal_off=NAME,NAME: not those)\n", name ? name : "?",
+			    HM_HIDDEN, HM_SHOWN[0] ? ", " : "", HM_SHOWN);
 			return nil;     /* (not released: before -init, _MTLDevice's -dealloc reads what -init never set) */
 		}
 	}

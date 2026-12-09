@@ -4092,8 +4092,71 @@ static void wp_poll(void);
  * from outside after a quiet spell now waits up to 10 ms, as with net.c's links.
  */
 static uint32_t wp_rx_seen;             /* messages taken from the radio's rings */
+/*
+ * And the radio's copy engines interrupt (sm7150.dtsi wifi: CE n on GIC_SPI 414 + n, level; ath10k hw.c wcn3990_ce_regs:
+ * HOST_IE at +0x2c, its copy-complete bit 0; HOST_IS at +0x30, cleared by writing 0x1f): CE1 (HTT: frames, TX completions)
+ * and CE2 (WMI events) wake the quiet wait, which then lasts 100 ms at most instead of 10. Masked at the GIC by the handler,
+ * unmasked only while the loop waits. Boot-arg wlan_ce_irq=0: the 10 ms wait alone.
+ */
+#define WP_CE_SPI(ce)           (32 + 414 + (ce))
+extern kern_return_t gic_v3_spi_attach(uint32_t intid, bool edge, void (*handler)(void *context, uint32_t intid), void *context);
+extern void gic_v3_spi_mask(uint32_t intid);
+extern void gic_v3_spi_unmask(uint32_t intid);
+static const unsigned wp_irq_ce[2] = { 1, 2 }, wp_irq_ring[2] = { 2, 3 };
+static int wp_irq_state;                /* 0 not tried, 1 attached, -1 not */
+static uint64_t wp_irq_rings;
 /* kern.hakios.wlanloop: the connected loop's looks, and why one was not quiet */
 static uint64_t wl_looks, wl_waits, wl_by_rx, wl_by_txq, wl_by_inflight;
+
+static int wlan_kick_chan;              /* (the connected loop's wait, below) */
+
+static void
+wp_ce_interrupt(__unused void *context, uint32_t intid)
+{
+	gic_v3_spi_mask(intid);         /* (level: quiet until the loop has taken what came and cleared the status) */
+	wp_irq_rings++;
+	thread_wakeup(&wlan_kick_chan);
+}
+
+static void
+wp_irq_setup(void)
+{
+	uint32_t on = 1;
+
+	wp_irq_state = -1;
+	if (PE_parse_boot_argn("wlan_ce_irq", &on, sizeof(on)) && on == 0) {
+		return;
+	}
+	for (unsigned i = 0; i < 2; i++) {
+		if (gic_v3_spi_attach(WP_CE_SPI(wp_irq_ce[i]), false, wp_ce_interrupt, NULL) != KERN_SUCCESS) {
+			ev("EW: the copy engine interrupts could not be had (CE%u)", wp_irq_ce[i]);
+			return;
+		}
+		gic_v3_spi_mask(WP_CE_SPI(wp_irq_ce[i]));
+	}
+	for (unsigned i = 0; i < 2; i++) {
+		volatile uint32_t *ce = wp_ce(wp_irq_ce[i]);
+
+		ce[0x2c / 4] |= 1u;             /* copy complete raises the CE's interrupt */
+	}
+	wp_irq_state = 1;
+	ev("EW: copy engine interrupts CE1, CE2 (SPI %u, %u) attached: the quiet wait lasts up to 100 ms", 414 + 1, 414 + 2);
+}
+
+/* something in a destination ring the interrupts cover (the descriptor wp_poll takes next has bytes) */
+static bool
+wp_irq_rings_waiting(void)
+{
+	for (unsigned i = 0; i < 2; i++) {
+		struct wp_desc *d = wp_desc(wp_irq_ring[i], wp.sw[wp_irq_ring[i]]);
+
+		wp_sync(d, sizeof(*d));
+		if (*(volatile uint16_t *)&d->nbytes != 0) {
+			return true;
+		}
+	}
+	return false;
+}
 static int wlan_kick_chan;
 static volatile bool wlan_waiting;
 
@@ -7320,11 +7383,23 @@ wlan_station_loop(void)
 			} else {
 				uint64_t deadline;
 
-				clock_interval_to_deadline(10, NSEC_PER_MSEC, &deadline);
+				if (wp_irq_state == 0) {
+					wp_irq_setup();
+				}
+				clock_interval_to_deadline(wp_irq_state > 0 ? 100 : 10, NSEC_PER_MSEC, &deadline);
 				assert_wait_deadline(&wlan_kick_chan, THREAD_UNINT, deadline);
 				wlan_waiting = true;
+				if (wp_irq_state > 0) {
+					for (unsigned i = 0; i < 2; i++) {
+						wp_ce(wp_irq_ce[i])[0x30 / 4] = 0x1f;   /* the status taken back: only what comes after raises it */
+					}
+					__asm__ volatile ("dsb sy" ::: "memory");
+					for (unsigned i = 0; i < 2; i++) {
+						gic_v3_spi_unmask(WP_CE_SPI(wp_irq_ce[i]));
+					}
+				}
 				__builtin_arm_dmb(11);
-				if (ew.n != 0) {
+				if (ew.n != 0 || (wp_irq_state > 0 && wp_irq_rings_waiting())) {
 					wlan_waiting = false;
 					clear_wait(current_thread(), THREAD_AWAKENED);
 				} else {
@@ -8761,8 +8836,9 @@ sysctl_wlanloop SYSCTL_HANDLER_ARGS
 #pragma unused(oidp, arg1, arg2)
 	char out[200];
 
-	snprintf(out, sizeof(out), "looks %llu waits %llu; not quiet: rx %llu txq %llu inflight %llu (now %u)\n", wl_looks, wl_waits,
-	    wl_by_rx, wl_by_txq, wl_by_inflight, (unsigned)jn.tx_inflight);
+	snprintf(out, sizeof(out), "looks %llu waits %llu; not quiet: rx %llu txq %llu inflight %llu (now %u); CE interrupts %s, rang %llu\n",
+	    wl_looks, wl_waits, wl_by_rx, wl_by_txq, wl_by_inflight, (unsigned)jn.tx_inflight,
+	    wp_irq_state > 0 ? "on" : wp_irq_state < 0 ? "off" : "not yet", wp_irq_rings);
 	return SYSCTL_OUT(req, out, strlen(out) + 1);
 }
 SYSCTL_DECL(_kern_hakios);

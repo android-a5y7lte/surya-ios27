@@ -328,8 +328,16 @@ net_thread(void *parameter, __unused wait_result_t result)
 		/*
 		 * While frames come, ask again soon: a TCP sender waits for the acknowledgements this brings in,
 		 * and 2 ms between askings held a stream from the machine to a few MB a second. Quiet: every
-		 * 2 ms, then (after 100 empty askings) every 10.
+		 * 2 ms, then (after 100 empty askings) every 10. A link without poll (its frames come by its own
+		 * thread or interrupt: the Pixel 4a's Wi-Fi) has nothing to ask: only the line above, so a tick
+		 * of 10 ms there was 100 wakes a second for nothing (2026-12-09, kern.hakios.wakewho); 8192 ticks
+		 * of 10 ms are the same minute and a half.
 		 */
+		if (n->link->poll == NULL) {
+			delay_for_interval(10, NSEC_PER_SEC);
+			tick |= 1023;           /* (the next tick a multiple of 1024: every eighth look the line) */
+			continue;
+		}
 		delay_for_interval(quiet == 0 ? 200 : quiet < 100 ? 2000 : 10000, NSEC_PER_USEC);
 	}
 }

@@ -309,6 +309,66 @@ diff --git a/bsd/vfs/vfs_attrlist.c b/bsd/vfs/vfs_attrlist.c
  	VFS_DEBUG(ctx, vp, "ATTRLIST - returning %d", error);
  	return error;
  }
+@@ -4372,6 +4440,9 @@ getattrlistbulk(proc_t p, struct getattrlistbulk_args *uap, int32_t *retval)
+ 
+ 	FV_LOCK(fvdata);
+ 
++#if CONFIG_UNION_MOUNTS
++unionread:
++#endif /* CONFIG_UNION_MOUNTS */
+ 	/*
+ 	 * getattrlistbulk(2) maintains its offset in fv_offset. However
+ 	 * if the offset in the file glob is set (or reset) to 0, the directory
+@@ -4464,6 +4535,49 @@ getattrlistbulk(proc_t p, struct getattrlistbulk_args *uap, int32_t *retval)
+ 		ut->uu_flag &= ~UT_KERN_RAGE_VNODES;
+ 	}
+ 
++#if CONFIG_UNION_MOUNTS
++	/*
++	 * (hakios) At the end of a union mount's top layer, the fd goes down to the covered directory and the listing
++	 * goes on there, as getdirentries does (vfs_syscalls.c): this call listed the top layer alone, and LaunchServices,
++	 * which lists /Applications with it, saw only the applications bound over it (2026-12-09).
++	 */
++	if (count == 0 && !error && eofflag && !(uap->options & FSOPT_LIST_SNAPSHOT) &&
++	    (dvp->v_mount->mnt_flag & MNT_UNION) && (dvp->v_flag & VROOT)) {
++		vnode_t uvp;
++
++		if (lookup_traverse_union(dvp, &uvp, ctx) == 0) {
++			int uerror = vnode_isdir(uvp) ? 0 : ENOTDIR;
++
++#if CONFIG_MACF
++			if (uerror == 0) {
++				uerror = mac_vnode_check_open(ctx, uvp, fp->fp_glob->fg_flag);
++			}
++#endif /* CONFIG_MACF */
++			if (uerror == 0 && vnode_ref(uvp) == 0) {
++				if (VNOP_OPEN(uvp, fp->fp_glob->fg_flag, ctx) == 0) {
++					fp_set_data(fp, uvp);
++					VNOP_CLOSE(dvp, fp->fp_glob->fg_flag, ctx);
++					vnode_rele(dvp);
++					vnode_put(dvp);
++					dvp = uvp;
++					/* the listing state starts over, for the covered directory */
++					fp->fp_glob->fg_offset = 0;
++					fvdata->fv_offset = 0;
++					kfree_data(fvdata->fv_buf, fvdata->fv_bufallocsiz);
++					fvdata->fv_bufsiz = 0;
++					fvdata->fv_bufdone = 0;
++					fvdata->fv_soff = 0;
++					fvdata->fv_eoff = 0;
++					fvdata->fv_eofflag = 0;
++					goto unionread;
++				}
++				vnode_rele(uvp);
++			}
++			vnode_put(uvp);
++		}
++	}
++#endif /* CONFIG_UNION_MOUNTS */
++
+ 	if (count) {
+ 		fvdata->fv_offset = uio_offset(auio);
+ 		fp->fp_glob->fg_offset = fvdata->fv_offset;
 diff --git a/bsd/vfs/vfs_conf.c b/bsd/vfs/vfs_conf.c
 --- a/bsd/vfs/vfs_conf.c
 +++ b/bsd/vfs/vfs_conf.c
@@ -569,7 +629,32 @@ diff --git a/bsd/vfs/vfs_subr.c b/bsd/vfs/vfs_subr.c
 diff --git a/bsd/vfs/vfs_syscalls.c b/bsd/vfs/vfs_syscalls.c
 --- a/bsd/vfs/vfs_syscalls.c
 +++ b/bsd/vfs/vfs_syscalls.c
-@@ -14427,6 +14427,16 @@ fsgetpath_extended(user_addr_t buf, user_size_t bufsize, user_addr_t user_fsid,
+@@ -11106,6 +11106,7 @@ unionread:
+ 				error = mac_vnode_check_open(&context, uvp, fp->fp_glob->fg_flag);
+ 			}
+ #endif /* CONFIG_MACF */
++
+ 			if (error == 0 && vnode_ref(uvp) == 0) {
+ 				if ((error = VNOP_OPEN(uvp, fp->fp_glob->fg_flag, &context)) == 0) {
+ 					fp_set_data(fp, uvp);
+@@ -11126,6 +11127,16 @@ unionread:
+ 			}
+ 		}
+ 	}
++	/*
++	 * (hakios) The last entries of a union mount's top layer are not its end: the layer below is still to be read.
++	 * getdirentries64 tells libc of the end (GETDIRENTRIES64_EOF), and libc then stops without the empty read
++	 * that takes the fd down to the covered directory above -- a union mount listed only its top layer (2026-12-09:
++	 * /private/var/jb/Applications bound over /Applications hid every system application from LaunchServices).
++	 */
++	if (*eofflag && (vp->v_mount->mnt_flag & MNT_UNION) && (vp->v_flag & VROOT) &&
++	    (user_ssize_t)bufsize != uio_resid(auio)) {
++		*eofflag = 0;
++	}
+ #endif /* CONFIG_UNION_MOUNTS */
+ 
+ 	vnode_put(vp);
+@@ -14427,6 +14438,16 @@ fsgetpath_extended(user_addr_t buf, user_size_t bufsize, user_addr_t user_fsid,
  	int error;
  
  	if (options & ~(FSOPT_NOFIRMLINKPATH | FSOPT_ISREALFSID)) {
@@ -586,7 +671,7 @@ diff --git a/bsd/vfs/vfs_syscalls.c b/bsd/vfs/vfs_syscalls.c
  		return EINVAL;
  	}
  
-@@ -14456,6 +14466,19 @@ fsgetpath_extended(user_addr_t buf, user_size_t bufsize, user_addr_t user_fsid,
+@@ -14456,6 +14477,19 @@ fsgetpath_extended(user_addr_t buf, user_size_t bufsize, user_addr_t user_fsid,
  
  	*retval = (user_ssize_t)length; /* may be superseded by error */
  out:

@@ -4086,11 +4086,14 @@ wp_tlv(uint8_t *c, uint32_t *n, uint16_t tag, const void *v, uint16_t len)
 static void wp_poll(void);
 /*
  * The connected loop's pace: every 2 ms while anything moves (a message from the radio, a frame to send, one not yet
- * completed), and after 100 quiet looks until a frame is to be sent (ew_net_transmit wakes it) or 10 ms pass. At 2 ms
- * all along it was ~500 wakes a second on an idle phone (2026-12-09, kern.hakios.wakewho); a frame from outside after a
- * quiet spell now waits up to 10 ms, as with net.c's links.
+ * completed), and after 20 quiet looks (40 ms) until a frame is to be sent (ew_net_transmit wakes it) or 10 ms pass. At
+ * 2 ms all along it was ~500 wakes a second on an idle phone (2026-12-09, kern.hakios.wakewho); after 100 quiet looks
+ * still ~250, the radio's own messages (~6 a second idle: kern.hakios.wlanloop) restarting the 200 ms each time. A frame
+ * from outside after a quiet spell now waits up to 10 ms, as with net.c's links.
  */
 static uint32_t wp_rx_seen;             /* messages taken from the radio's rings */
+/* kern.hakios.wlanloop: the connected loop's looks, and why one was not quiet */
+static uint64_t wl_looks, wl_waits, wl_by_rx, wl_by_txq, wl_by_inflight;
 static int wlan_kick_chan;
 static volatile bool wlan_waiting;
 
@@ -7307,7 +7310,12 @@ wlan_station_loop(void)
 				}
 			}
 			quiet = wp_rx_seen != seen_before || ew.n != 0 || jn.tx_inflight != 0 ? 0 : quiet + 1;
-			if (quiet < 100) {
+			wl_looks++;
+			wl_by_rx += wp_rx_seen != seen_before;
+			wl_by_txq += ew.n != 0;
+			wl_by_inflight += jn.tx_inflight != 0;
+			wl_waits += quiet >= 20;
+			if (quiet < 20) {
 				sleep_ms(2);
 			} else {
 				uint64_t deadline;
@@ -8746,3 +8754,17 @@ hakios_mpss_sm7150_init(void)
 	thread_call_enter_delayed(hakios_mpss_call, deadline);
 }
 STARTUP(EARLY_BOOT, STARTUP_RANK_LAST, hakios_mpss_sm7150_init);
+
+static int
+sysctl_wlanloop SYSCTL_HANDLER_ARGS
+{
+#pragma unused(oidp, arg1, arg2)
+	char out[200];
+
+	snprintf(out, sizeof(out), "looks %llu waits %llu; not quiet: rx %llu txq %llu inflight %llu (now %u)\n", wl_looks, wl_waits,
+	    wl_by_rx, wl_by_txq, wl_by_inflight, (unsigned)jn.tx_inflight);
+	return SYSCTL_OUT(req, out, strlen(out) + 1);
+}
+SYSCTL_DECL(_kern_hakios);
+SYSCTL_PROC(_kern_hakios, OID_AUTO, wlanloop, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED, NULL, 0, sysctl_wlanloop, "A",
+    "the Wi-Fi connected loop's looks and why they were not quiet");

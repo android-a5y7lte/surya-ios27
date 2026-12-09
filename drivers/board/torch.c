@@ -66,6 +66,7 @@
  */
 #include <kern/clock.h>
 #include <kern/thread.h>
+#include <kern/sched_prim.h>
 #include <libkern/libkern.h>
 #include <mach/mach_types.h>
 #include <machine/machine_routines.h>
@@ -577,6 +578,12 @@ dark(void)
 
 static volatile uint32_t wanted;                /* the level asked for last, 0 to 1000 */
 static volatile uint32_t asked;                 /* how many times one was */
+/*
+ * Dark and nothing asked: the thread sleeps until a write (it looked every 20 ms all the same: ~50 wakes a second on an idle
+ * phone, 2026-12-09, kern.hakios.wakewho).
+ */
+static int torch_chan;
+static volatile bool torch_sleeping;
 static uint32_t max_secs;                       /* torch_max_s; 0: no limit */
 
 static int
@@ -597,6 +604,10 @@ torch_write(__unused dev_t dev, struct uio *uio, __unused int ioflag)
 		}
 		wanted = value > 1000 ? 1000 : value;
 		asked++;
+	}
+	__builtin_arm_dmb(11);
+	if (torch_sleeping) {
+		thread_wakeup(&torch_chan);
 	}
 	return 0;
 }
@@ -651,6 +662,7 @@ serve(void)
 	say("torch: THE LIGHT IS DARWIN'S (/dev/hakios-torch) from here on, until the run ends: at most Android's %u mA, %u s at a "
 	    "time (0: no limit)\n", ANDROID_TORCH_MA, max_secs);
 	while (!broken) {
+		const uint32_t asked_before = asked;
 		uint32_t want = wanted;
 		uint64_t now = now_ms();
 
@@ -728,7 +740,19 @@ serve(void)
 			}
 		}
 		__atomic_store_n(&writing, false, __ATOMIC_SEQ_CST);
-		wait_ms(20);
+		if (applied == 0 && (want == 0 || waiting_for_off)) {
+			assert_wait(&torch_chan, THREAD_UNINT);
+			torch_sleeping = true;
+			__builtin_arm_dmb(11);
+			if (asked != asked_before || __atomic_load_n(&leaving, __ATOMIC_SEQ_CST)) {
+				clear_wait(current_thread(), THREAD_AWAKENED);
+			} else {
+				thread_block(THREAD_CONTINUE_NULL);
+			}
+			torch_sleeping = false;
+		} else {
+			wait_ms(20);
+		}
 	}
 	if (lit && !__atomic_load_n(&leaving, __ATOMIC_SEQ_CST)) {
 		(void)dark();

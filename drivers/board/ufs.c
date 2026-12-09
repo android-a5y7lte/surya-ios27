@@ -2039,6 +2039,189 @@ SYSCTL_PROC(_kern_hakios, OID_AUTO, ufs_native, CTLTYPE_INT | CTLFLAG_RW | CTLFL
 SYSCTL_QUAD(_kern_hakios, OID_AUTO, ufs_native_fallbacks, CTLFLAG_RD | CTLFLAG_LOCKED, &ufs_native_fallbacks,
     "times a read of this kernel's own UFS driver failed and the loader's was used instead");
 
+/* ---- Qualcomm's A/B slots, as ABL keeps them (read only) ---- */
+
+/*
+ * ABL boots the slot whose boot partition's GPT entry is active (highest priority) and keeps each slot's state in the
+ * other bits of that entry's attributes (ABL's PartitionTableUpdate.h): a priority, retries that each boot of a slot
+ * not yet successful uses up, successful, unbootable. Android's boot control HAL marks a boot successful once it is up
+ * (update_verifier); without that ABL gives up on the slot after its retries and makes the other active. Here they
+ * are read from both copies of the GPT of the unit boot_a is on, each checked by its CRCs, and the copies compared,
+ * after the U-Boot command that marked them on this phone (~/hakios uefi/u-boot cmd/hakios_slot.c). Nothing is
+ * written: which slot is active is never ours to change (ABL also swaps the slots' type GUIDs and the boot LUN with it).
+ */
+#define SLOT_PRIORITY_SHIFT     48
+#define SLOT_ACTIVE             (1ULL << 50)
+#define SLOT_RETRY_SHIFT        51
+#define SLOT_SUCCESSFUL         (1ULL << 54)
+#define SLOT_UNBOOTABLE         (1ULL << 55)
+
+struct ufs_gpt_copy {
+	uint8_t *h, *e;                 /* the header's block, the entries */
+	uint64_t e_bytes;
+};
+
+static uint64_t
+le64_at(const uint8_t *p)
+{
+	uint64_t v;
+
+	memcpy(&v, p, 8);
+	return v;
+}
+
+static uint32_t
+le32_at(const uint8_t *p)
+{
+	uint32_t v;
+
+	memcpy(&v, p, 4);
+	return v;
+}
+
+/* one copy of unit U's table, its header at block LBA: read and checked; 0 or an error, WHY says which check */
+static int
+ufs_gpt_read(uint32_t u, uint64_t lba, struct ufs_gpt_copy *c, const char **why)
+{
+	uint32_t bs = ufs_page->part[u].block_size, hsize, n, esz, crc;
+	uint64_t elba;
+	int error;
+
+	c->h = kalloc_data(bs, Z_WAITOK);
+	if (c->h == NULL) {
+		return ENOMEM;
+	}
+	if ((error = ufs_read(u, lba * bs, c->h, bs)) != 0) {
+		*why = "the header does not read";
+		return error;
+	}
+	hsize = le32_at(c->h + 12);
+	if (memcmp(c->h, "EFI PART", 8) != 0 || hsize < 92 || hsize > bs) {
+		*why = "no GPT header";
+		return EINVAL;
+	}
+	crc = le32_at(c->h + 16);
+	memset(c->h + 16, 0, 4);
+	if (crc32(0, c->h, hsize) != crc) {
+		*why = "the header's CRC is wrong";
+		return EINVAL;
+	}
+	memcpy(c->h + 16, &crc, 4);
+	elba = le64_at(c->h + 72);
+	n = le32_at(c->h + 80);
+	esz = le32_at(c->h + 84);
+	if (esz < 128 || n == 0 || n > 1024 || (uint64_t)n * esz > 1024 * 1024) {
+		*why = "the entries' count or size is unlikely";
+		return EINVAL;
+	}
+	c->e_bytes = (uint64_t)n * esz;
+	c->e = kalloc_data((c->e_bytes + bs - 1) / bs * bs, Z_WAITOK);
+	if (c->e == NULL) {
+		return ENOMEM;
+	}
+	if ((error = ufs_read(u, elba * bs, c->e, (c->e_bytes + bs - 1) / bs * bs)) != 0) {
+		*why = "the entries do not read";
+		return error;
+	}
+	if (crc32(0, c->e, c->e_bytes) != le32_at(c->h + 88)) {
+		*why = "the entries' CRC is wrong";
+		return EINVAL;
+	}
+	return 0;
+}
+
+static void
+ufs_gpt_free(uint32_t u, struct ufs_gpt_copy *c)
+{
+	uint32_t bs = ufs_page->part[u].block_size;
+
+	if (c->h != NULL) {
+		kfree_data(c->h, bs);
+	}
+	if (c->e != NULL) {
+		kfree_data(c->e, (c->e_bytes + bs - 1) / bs * bs);
+	}
+	c->h = c->e = NULL;
+}
+
+/* whether the entry's name (UTF-16LE, 36 characters) is NAME */
+static bool
+ufs_gpt_name_is(const uint8_t *e, const char *name)
+{
+	size_t i;
+
+	for (i = 0; name[i] != 0; i++) {
+		if (i >= 36 || e[56 + 2 * i] != (uint8_t)name[i] || e[57 + 2 * i] != 0) {
+			return false;
+		}
+	}
+	return i == 36 || (e[56 + 2 * i] == 0 && e[57 + 2 * i] == 0);
+}
+
+static int
+ufs_sysctl_slots(__unused struct sysctl_oid *oidp, __unused void *arg1, __unused int arg2, struct sysctl_req *req)
+{
+	struct ufs_gpt_copy c[2] = {};
+	char out[256];
+	const char *why = NULL;
+	uint32_t a = ufs_ready ? ufs_entry("boot_a") : BLOCK_MAX_PARTS, u = BLOCK_MAX_PARTS, esz;
+	int idx[2] = { -1, -1 }, error = 0;
+
+	if (a == BLOCK_MAX_PARTS) {
+		snprintf(out, sizeof(out), "no boot_a among the loader's partitions");
+		goto say;
+	}
+	for (uint32_t i = 0; i < ufs_parts; i++) {
+		if ((ufs_page->part[i].flags & BLOCK_PART_UNIT) && ufs_page->part[i].unit == ufs_page->part[a].unit) {
+			u = i;
+		}
+	}
+	if (u == BLOCK_MAX_PARTS) {
+		snprintf(out, sizeof(out), "the unit boot_a is on (%u) is not listed", ufs_page->part[a].unit);
+		goto say;
+	}
+	if ((error = ufs_gpt_read(u, 1, &c[0], &why)) != 0 ||
+	    (error = ufs_gpt_read(u, le64_at(c[0].h + 32), &c[1], &why)) != 0) {
+		snprintf(out, sizeof(out), "unit %u: %s (%d)", ufs_page->part[a].unit, why != NULL ? why : "no memory", error);
+		error = 0;
+		goto say;
+	}
+	esz = le32_at(c[0].h + 84);
+	for (uint32_t i = 0; i < c[0].e_bytes / esz; i++) {
+		for (int k = 0; k < 2; k++) {
+			if (ufs_gpt_name_is(c[0].e + (uint64_t)i * esz, k ? "boot_b" : "boot_a")) {
+				idx[k] = (int)i;
+			}
+		}
+	}
+	if (idx[0] < 0 || idx[1] < 0) {
+		snprintf(out, sizeof(out), "unit %u: boot_a or boot_b not in its table", ufs_page->part[a].unit);
+		goto say;
+	}
+	{
+		size_t used = 0;
+		bool same = c[0].e_bytes == c[1].e_bytes && memcmp(c[0].e, c[1].e, c[0].e_bytes) == 0;
+
+		for (int k = 0; k < 2; k++) {
+			uint64_t v = le64_at(c[0].e + (uint64_t)idx[k] * esz + 48);
+
+			used += snprintf(out + used, sizeof(out) - used, "%c: %s, priority %llu, retries %llu%s%s; ", 'a' + k,
+			    (v & SLOT_ACTIVE) ? "active" : "inactive", (v >> SLOT_PRIORITY_SHIFT) & 3, (v >> SLOT_RETRY_SHIFT) & 7,
+			    (v & SLOT_SUCCESSFUL) ? ", successful" : "", (v & SLOT_UNBOOTABLE) ? ", UNBOOTABLE" : "");
+		}
+		snprintf(out + used, sizeof(out) - used, "unit %u, both copies checked%s", ufs_page->part[a].unit,
+		    same ? " and the same" : ", and they DIFFER");
+	}
+say:
+	if (u != BLOCK_MAX_PARTS) {
+		ufs_gpt_free(u, &c[0]);
+		ufs_gpt_free(u, &c[1]);
+	}
+	return error != 0 ? error : SYSCTL_OUT(req, out, strlen(out) + 1);
+}
+SYSCTL_PROC(_kern_hakios, OID_AUTO, slots, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED, NULL, 0,
+    ufs_sysctl_slots, "A", "Qualcomm's A/B slots as ABL keeps them, from both copies of the GPT of boot_a's unit (read only)");
+
 /* ---- bringing it up ---- */
 
 void

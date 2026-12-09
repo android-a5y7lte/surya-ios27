@@ -554,6 +554,23 @@ diff --git a/osfmk/kern/thread.c b/osfmk/kern/thread.c
  uint64_t
  thread_last_run_time(thread_t th)
  {
+diff --git a/osfmk/kern/thread_call.c b/osfmk/kern/thread_call.c
+--- a/osfmk/kern/thread_call.c
++++ b/osfmk/kern/thread_call.c
+@@ -2025,6 +2025,13 @@ thread_call_delayed_timer(timer_call_param_t p0, timer_call_param_t p1)
+ 		if (call->tc_soft_deadline > now) {
+ 			break;
+ 		}
++#if defined(GENERIC_PSCI_SMP)
++		{
++			extern void hakios_wake_note_call(void *func, void *param0);
++
++			hakios_wake_note_call((void *)call->tc_func, (void *)call->tc_param0);
++		}
++#endif
+ 
+ 		/*
+ 		 * Don't do too much work in one timer interrupt.
 diff --git a/osfmk/kern/thread_policy.c b/osfmk/kern/thread_policy.c
 --- a/osfmk/kern/thread_policy.c
 +++ b/osfmk/kern/thread_policy.c
@@ -622,7 +639,7 @@ diff --git a/osfmk/kern/thread_policy.c b/osfmk/kern/thread_policy.c
 diff --git a/osfmk/kern/timer_call.c b/osfmk/kern/timer_call.c
 --- a/osfmk/kern/timer_call.c
 +++ b/osfmk/kern/timer_call.c
-@@ -157,6 +157,140 @@ typedef struct {
+@@ -157,6 +157,150 @@ typedef struct {
  	uint64_t        scan_pauses;    /* num scans exceeding time limit */
  } timer_longterm_t;
  
@@ -722,6 +739,16 @@ diff --git a/osfmk/kern/timer_call.c b/osfmk/kern/timer_call.c
 +	}
 +}
 +
++/* a thread call whose delay ran out in thread_call_delayed_timer: noted by its own function (wakewho=1 only) */
++void hakios_wake_note_call(void *func, void *param0);
++void
++hakios_wake_note_call(void *func, void *param0)
++{
++	if (__improbable(hakios_wakewho)) {
++		hakios_wake_note((timer_call_func_t)func, (timer_call_param_t)param0);
++	}
++}
++
 +size_t hakios_wakewho_print(char *out, size_t size);
 +size_t
 +hakios_wakewho_print(char *out, size_t size)
@@ -763,7 +790,7 @@ diff --git a/osfmk/kern/timer_call.c b/osfmk/kern/timer_call.c
  timer_longterm_t                timer_longterm = {
  	.scan_limit = TIMER_LONGTERM_SCAN_LIMIT,
  	.scan_interval = TIMER_LONGTERM_SCAN_INTERVAL,
-@@ -1028,6 +1162,11 @@ timer_queue_expire_with_options(
+@@ -1028,6 +1172,11 @@ timer_queue_expire_with_options(
  			 */
  			uint64_t *ttdp = &current_processor()->timer_call_ttd;
  			*ttdp = call->tc_ttd;
@@ -775,7 +802,7 @@ diff --git a/osfmk/kern/timer_call.c b/osfmk/kern/timer_call.c
  			(*func)(param0, param1);
  			*ttdp = 0;
  #if CONFIG_DTRACE
-@@ -2129,6 +2268,11 @@ running_timers_expire(processor_t processor, uint64_t now)
+@@ -2129,6 +2278,11 @@ running_timers_expire(processor_t processor, uint64_t now)
  		}
  
  		expired = true;

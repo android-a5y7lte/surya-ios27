@@ -3019,8 +3019,11 @@ hm_m2v_missing(const char *class, const char *selector)
  * device carry a zero texture-layout stamp that readers with it refuse; the home screen's icons drew whole with it. Built
  * in rather than in metal_procs=, which cost 70 of the kernel's 607 characters of boot arguments.
  * (merged 2026-12-01 with upstream's list for redwood: Weather, Maps, AegirPoster, MercuryPosterExtension, WidgetRenderer_Default)
+ * 2026-12-09: MediaRemoteUI (the Now Playing controls, an MTKView of its own): without a device it traps (Swift) every
+ * time media plays, and launchd starts it again.
  */
-#define HM_SHOWN        "iconservicesagent,Weather,Maps,PosterBoard,CollectionsPoster,AegirPoster,MercuryPosterExtension,WidgetRenderer_Default"
+#define HM_SHOWN        "iconservicesagent,Weather,Maps,PosterBoard,CollectionsPoster,AegirPoster,MercuryPosterExtension,WidgetRenderer_Default," \
+			"MediaRemoteUI"
 
 /* whether this process is the window server, the client the CoreAnimation-only parts of this plug-in were made for */
 static bool

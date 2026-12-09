@@ -3696,6 +3696,9 @@ hm_print_callers(const char *what)
 /* 1024 is the A6xx threadgroup limit and the NDRANGE fields' width (hakios-metal's compute::kMaxLocalThreads); each
  * dimension alone may be that large, the product may not, and the dispatch refuses one that is, by name */
 - (MTLSize)maxThreadsPerThreadgroup { return MTLSizeMake(1024, 1024, 1024); }
+/* the threadgroup memory a kernel may declare: the A6xx's 32 KiB of shared memory (a6xx.hpp: SHARED_SIZE 0 is all of
+ * it), what Apple's GPUs report too. Unanswered it read 0, and Geekbench sizes its compute work by it. */
+- (NSUInteger)maxThreadgroupMemoryLength { return 32768; }
 
 /* --- command queues --- */
 
@@ -9246,6 +9249,42 @@ hm_blit_texture(hakios_metal_cb *cb, id object, const char *what)
 	if (to == NULL) {
 		return;
 	}
+	/* a slice of an array or a cube (a face) on either side: the copy goes between one-level 2D views of the two slices,
+	 * which the 2D engine copies as any 2D texture (Texture::view serves a layered texture's slice so). Roblox fills its
+	 * cube maps a face at a time like this. The command buffer keeps the views it names, so the handles go at once. */
+	if ((sourceSlice != 0 || destinationSlice != 0) && sourceOrigin.z == 0 && destinationOrigin.z == 0 && sourceSize.depth == 1 &&
+	    (sourceSlice == 0 || hm_layered(hakios_metal_texture_type(from))) && (destinationSlice == 0 || hm_layered(hakios_metal_texture_type(to)))) {
+		hakios_metal_texture *fromSlice = hm_layered(hakios_metal_texture_type(from)) ?
+		    hakios_metal_texture_new_view(from, hakios_metal_texture_format(from), MTLTextureType2D, (unsigned)sourceLevel, 1,
+			(unsigned)sourceSlice, 1) : NULL;
+		hakios_metal_texture *toSlice = hm_layered(hakios_metal_texture_type(to)) ?
+		    hakios_metal_texture_new_view(to, hakios_metal_texture_format(to), MTLTextureType2D, (unsigned)destinationLevel, 1,
+			(unsigned)destinationSlice, 1) : NULL;
+		int failed = (hm_layered(hakios_metal_texture_type(from)) && fromSlice == NULL) ||
+			     (hm_layered(hakios_metal_texture_type(to)) && toSlice == NULL);
+
+		if (!failed) {
+			failed = hakios_metal_cb_blit(cb, fromSlice != NULL ? fromSlice : from, fromSlice != NULL ? 0 : (unsigned)sourceLevel,
+			    (unsigned)sourceOrigin.x, (unsigned)sourceOrigin.y, (unsigned)sourceSize.width, (unsigned)sourceSize.height,
+			    toSlice != NULL ? toSlice : to, toSlice != NULL ? 0 : (unsigned)destinationLevel, (unsigned)destinationOrigin.x,
+			    (unsigned)destinationOrigin.y, (unsigned)sourceSize.width, (unsigned)sourceSize.height, 0) != 0;
+		}
+		if (failed) {
+			char why[256];
+
+			snprintf(why, sizeof(why), "a texture copy of slice %lu level %lu into slice %lu level %lu: %s", (unsigned long)sourceSlice,
+				 (unsigned long)sourceLevel, (unsigned long)destinationSlice, (unsigned long)destinationLevel, hakios_metal_error());
+			hm_print("refused: %s\n", why);
+			hakios_metal_cb_refuse(cb, why);
+		}
+		if (fromSlice != NULL) {
+			hakios_metal_texture_free(fromSlice);
+		}
+		if (toSlice != NULL) {
+			hakios_metal_texture_free(toSlice);
+		}
+		return;
+	}
 	if (sourceSlice != 0 || destinationSlice != 0 || sourceOrigin.z != 0 || destinationOrigin.z != 0 || sourceSize.depth != 1) {
 		char why[160];
 
@@ -11538,13 +11577,24 @@ hm_trace_draw(const void *which, const char *program, const struct hakios_metal_
 	hakios_metal_texture *fsTex[HM_MAX_TEXTURES], *vsTex[HM_MAX_TEXTURES];
 	hakios_metal_sampler *fsSamp[HM_MAX_SAMPLERS], *vsSamp[HM_MAX_SAMPLERS];
 
+	/* (per draw: said for the first few and then at each power of two, not for every draw of every frame) */
 	if (_pipeline == nil) {
-		hm_print("refused: a draw with no render pipeline state; the command buffer is failed\n");
+		static unsigned long hm_no_pipeline;
+
+		if (++hm_no_pipeline <= 3 || (hm_no_pipeline & (hm_no_pipeline - 1)) == 0) {
+			hm_print("refused: a draw with no render pipeline state; the command buffer is failed (%lu such draws)\n",
+			    hm_no_pipeline);
+		}
 		hakios_metal_cb_refuse(cb, "a draw with no render pipeline state");
 		return;
 	}
 	if (_refused[0] != '\0') {
-		hm_print("refused: this draw, because %s; the command buffer is failed\n", _refused);
+		static unsigned long hm_refused_draws;
+
+		if (++hm_refused_draws <= 3 || (hm_refused_draws & (hm_refused_draws - 1)) == 0) {
+			hm_print("refused: this draw, because %s; the command buffer is failed (%lu such draws)\n", _refused,
+			    hm_refused_draws);
+		}
 		hakios_metal_cb_refuse(cb, _refused);
 		return;
 	}

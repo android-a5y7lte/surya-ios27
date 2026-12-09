@@ -2531,6 +2531,62 @@ TEST(a_turned_copy_sets_the_2d_rotation_and_takes_the_sides_swapped) {
     CHECK_EQ(lastReg(plain, REG_A6XX_RB_2D_BLIT_CNTL) & 7u, 0u);
 }
 
+// A block-compressed copy (Roblox streams its ETC2 mip levels into the next larger texture so): each 4x4 block one
+// 8-byte element, the rectangles in blocks -- a 64x64 level 0 into level 1 of a 128x128 texture is 16x16 blocks at the
+// destination level's own address and pitch; an origin off a block boundary and a scale are refused by name.
+TEST(a_compressed_copy_moves_whole_blocks_as_they_are) {
+    using namespace a6xx;
+    Rig r;
+    std::string why;
+    TextureDesc a, b;
+    a.format = b.format = PixelFormat::kETC2_RGB8;
+    a.width = a.height = 64;
+    b.width = b.height = 128;
+    b.mipLevels = 2;
+    a.usage = b.usage = kTextureUsageRead;
+    std::shared_ptr<Texture> src = Texture::make(*r.gpu, a, &why);
+    CHECK(src != nullptr);
+    std::shared_ptr<Texture> dst = Texture::make(*r.gpu, b, &why);
+    CHECK(dst != nullptr);
+    if (src == nullptr || dst == nullptr) return;
+    auto table = newBuffer(*r.gpu, render::kTableBytes, &why);
+    auto lastReg = [](const pm4::Stream& st, uint32_t reg) {
+        uint32_t v = 0xdeadbeef;
+        const auto& w = st.words();
+        for (size_t i = 0; i < w.size();) {
+            pm4::Header h = pm4::decode(w[i]);
+            if (h.kind == pm4::Header::kRegisters && reg >= h.reg && reg < h.reg + h.count) v = w[i + 1 + (reg - h.reg)];
+            i += 1 + h.count;
+        }
+        return v;
+    };
+    pm4::Stream st;
+    CHECK(render::encodeBlit(st, *src, 0, render::BlitRect{0, 0, 64, 64}, *dst, 1, render::BlitRect{0, 0, 64, 64}, false, table->gpuAddress(),
+                             static_cast<uint8_t*>(table->contents()), &why, render::Options{}));
+    CHECK_EQ(lastReg(st, REG_A6XX_GRAS_2D_DST_BR), (15u << 16) | 15u);
+    CHECK_EQ(lastReg(st, REG_A6XX_GRAS_2D_SRC_BR_X), lastReg(st, REG_A6XX_GRAS_2D_SRC_BR_Y));
+    CHECK_EQ(uint32_t(lastReg(st, REG_A6XX_RB_2D_DST)), uint32_t(dst->levelAddress(1)));
+    CHECK_EQ(lastReg(st, REG_A6XX_RB_2D_DST_PITCH), A6XX_RB_2D_DST_PITCH(uint32_t(dst->level(1).pitch)));
+    // a 4x4 copy of a 1x1 level (the mip tail, one block) is whole blocks, inside it
+    TextureDesc c = b;
+    c.width = c.height = 4;
+    c.mipLevels = 3;
+    std::shared_ptr<Texture> tail = Texture::make(*r.gpu, c, &why);
+    CHECK(tail != nullptr);
+    if (tail != nullptr) {
+        pm4::Stream one;
+        CHECK(render::encodeBlit(one, *tail, 2, render::BlitRect{0, 0, 4, 4}, *tail, 1, render::BlitRect{0, 0, 4, 4}, false, table->gpuAddress(),
+                                 static_cast<uint8_t*>(table->contents()), &why, render::Options{}));
+        CHECK_EQ(lastReg(one, REG_A6XX_GRAS_2D_DST_BR), 0u);
+    }
+    pm4::Stream off, scale;
+    CHECK(!render::encodeBlit(off, *src, 0, render::BlitRect{2, 0, 32, 32}, *dst, 1, render::BlitRect{0, 0, 32, 32}, false, table->gpuAddress(),
+                              static_cast<uint8_t*>(table->contents()), &why, render::Options{}));
+    CHECK(why.find("block boundaries") != std::string::npos);
+    CHECK(!render::encodeBlit(scale, *src, 0, render::BlitRect{0, 0, 64, 64}, *dst, 0, render::BlitRect{0, 0, 128, 128}, false, table->gpuAddress(),
+                              static_cast<uint8_t*>(table->contents()), &why, render::Options{}));
+}
+
 TEST(a_clear_fills_the_target_through_the_2d_engine_before_the_draw) {
     using namespace a6xx;
     Rig r;

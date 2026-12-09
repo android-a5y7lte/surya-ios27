@@ -2945,9 +2945,14 @@ bool encodeBlit(pm4::Stream& stream, const Texture& src, uint32_t srcLevel, Blit
     if (srcLevel >= src.levels() || dstLevel >= dst.levels()) {
         return refuse(why, "a copy from mip level " + n(srcLevel) + " of " + n(src.levels()) + " into level " + n(dstLevel) + " of " + n(dst.levels()));
     }
-    const TextureLevel SL = src.level(srcLevel), DL = dst.level(dstLevel);
-    auto inside = [](const BlitRect& r, const TextureLevel& l) { return r.w != 0 && r.h != 0 && uint64_t(r.x) + r.w <= l.width && uint64_t(r.y) + r.h <= l.height; };
-    if (!inside(s, SL) || !inside(d, DL)) {
+    TextureLevel SL = src.level(srcLevel), DL = dst.level(dstLevel);
+    // (a block-compressed level is whole blocks: Metal's copy size at a level's edge is rounded up to the block, a 4x4
+    // copy of a 1x1 or 2x2 mip level, 52x52 of a 50x50 one, and that is inside it)
+    auto inside = [](const BlitRect& r, const TextureLevel& l, const FormatInfo& f) {
+        const uint64_t w = (uint64_t(l.width) + f.blockW - 1) / f.blockW * f.blockW, h = (uint64_t(l.height) + f.blockH - 1) / f.blockH * f.blockH;
+        return r.w != 0 && r.h != 0 && uint64_t(r.x) + r.w <= w && uint64_t(r.y) + r.h <= h;
+    };
+    if (!inside(s, SL, sf) || !inside(d, DL, df)) {
         return refuse(why, "a copy of " + n(s.w) + " x " + n(s.h) + " at (" + n(s.x) + ", " + n(s.y) + ") of a " + n(SL.width) + " x " + n(SL.height) + " level into " +
                                n(d.w) + " x " + n(d.h) + " at (" + n(d.x) + ", " + n(d.y) + ") of a " + n(DL.width) + " x " + n(DL.height) + " one: a rectangle outside its level or empty");
     }
@@ -2995,7 +3000,27 @@ bool encodeBlit(pm4::Stream& stream, const Texture& src, uint32_t srcLevel, Blit
     case FMT6_32_UINT: case FMT6_32_32_32_32_UINT: ifmt = R2D_INT32; break;
     default: {
         const uint32_t bpp = df.bytesPerPixel;
-        if (scaled || linear || src.samples() != 1 || sf.bytesPerPixel != bpp || df.blockW != 1 || sf.blockW != 1 ||
+        // A block-compressed format (ETC2, EAC, ASTC: rows of blocks, the pitch the blocks across times a block's bytes,
+        // textureLevel) is copied the same way a block at a time: each block one 8- or 16-byte element, the rectangles
+        // and the levels' sizes counted in blocks. Metal's origins are on block boundaries and a size reaching a level's
+        // edge may end mid-block, which takes the whole block. Roblox copies its ETC2 and EAC mip levels so, from one
+        // texture into the next larger one, as it streams them in.
+        if (df.blockW > 1 || df.blockH > 1 || sf.blockW > 1 || sf.blockH > 1) {
+            const uint32_t bw = df.blockW, bh = df.blockH;
+            if (scaled || linear || src.samples() != 1 || sf.fmt6 != df.fmt6 || sf.blockW != bw || sf.blockH != bh || sf.bytesPerPixel != bpp ||
+                sf.pvrtcBpp != 0 || df.pvrtcBpp != 0 || (bpp != 8 && bpp != 16) || s.x % bw != 0 || s.y % bh != 0 || d.x % bw != 0 || d.y % bh != 0) {
+                return refuse(why, std::string("a copy of ") + sf.name + " into " + df.name + ": a block-compressed copy is of one format, unscaled, " +
+                                       "from and to block boundaries (" + n(bw) + " x " + n(bh) + "): " + n(s.w) + " x " + n(s.h) + " at (" + n(s.x) + ", " +
+                                       n(s.y) + ") into (" + n(d.x) + ", " + n(d.y) + ")");
+            }
+            auto up = [](uint32_t v, uint32_t b) { return (v + b - 1) / b; };
+            s = BlitRect{s.x / bw, s.y / bh, up(s.w, bw), up(s.h, bh)};
+            d = BlitRect{d.x / bw, d.y / bh, up(d.w, bw), up(d.h, bh)};
+            SL.width = up(SL.width, bw);
+            SL.height = up(SL.height, bh);
+            DL.width = up(DL.width, bw);
+            DL.height = up(DL.height, bh);
+        } else if (scaled || linear || src.samples() != 1 || sf.bytesPerPixel != bpp ||
             (bpp != 1 && bpp != 2 && bpp != 4 && bpp != 8 && bpp != 16)) {
             return refuse(why, std::string("a copy of ") + df.name + ": the 2D engine's intermediate format for it is not worked out here, and the copy " +
                                    "is not one of the same size pixel for pixel that could move the bits as they are");

@@ -116,8 +116,12 @@ new_should_hactivate(id self, SEL _cmd)
 
 /*
  * ... and the state the daemon actually hands back to clients: wrap
- * -[MobileActivationDaemon getActivationStateWithCompletionBlock:] to say the string it reports (and, if
- * it is not already "Activated", force it), so there is no doubt what the App Store receives.
+ * -[MobileActivationDaemon getActivationStateWithCompletionBlock:] to say what it reports and, if it is not
+ * already "Activated", force it, so there is no doubt what the App Store receives. iOS 27 reports a
+ * dictionary ({ActivationState: ...}), not a bare string: the reply keeps its own shape (a string handed to a
+ * dictionary's reader -- or CFStringGetCString on the dictionary, as this did until 2026-12-09 -- throws, the
+ * daemon dies on every request, and its clients wait for ever: lsd's identifierForVendor, then every app
+ * asking for it, TikTok and YouTube on their launch screens).
  */
 static void (*old_get_state)(id, SEL, void (^)(id, id));
 
@@ -125,13 +129,33 @@ static void
 new_get_state(id self, SEL _cmd, void (^block)(id, id))
 {
 	void (^wrapped)(id, id) = ^(id state, id err) {
+		CFStringRef activated = CFSTR("Activated");
+		CFTypeRef answer = (CFTypeRef)state;
+		CFMutableDictionaryRef forced = NULL;
+		CFTypeRef was = NULL;
 		char s[128] = "(nil)";
 
-		if (state != NULL) {
-			CFStringGetCString((CFStringRef)state, s, sizeof(s), kCFStringEncodingUTF8);
+		if (state != NULL && CFGetTypeID((CFTypeRef)state) == CFStringGetTypeID()) {
+			was = (CFTypeRef)state;
+			answer = activated;
+		} else if (state != NULL && CFGetTypeID((CFTypeRef)state) == CFDictionaryGetTypeID()) {
+			was = CFDictionaryGetValue((CFDictionaryRef)state, CFSTR("ActivationState"));
+			if (was == NULL || CFGetTypeID(was) != CFStringGetTypeID() ||
+			    CFStringCompare((CFStringRef)was, activated, 0) != kCFCompareEqualTo) {
+				forced = CFDictionaryCreateMutableCopy(NULL, 0, (CFDictionaryRef)state);
+				CFDictionarySetValue(forced, CFSTR("ActivationState"), activated);
+				answer = forced;
+			}
 		}
-		say("hakios: mad: getActivationState -> \"%s\" (err %p); forcing \"Activated\"\n", s, (void *)err);
-		block((id)CFSTR("Activated"), NULL);
+		if (was != NULL && CFGetTypeID(was) == CFStringGetTypeID()) {
+			CFStringGetCString((CFStringRef)was, s, sizeof(s), kCFStringEncodingUTF8);
+		}
+		say("hakios: mad: getActivationState -> \"%s\" (err %p)%s\n", s, (void *)err,
+		    answer != (CFTypeRef)state ? "; forcing \"Activated\"" : "");
+		block((id)answer, answer != (CFTypeRef)state ? NULL : err);
+		if (forced != NULL) {
+			CFRelease(forced);
+		}
 	};
 	old_get_state(self, _cmd, wrapped);
 }

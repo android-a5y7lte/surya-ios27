@@ -8482,7 +8482,13 @@ sweet_wlfw_pump(void)
 #define DMS_SET_OPERATING_MODE  0x002e
 #define DMS_GET_OPERATING_MODE  0x002d
 #define DMS_GET_IDS             0x0025          /* TLV 0x10 ESN, 0x11 IMEI, 0x12 MEID, 0x13 IMEI SV (libqmi) */
-#define DMS_GET_BAND_CAPS       0x0045          /* TLV 0x01 band mask, 0x10 LTE band mask (libqmi) */
+#define DMS_GET_BAND_CAPS       0x0045
+/* NAS (service 3): once ONLINE, Get Serving System (0x24) now and then -- the registration state and the radio
+ * technologies only; the network's codes are not logged (they say where the phone is) */
+#define NAS_SERVICE             3
+#define NAS_CLIENT_PORT         103
+#define NAS_GET_SERVING_SYSTEM  0x0024
+static uint32_t g_nas_node, g_nas_port, g_nas_known, g_nas_ask_at[4], g_nas_asks;          /* TLV 0x01 band mask, 0x10 LTE band mask (libqmi) */
 /* modem_online=1 (a test, off by default): ask the radio to go online instead of to low power, to see whether it can
  * and, if not, the error it gives (with GET's offline reason, the first step to the cellular side) */
 static uint32_t g_modem_lpm = 1, g_modem_online, g_dms_sent, g_dms_node, g_dms_port;
@@ -8549,6 +8555,59 @@ sweet_dms_set_mode(uint8_t mode, uint16_t txn)
 	q[5] = (uint8_t)(at - 7);
 	q[6] = (uint8_t)((at - 7) >> 8);
 	hakios_say("mpss: DMS: mode %u asked: %s\n", mode, tftp_send_to(g_dms_node, g_dms_port, DMS_CLIENT_PORT, q, at) ? "sent" : "NOT sent");
+}
+
+static void
+sweet_nas_ask(void)
+{
+	uint8_t q[8];
+
+	if (!g_nas_known) {
+		hakios_say("mpss: NAS: not announced: the serving system not asked\n");
+		return;
+	}
+	qmi_put_header(q, (uint16_t)(0x40 + g_nas_asks), NAS_GET_SERVING_SYSTEM);
+	q[5] = q[6] = 0;
+	(void)tftp_send_to(g_nas_node, g_nas_port, NAS_CLIENT_PORT, q, 7);
+}
+
+static void
+sweet_nas_handle(const uint8_t *p, uint32_t len)
+{
+	static const char *const states[5] = { "not registered", "REGISTERED", "searching", "denied", "unknown" };
+	unsigned result = 0xffff, error = 0, state = 0xff, cs = 0xff, ps = 0xff, count = 0;
+	char rats[48] = "";
+
+	if (len < 7 || (uint16_t)(p[3] | p[4] << 8) != NAS_GET_SERVING_SYSTEM) {
+		return;
+	}
+	for (uint32_t at = 7; at + 3 <= len;) {
+		uint8_t type = p[at];
+		uint16_t n = (uint16_t)(p[at + 1] | p[at + 2] << 8);
+
+		if (at + 3 + n > len) {
+			break;
+		}
+		if (type == 0x02 && n >= 4) {
+			result = p[at + 3] | p[at + 4] << 8;
+			error = p[at + 5] | p[at + 6] << 8;
+		} else if (type == 0x01 && n >= 5) {
+			state = p[at + 3];
+			cs = p[at + 4];
+			ps = p[at + 5];
+			count = p[at + 7];
+			for (unsigned i = 0; i < count && 5u + i < n; i++) {
+				char one[8];
+
+				snprintf(one, sizeof(one), " %u", p[at + 8 + i]);
+				strlcat(rats, one, sizeof(rats));
+			}
+		}
+		at += 3 + n;
+	}
+	/* radio technologies: 4 GSM, 5 UMTS, 8 LTE, 12 5G NR */
+	hakios_say("mpss: NAS: serving system: result %u error %#x; %s (state %u), CS attach %u, PS attach %u, radios:%s\n",
+	    result, error, state < 5 ? states[state] : "?", state, cs, ps, rats[0] ? rats : " none");
 }
 
 /* QMI operating modes: 0 online, 1 low power, 2 factory test, 3 offline, 4 resetting, 5 shutting down, 6 persistent LPM, 7 mode-only LPM */
@@ -8665,6 +8724,18 @@ sweet_dms_handle(const uint8_t *p, uint32_t len)
 		if (g_modem_online && txn == 3 && result != 0 && error == 0x34 && !g_dms_detour) {
 			g_dms_detour = 1;
 			sweet_dms_set_mode(1, 4);               /* LOW POWER first */
+		} else if (g_modem_online && (txn == 3 || txn == 5) && result == 0 && g_nas_ask_at[0] == 0 && g_nas_asks == 0) {
+			g_nas_ask_at[0] = 5;
+			g_nas_ask_at[1] = 20;
+			g_nas_ask_at[2] = 60;
+			g_nas_ask_at[3] = 120;
+			if (txn == 5) {
+				uint8_t q[16];
+
+				qmi_put_header(q, 6, DMS_GET_OPERATING_MODE);
+				q[5] = q[6] = 0;
+				(void)tftp_send_to(g_dms_node, g_dms_port, DMS_CLIENT_PORT, q, 7);
+			}
 		} else if (g_modem_online && txn == 4 && result == 0) {
 			g_dms_online_at = 2;                    /* ONLINE again in two seconds, from the 1 Hz loop */
 		} else if (g_modem_online && txn == 5) {
@@ -9041,6 +9112,11 @@ sweet_glink_poll(void)
 					if (cp->server.service == WLFW_SERVICE) {
 						sweet_wlfw_server(ch, cp->server.node, cp->server.port);
 					}
+					if (cp->server.service == NAS_SERVICE && cp->server.node == 0) {
+						g_nas_node = cp->server.node;
+						g_nas_port = cp->server.port;
+						g_nas_known = 1;
+					}
 					if (cp->server.service == DMS_SERVICE) {
 						sweet_dms_server(cp->server.node, cp->server.port);
 					}
@@ -9053,6 +9129,8 @@ sweet_glink_poll(void)
 						sweet_rmtfs_handle_qmi(ch, qhdr, payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
 					} else if (qhdr->dst_port_id == WLFW_CLIENT_PORT) {
 						sweet_wlfw_handle(ch, qhdr, payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
+					} else if (qhdr->dst_port_id == NAS_CLIENT_PORT) {
+						sweet_nas_handle(payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
 					} else if (qhdr->dst_port_id == DMS_CLIENT_PORT) {
 						sweet_dms_handle(payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
 					} else if (qhdr->dst_port_id == IPA_HOST_PORT || qhdr->dst_port_id == IPA_CLIENT_PORT) {
@@ -9264,6 +9342,12 @@ mpss_run(void)
 					}
 					if (sec == 90) {
 						sweet_dms_send();
+					}
+					for (unsigned k = 0; k < 4; k++) {
+						if (g_nas_ask_at[k] != 0 && --g_nas_ask_at[k] == 0) {
+							g_nas_asks++;
+							sweet_nas_ask();
+						}
 					}
 					if (g_dms_get_again_at != 0 && --g_dms_get_again_at == 0) {
 						g_dms_sent = 0;

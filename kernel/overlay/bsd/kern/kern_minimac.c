@@ -372,6 +372,79 @@ static TUNABLE(uint32_t, minisandbox_blastdoor, "sandbox_blastdoor", 1);
 extern kern_return_t miniamfi_entitlement_present(struct proc *proc, const char *name);
 extern kern_return_t miniamfi_entitlement_boolean(struct proc *proc, const char *name);
 
+/*
+ * A third-party app in its container: what the Sandbox's "container" profile gives every App Store app. Asked by
+ * minisandbox_check() (sandboxed?) and minisandbox_check_operation() (its own preferences). P is held.
+ */
+static bool
+minisandbox_in_app_container(proc_t p)
+{
+	char *container;
+	bool in;
+
+	if (csproc_get_platform_binary(p)) {
+		return false;
+	}
+	container = kalloc_data(MAXPATHLEN, Z_WAITOK | Z_ZERO | Z_NOFAIL);
+	in = minisandbox_container_of(p, container, MAXPATHLEN, false) == 0;
+	kfree_data(container, MAXPATHLEN);
+	return in;
+}
+
+/*
+ * A check with an operation: everything is allowed (nothing written, the answer stays 0) but one thing the container
+ * profile denies and cfprefsd asks about: an app's user-preference-read and -write on its OWN preference domain (filter
+ * type 0x1c here, the domain; its signing identifier is its bundle identifier). cfprefsd keeps an app's preferences in its
+ * container exactly when both are denied (__CFPrefsCopyFixedUpContainerForMessage); allowed, every app's settings went
+ * to /var/mobile/Library/Preferences. Other domains -- .GlobalPreferences, Apple's -- stay allowed and shared.
+ */
+/* (the preference domain's filter as the kernel gets it, measured with sandbox_debug=1: libsystem_sandbox turns
+ * CoreFoundation's 6 into 0x1c; 6 here is a Mach service name, launchd's mach-lookup checks) */
+#define SANDBOX_FILTER_PREFERENCE_DOMAIN 0x1c
+/* (boot-arg sandbox_debug=1: every check with an operation, and its answer, to the kernel log -- off by default) */
+static TUNABLE(uint32_t, minisandbox_debug, "sandbox_debug", 0);
+
+static int
+minisandbox_check_operation(const user_addr_t *result, int64_t pid, user_addr_t operation_addr, uint64_t filter_type,
+    uint64_t filter_addr)
+{
+	char operation[32], domain[256];
+	const char *identity;
+	size_t len;
+	bool denied = false;
+	proc_t p;
+
+	if (minisandbox_debug) {
+		char op[48] = "?", f[96] = "";
+
+		(void)copyinstr(operation_addr, op, sizeof(op), &len);
+		if ((filter_type & 0xffff) != 0 && filter_addr != 0) {
+			(void)copyinstr((user_addr_t)filter_addr, f, sizeof(f), &len);
+		}
+		printf("minisandbox: check pid %lld by %s: %s type 0x%llx \"%s\"\n", pid, proc_best_name(current_proc()), op,
+		    filter_type, f);
+	}
+	if ((filter_type & 0xffff) != SANDBOX_FILTER_PREFERENCE_DOMAIN ||
+	    copyinstr(operation_addr, operation, sizeof(operation), &len) != 0 ||
+	    (strcmp(operation, "user-preference-read") != 0 && strcmp(operation, "user-preference-write") != 0) ||
+	    copyinstr((user_addr_t)filter_addr, domain, sizeof(domain), &len) != 0) {
+		return 0;
+	}
+	p = proc_find((int)pid);
+	if (p == PROC_NULL) {
+		return 0;
+	}
+	identity = cs_identity_get(p);
+	denied = identity != NULL && strcmp(identity, domain) == 0 && minisandbox_in_app_container(p);
+	proc_rele(p);
+	if (denied) {
+		const uint64_t one = 1;
+
+		return copyout(&one, *result, sizeof(one));
+	}
+	return 0;
+}
+
 static int
 minisandbox_check(user_addr_t arg)
 {
@@ -392,8 +465,14 @@ minisandbox_check(user_addr_t arg)
 	int error;
 
 	error = copyin(arg, &args, sizeof(args));
-	if (error || args.operation != 0 || !minisandbox_blastdoor) {
+	if (error) {
 		return error;
+	}
+	if (args.operation != 0) {
+		return minisandbox_check_operation(&args.result, args.pid, args.operation, args.filter_type, args.filter);
+	}
+	if (!minisandbox_blastdoor) {
+		return 0;
 	}
 	p = proc_find((int)args.pid);
 	if (p == PROC_NULL) {
@@ -412,6 +491,16 @@ minisandbox_check(user_addr_t arg)
 	}
 	for (unsigned i = 0; i < sizeof(profiles) / sizeof(profiles[0]) && !sandboxed; i++) {
 		sandboxed = miniamfi_entitlement_present(p, profiles[i]) == KERN_SUCCESS;
+	}
+	/*
+	 * A third-party app is sandboxed: on iOS no App Store app carries com.apple.security.app-sandbox (a macOS
+	 * entitlement); the Sandbox gives every one the "container" profile because it runs in its container. Told it was
+	 * not, CoreFoundation kept such an app's preferences in /var/mobile/Library/Preferences instead of its container's
+	 * (cfprefsd's sources had no container). Third party = no platform binary (miniamfi: a team identifier); the
+	 * container is the one it was started in, as below.
+	 */
+	if (!sandboxed) {
+		sandboxed = minisandbox_in_app_container(p);
 	}
 	if (!sandboxed && miniamfi_entitlement_boolean(p, "com.apple.security.app-sandbox") == KERN_SUCCESS) {
 		/*

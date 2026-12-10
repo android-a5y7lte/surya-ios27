@@ -250,6 +250,15 @@ struct air_ctx {
       unsigned bit_size;
    } *global_plan;
 
+   /* Samplers older compilers give as `inttoptr (i64 STATE to ptr addrspace(2))` in the call itself, where newer
+    * ones name a global __air_sampler_state: one inline sampler per distinct state word (plan_cast_samplers). */
+   /* the functions being translated, caller first (translate_callee: recursion is refused) */
+   const struct air_function *call_stack[64];
+   unsigned call_depth;
+
+   unsigned num_cast_samplers;
+   struct air_cast_sampler { uint64_t word; unsigned index; } *cast_samplers;
+
    /* The translation-time slots: locals and read-only globals that hold a
     * POINTER. Grown as allocas are met; the read-only globals reserve theirs
     * in plan_globals, before any body is translated, and materialise_globals

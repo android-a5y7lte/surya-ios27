@@ -133,7 +133,10 @@ enum {
    FUNC_CODE_DEBUG_LOC = 35,
    FUNC_CODE_INST_FENCE = 36,
    FUNC_CODE_INST_GEP = 43,
+   FUNC_CODE_INST_GEP_OLD = 4,           /* before LLVM 3.7: no source type, typed pointers */
+   FUNC_CODE_INST_INBOUNDS_GEP_OLD = 30,
    FUNC_CODE_INST_STORE = 44,
+   FUNC_CODE_INST_STORE_OLD = 24,        /* before LLVM 3.7: the value's type is the pointer's pointee */
    FUNC_CODE_INST_CMPXCHG = 46,
    FUNC_CODE_OPERAND_BUNDLE = 55,
    FUNC_CODE_INST_UNOP = 56,
@@ -188,6 +191,9 @@ struct reader {
    /* metadata ids: the module's, then the current function's */
    unsigned num_md, cap_md;
    struct air_md **md;
+   /* METADATA_OLD_NODE's value operands: metadata with no id of their own, resolved with the rest */
+   unsigned num_loose, cap_loose;
+   struct air_md **loose;
 
    const uint8_t *strtab;
    size_t strtab_size;
@@ -1012,7 +1018,58 @@ read_metadata_block(struct reader *r)
       case METADATA_GLOBAL_DECL_ATTACHMENT:
          break; /* for lazy loading and global attachments; nothing AIR needs */
       case METADATA_OLD_NODE:
+         /* Bitcode before LLVM 3.6 (older Metal compilers: TikTok's video shaders, 2026-12-10): a node's
+          * operands are (type, value) pairs -- metadata type: the node with that id (no + 1); void: null;
+          * any other: that constant as metadata (LLVM's ValueAsMetadata, which takes no metadata id).
+          */
+         if (e.num_ops % 2)
+            return fail(r, "METADATA_OLD_NODE of %u operands", e.num_ops);
+         if (!(md = new_md(r, AIR_MD_NODE)))
+            return false;
+         md->ops = rzalloc_array(r->m, struct air_md *, MAX2(e.num_ops / 2, 1));
+         md->pending = rzalloc_array(r->m, unsigned, MAX2(e.num_ops / 2, 1));
+         if (!md->ops || !md->pending) {
+            md->pending = NULL;
+            return fail(r, "no memory for a metadata node of %u operands", e.num_ops / 2);
+         }
+         md->num_ops = e.num_ops / 2;
+         for (unsigned i = 0; i < md->num_ops; i++) {
+            const struct air_type *t = type_by_id(r, e.ops[2 * i]);
+            if (!t)
+               return fail(r, "METADATA_OLD_NODE operand of type %" PRIu64, e.ops[2 * i]);
+            if (t->kind == AIR_TYPE_METADATA) {
+               md->pending[i] = e.ops[2 * i + 1] + 1;
+            } else if (t->kind != AIR_TYPE_VOID) {
+               struct air_md *v = rzalloc(r->m, struct air_md);
+               if (!v)
+                  return fail(r, "no memory for metadata");
+               if (r->num_loose == r->cap_loose) {
+                  unsigned cap = MAX2(64, r->cap_loose * 2);
+                  struct air_md **l = reralloc(r->m, r->loose, struct air_md *, cap);
+                  if (!l)
+                     return fail(r, "no memory for metadata");
+                  r->loose = l;
+                  r->cap_loose = cap;
+               }
+               r->loose[r->num_loose++] = v;
+               v->kind = AIR_MD_VALUE;
+               v->id = UINT32_MAX;
+               v->function_local = r->cur_fn != NULL;
+               v->value_type = t;
+               v->value_id = e.ops[2 * i + 1];
+               md->ops[i] = v;
+            }
+         }
+         break;
       case METADATA_OLD_FN_NODE:
+         /* (the function-local form: one value, a metadata id of its own) */
+         if (e.num_ops != 2)
+            return fail(r, "METADATA_OLD_FN_NODE of %u operands", e.num_ops);
+         if (!(md = new_md(r, AIR_MD_VALUE)))
+            return false;
+         md->value_type = type_by_id(r, e.ops[0]);
+         md->value_id = e.ops[1];
+         break;
       case METADATA_ARG_LIST:
          return fail(r, "unsupported metadata record %u", e.id);
       default:
@@ -1053,6 +1110,12 @@ resolve_md_values(struct reader *r, unsigned first)
    for (unsigned i = first; i < r->num_md; i++) {
       struct air_md *md = r->md[i];
       if (md->kind == AIR_MD_VALUE && !md->value)
+         if (!(md->value = value_by_id(r, md->value_id)))
+            return false;
+   }
+   for (unsigned i = 0; i < r->num_loose; i++) {
+      struct air_md *md = r->loose[i];
+      if (!md->value && md->function_local == (r->cur_fn != NULL))
          if (!(md->value = value_by_id(r, md->value_id)))
             return false;
    }
@@ -1463,6 +1526,34 @@ read_instruction(struct reader *r, const struct air_bs_entry *e, struct air_bloc
          return fail(r, "GEP whose result type cannot be worked out");
       break;
    }
+   case FUNC_CODE_INST_GEP_OLD:
+   case FUNC_CODE_INST_INBOUNDS_GEP_OLD: {
+      /* The older Metal compilers' form (TikTok's video shaders, 2026-12-10): the operands alone; the source
+       * element type is the base pointer's pointee -- pointers were typed then -- or, for a vector of
+       * pointers, its element's.
+       */
+      unsigned ids[64], n = 0;
+      while (more(&rc) && n < ARRAY_SIZE(ids))
+         ids[n++] = take_value_type(r, &rc);
+      if (n == 0 || more(&rc))
+         return fail(r, "GEP of %u operands", n);
+      const struct air_type *pt = type_of_id(r, ids[0]);
+      if (!pt)
+         return false;
+      const struct air_type *ptr = pt->kind == AIR_TYPE_VECTOR ? pt->elem : pt;
+      if (!ptr || ptr->kind != AIR_TYPE_POINTER || !ptr->elem)
+         return fail(r, "old GEP on something not a typed pointer");
+      in = new_inst(r, AIR_OP_GEP, NULL, n);
+      if (!in)
+         return false;
+      memcpy(in->operand_ids, ids, n * sizeof(unsigned));
+      in->inbounds = e->id == FUNC_CODE_INST_INBOUNDS_GEP_OLD;
+      in->aux_type = ptr->elem;
+      in->base.type = gep_result_type(r, ptr->elem, pt, in, 0);
+      if (!in->base.type)
+         return fail(r, "GEP whose result type cannot be worked out");
+      break;
+   }
    case FUNC_CODE_INST_SELECT:
    case FUNC_CODE_INST_VSELECT: {
       a = take_value_type(r, &rc);
@@ -1731,6 +1822,22 @@ read_instruction(struct reader *r, const struct air_bs_entry *e, struct air_bloc
       if (!in)
          return false;
       in->operand_ids[0] = b; /* value first, as LLVM orders them */
+      in->operand_ids[1] = a;
+      in->align = decode_align(take(&rc));
+      in->is_volatile = take(&rc);
+      break;
+   }
+   case FUNC_CODE_INST_STORE_OLD: {
+      /* the older Metal compilers' form (air 1.6: TikTok's TTRRender, 2026-12-10): [ptr+type, val, align, vol],
+       * the value without a type -- the typed pointer's pointee is its type */
+      a = take_value_type(r, &rc);
+      b = take_value(r, &rc);
+      if (b >= r->num_values)
+         return fail(r, "an old STORE of a value not yet defined");
+      in = new_inst(r, AIR_OP_STORE, NULL, 2);
+      if (!in)
+         return false;
+      in->operand_ids[0] = b;
       in->operand_ids[1] = a;
       in->align = decode_align(take(&rc));
       in->is_volatile = take(&rc);

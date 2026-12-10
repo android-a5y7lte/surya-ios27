@@ -2683,7 +2683,8 @@ texture_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *
       if (t.grad) {
          ddx = air_get_ssa(c, in->operands[arg++]);
          ddy = air_get_ssa(c, in->operands[arg++]);
-         min_lod = air_get_ssa(c, in->operands[arg++]);
+         /* (older compilers -- air 1.6, TikTok's -- end the call before min_lod: none, 0) */
+         min_lod = arg < in->num_operands ? air_get_ssa(c, in->operands[arg++]) : nir_imm_float(&c->b, 0.0f);
          if (!ddx || !ddy || !min_lod)
             return false;
          if (!t.no_offset) {
@@ -2705,7 +2706,7 @@ texture_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *
             return false;
          arg++;
          level = air_get_ssa(c, in->operands[arg++]);
-         min_lod = air_get_ssa(c, in->operands[arg++]);
+         min_lod = arg < in->num_operands ? air_get_ssa(c, in->operands[arg++]) : nir_imm_float(&c->b, 0.0f);
          if (!level || !min_lod)
             return false;
       }

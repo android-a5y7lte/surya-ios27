@@ -783,6 +783,16 @@ reinterpret_float(struct air_ctx *c, const struct air_type *t, nir_def *bits)
    return nir_mov(&c->b, bits); /* same bits, and NIR tracks the type by use */
 }
 
+/* the state word of an older compiler's inline sampler -- `inttoptr (i64 STATE to ptr addrspace(2))` -- if K is
+ * one (plan_cast_samplers) */
+static bool
+cast_sampler_word(const struct air_constant *k, uint64_t *word)
+{
+   return k != NULL && k->ckind == AIR_CONST_EXPR && k->expr_op == AIR_OP_CAST &&
+          k->expr_sub == AIR_CAST_INTTOPTR && k->base.type && k->base.type->kind == AIR_TYPE_POINTER &&
+          k->base.type->addrspace == 2 && k->num_operands == 1 && air_const_uint(k->operands[0], word);
+}
+
 static struct air_val *
 air_constant_val(struct air_ctx *c, const struct air_constant *k)
 {
@@ -917,6 +927,14 @@ air_constant_val(struct air_ctx *c, const struct air_constant *k)
          if (off)
             p = air_ptr_add(c, p, nir_imm_int(&c->b, off));
          return air_val_ptr(c, p);
+      }
+      /* an older compiler's inline sampler (plan_cast_samplers) */
+      uint64_t word;
+      if (cast_sampler_word(k, &word)) {
+         for (unsigned i = 0; i < c->num_cast_samplers; i++)
+            if (c->cast_samplers[i].word == word)
+               return air_val_ptr(c, (struct air_ptr) { .class = AIR_PTR_SAMPLER,
+                                                        .binding = c->cast_samplers[i].index });
       }
       return air_error(c, "instruction: constant expression %u", k->expr_op), NULL;
    }
@@ -5667,8 +5685,39 @@ linked_prepare_all(struct air_ctx *c)
 }
 
 static nir_function *
+translate_callee_body(struct air_ctx *c, const struct air_function *f,
+                      struct air_val **argv, bool *is_param);
+
+/*
+ * Every call is translated where it is made, so a function that calls itself, through others or not, would be
+ * translated without end: TikTok's Tests library has one on purpose (testCallStackOverFlow, two functions calling each
+ * other), and it overflowed the stack of whatever process compiled it -- the app, since the compiler runs in it. A
+ * recursive call is refused by name instead (this GPU has no call stack to give it), and so is a chain past 64 calls.
+ */
+static nir_function *
 translate_callee(struct air_ctx *c, const struct air_function *f,
                  struct air_val **argv, bool *is_param)
+{
+   for (unsigned i = 0; i < c->call_depth; i++) {
+      if (c->call_stack[i] == f) {
+         air_error(c, "instruction: a recursive call to %s: there is no call stack to run it on",
+                   f->base.name ? f->base.name : "a function");
+         return NULL;
+      }
+   }
+   if (c->call_depth == ARRAY_SIZE(c->call_stack)) {
+      air_error(c, "instruction: calls nested more than %u deep", (unsigned)ARRAY_SIZE(c->call_stack));
+      return NULL;
+   }
+   c->call_stack[c->call_depth++] = f;
+   nir_function *fn = translate_callee_body(c, f, argv, is_param);
+   c->call_depth--;
+   return fn;
+}
+
+static nir_function *
+translate_callee_body(struct air_ctx *c, const struct air_function *f,
+                      struct air_val **argv, bool *is_param)
 {
    /* a function the module declares and the pipeline links: the linked one */
    if (f->is_declaration && c->num_linked) {
@@ -7917,6 +7966,68 @@ write_constant(struct air_ctx *c, const struct air_type *t, const struct air_val
    }
 }
 
+/*
+ * A sampler the shader declares itself. It needs a real index, not a sentinel: the Adreno's texture instruction
+ * holds the sampler in a four-bit field, and ~0u there asserts in ir3's encoder. The index goes after the API's
+ * samplers, and the runtime creates the sampler from the state word (components/metal/docs/air.md section 7.7).
+ */
+static unsigned
+add_inline_sampler(struct air_ctx *c, const char *name, uint64_t word)
+{
+   unsigned next = 0;
+   for (unsigned k = 0; k < c->info->num_resources; k++)
+      if (c->info->resources[k].kind == AIR_RESOURCE_SAMPLER)
+         next = MAX2(next, c->info->resources[k].index + 1);
+   struct air_shader_info *info = c->info;
+   info->resources = reralloc(c->mem_ctx, info->resources, struct air_resource,
+                              info->num_resources + 1);
+   info->resources[info->num_resources++] = (struct air_resource) {
+      .kind = AIR_RESOURCE_SAMPLER, .index = next, .read = true,
+      .param = ~0u, .name = name,
+      .inline_sampler = true, .sampler_state = word,
+      .sampler = air_decode_sampler_state(word),
+      /* not through add_resource, so the "no group" value has to be
+       * written here: a zeroed field would read as group 0, and a zeroed
+       * argbuf_set as "member 0 of the set at Metal index 0" */
+      .raster_order_group = -1,
+      .argbuf_set = ~0u, .argbuf_id = ~0u,
+   };
+   return next;
+}
+
+/*
+ * Older Metal compilers (TikTok's video shaders, air 1.6, 2026-12-10) give a constexpr sampler as its state word
+ * cast to a constant pointer right in the sample call, with no __air_sampler_state global. Each distinct word is
+ * made an inline sampler here, with the globals', so the runtime creates it; the constant lowers to its slot.
+ */
+static void
+plan_cast_samplers(struct air_ctx *c)
+{
+   for (unsigned fi = 0; fi < c->m->num_functions; fi++) {
+      const struct air_function *f = c->m->functions[fi];
+      for (unsigned b = 0; f && b < f->num_blocks; b++) {
+         for (unsigned i = 0; i < f->blocks[b].num_insts; i++) {
+            const struct air_inst *in = f->blocks[b].insts[i];
+            for (unsigned o = 0; o < in->num_operands; o++) {
+               uint64_t word;
+               if (!in->operands || !cast_sampler_word(air_value_as_constant(in->operands[o]), &word))
+                  continue;
+               bool seen = false;
+               for (unsigned k = 0; k < c->num_cast_samplers && !seen; k++)
+                  seen = c->cast_samplers[k].word == word;
+               if (seen)
+                  continue;
+               c->cast_samplers = reralloc(c->mem_ctx, c->cast_samplers, struct air_cast_sampler,
+                                           c->num_cast_samplers + 1);
+               c->cast_samplers[c->num_cast_samplers++] = (struct air_cast_sampler) {
+                  .word = word, .index = add_inline_sampler(c, "__air_sampler_state (inttoptr)", word),
+               };
+            }
+         }
+      }
+   }
+}
+
 static void
 plan_globals(struct air_ctx *c)
 {
@@ -7951,13 +8062,6 @@ plan_globals(struct air_ctx *c)
           * goes after the API's samplers, and the runtime creates the sampler
           * from the state word (components/metal/docs/air.md section 7.7).
           */
-         unsigned next = 0;
-         for (unsigned k = 0; k < c->info->num_resources; k++)
-            if (c->info->resources[k].kind == AIR_RESOURCE_SAMPLER)
-               next = MAX2(next, c->info->resources[k].index + 1);
-         pl->class = AIR_PTR_SAMPLER;
-         pl->binding = next;
-
          uint64_t word = 0;
          if (g->init && !air_const_uint(g->init, &word)) {
             /* newer AIR (macOS 26's CoreAnimation, home_affordance_base) gives the state as an aggregate: its
@@ -7975,20 +8079,8 @@ plan_globals(struct air_ctx *c)
                return;
             }
          }
-         struct air_shader_info *info = c->info;
-         info->resources = reralloc(c->mem_ctx, info->resources, struct air_resource,
-                                    info->num_resources + 1);
-         info->resources[info->num_resources++] = (struct air_resource) {
-            .kind = AIR_RESOURCE_SAMPLER, .index = next, .read = true,
-            .param = ~0u, .name = name,
-            .inline_sampler = true, .sampler_state = word,
-            .sampler = air_decode_sampler_state(word),
-            /* not through add_resource, so the "no group" value has to be
-             * written here: a zeroed field would read as group 0, and a zeroed
-             * argbuf_set as "member 0 of the set at Metal index 0" */
-            .raster_order_group = -1,
-            .argbuf_set = ~0u, .argbuf_id = ~0u,
-         };
+         pl->class = AIR_PTR_SAMPLER;
+         pl->binding = add_inline_sampler(c, name, word);
       } else if (g->addrspace == 3) {
          /* a static threadgroup array */
          unsigned align = MAX2(g->align, air_type_abi_align(c->m, g->value_type));
@@ -8065,6 +8157,7 @@ plan_globals(struct air_ctx *c)
 
    /* after the loop, because it reads the class every global ended up with */
    plan_global_folding(c);
+   plan_cast_samplers(c);
 }
 
 /* Build the globals as values of the function being translated now. Called for

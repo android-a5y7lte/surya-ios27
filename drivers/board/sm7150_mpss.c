@@ -95,6 +95,7 @@ static void ew_if_create(void);
 #define SCM_PAS_INIT_IMAGE      SCM_CALL(2, 1)
 #define SCM_PAS_MEM_SETUP       SCM_CALL(2, 2)
 #define SCM_PAS_AUTH_AND_RESET  SCM_CALL(2, 5)
+static bool aop_send(const char *msg);
 
 /* true once TrustZone has started the modem: the audio DSP, which shares its rails and the always-on processor's mailboxes, starts after it (sm7150_adsp.c) */
 volatile bool hakios_mpss_started;
@@ -801,6 +802,12 @@ skip_shutdown:
 	__asm__ volatile ("dsb sy" ::: "memory");
 	note("[%u segments copied, first word after %#llx]", loaded, mpss_first_word());
 	hakios_say("mpss: rmtfs memory shared with the modem: %s\n", mpss_assign_rmtfs() ? "yes" : "NO");
+	/* The 4a's pil_modem has qcom,signal-aop: Linux's PIL tells the AOP the modem's image is loading before it starts
+	 * it (and off when it stops), as this tree's ADSP driver and redwood's mpss.c already do. Without it the modem
+	 * booted with its NV read (IMEI there) but no RF band at all (DMS band capabilities 0) and went OFFLINE
+	 * (2026-12-10). */
+	hakios_say("mpss: AOP told the modem's image is loading: %s\n",
+	    aop_send("{class: image, res: load_state, name: modem, val: on}") ? "acknowledged" : "NOT acknowledged");
 	if (scm("to authenticate the modem and start it", SCM_64 | SCM_SIP | SCM_PAS_AUTH_AND_RESET, SCM_ONE_VALUE, PAS_MODEM,
 	    0, 0, &answer) != 0 || answer != 0) {
 		hakios_say("mpss: TrustZone does not authenticate/start the modem (%#llx)\n", answer);
@@ -1449,6 +1456,69 @@ sweet_qrtr_announce_server(struct sweet_glink_channel *ch, uint32_t dst_node, ui
 	note("[QRTR pub s%u p%u]", service, port);
 }
 
+/*
+ * What the modem writes to its file systems is kept here, in RAM, for the session, and read back to it: the copies of
+ * this phone's partitions under RMTFS_DIRECTORY are never written (nor are the partitions). Before, writes were
+ * acknowledged and dropped, so a modem that read back its EFS after a sync got the old sectors (redwood, whose
+ * modem went online, kept them the same way). A file's overlay is made at its first write: its sectors (512 bytes)
+ * and a bit per sector. Not a hot path: the modem syncs its EFS a few times a session.
+ */
+#define RMTFS_OVERLAY_FILES     4
+#define RMTFS_OVERLAY_MAX       0x200000u               /* modemst1/2 and fsg are 2 MB, fsc 128 KB */
+static struct {
+	char name[24];
+	uint8_t *data;
+	uint8_t written[RMTFS_OVERLAY_MAX / 512 / 8];
+} g_rmtfs_overlay[RMTFS_OVERLAY_FILES];
+
+static int
+rmtfs_overlay_find(const char *name, bool create)
+{
+	for (int i = 0; i < RMTFS_OVERLAY_FILES; i++) {
+		if (g_rmtfs_overlay[i].data != NULL && strcmp(g_rmtfs_overlay[i].name, name) == 0) {
+			return i;
+		}
+	}
+	if (!create) {
+		return -1;
+	}
+	for (int i = 0; i < RMTFS_OVERLAY_FILES; i++) {
+		vm_offset_t memory = 0;
+
+		if (g_rmtfs_overlay[i].data != NULL) {
+			continue;
+		}
+		if (kmem_alloc(kernel_map, &memory, RMTFS_OVERLAY_MAX, KMA_KOBJECT | KMA_ZERO | KMA_DATA, VM_KERN_MEMORY_IOKIT) !=
+		    KERN_SUCCESS) {
+			return -1;
+		}
+		strlcpy(g_rmtfs_overlay[i].name, name, sizeof(g_rmtfs_overlay[i].name));
+		g_rmtfs_overlay[i].data = (uint8_t *)memory;
+		return i;
+	}
+	return -1;
+}
+
+/* The sectors of [offset, offset + length) the modem wrote this session, over what the file gave. */
+static void
+rmtfs_overlay_apply(const char *name, off_t offset, uint8_t *buffer, uint32_t length)
+{
+	int o = rmtfs_overlay_find(name, false);
+
+	if (o < 0) {
+		return;
+	}
+	for (uint32_t at = 0; at < length;) {
+		uint64_t pos = (uint64_t)offset + at;
+		uint32_t sector = (uint32_t)(pos / 512), in = (uint32_t)(pos % 512), n = MIN(512 - in, length - at);
+
+		if (pos + n <= RMTFS_OVERLAY_MAX && (g_rmtfs_overlay[o].written[sector / 8] & (1u << (sector % 8)))) {
+			memcpy(buffer + at, g_rmtfs_overlay[o].data + pos, n);
+		}
+		at += n;
+	}
+}
+
 static int
 rmtfs_read_partition_file(const char *name, off_t offset, void *buffer, int length)
 {
@@ -1682,6 +1752,9 @@ sweet_rmtfs_handle_qmi(struct sweet_glink_channel *ch, const struct qrtr_hdr_v1 
 					uint32_t chunk = MIN(left, (uint32_t)sizeof(temp));
 					chunk = MIN(chunk, (uint32_t)(RMTFS_BUFF_SIZE - cur_boff));
 					int r = rmtfs_read_partition_file(fname, cur_foff, temp, chunk);
+					if (r == 0) {
+						rmtfs_overlay_apply(fname, cur_foff, temp, chunk);
+					}
 					if (r != 0) {
 						hakios_say("SWEET RMTFS: ERROR reading %s at foff %#llx (err %d)\n", fname, cur_foff, r);
 						note("[RMTFS ERR %s r%d]", fname, r);
@@ -1700,9 +1773,29 @@ sweet_rmtfs_handle_qmi(struct sweet_glink_channel *ch, const struct qrtr_hdr_v1 
 				}
 			}
 			__asm__ volatile ("dsb sy" ::: "memory");
-		} else if (direction == 1) {
-			hakios_say("SWEET RMTFS: WRITE ignored (read-only safe mode)\n");
-			note("[RMTFS WR ign]");
+		} else if (direction == 1 && entries && fname && g_rmtfs_buf) {
+			int o = rmtfs_overlay_find(fname, true);
+			uint32_t kept = 0;
+
+			for (uint8_t i = 0; i < num_entries && o >= 0; i++) {
+				uint64_t foff = (uint64_t)entries[i].sector_addr * 512, nbytes = (uint64_t)entries[i].num_sector * 512;
+				uint32_t phys_addr = entries[i].phys_offset;
+				uint32_t buf_off = (phys_addr >= (uint32_t)RMTFS_BUFF_PHYS) ? (phys_addr - (uint32_t)RMTFS_BUFF_PHYS) : phys_addr;
+
+				if (foff + nbytes > RMTFS_OVERLAY_MAX || buf_off + nbytes > RMTFS_BUFF_SIZE) {
+					hakios_say("SWEET RMTFS: write to %s at %#llx (%llu bytes) out of range: dropped\n", fname, foff, nbytes);
+					continue;
+				}
+				for (uint64_t b = 0; b < nbytes; b++) {
+					g_rmtfs_overlay[o].data[foff + b] = g_rmtfs_buf[buf_off + b];
+				}
+				for (uint32_t sct = entries[i].sector_addr; sct < entries[i].sector_addr + entries[i].num_sector; sct++) {
+					g_rmtfs_overlay[o].written[sct / 8] |= (uint8_t)(1u << (sct % 8));
+				}
+				kept += (uint32_t)nbytes;
+			}
+			hakios_say("SWEET RMTFS: WRITE of %u bytes to %s kept in RAM (the partitions are never written)\n", kept, fname);
+			note("[RMTFS WR ram %u]", kept);
 		}
 
 		/* Send RW_IOVEC response */
@@ -2515,8 +2608,10 @@ static const struct {
 	uint32_t instance;
 	const char *services[3];
 } g_pdm[] = {
-	{ "msm/adsp/audio_pd", 4, { NULL } },
-	{ "msm/adsp/root_pd", 4, { NULL } },
+	/* (the ADSP's domains are instance 74, and audio_pd hosts avs/audio: the 4a's own adspua.jsn/adspr.jsn, what
+	 * Android's pd-mapper serves; this said 4 and no service, so the modem's avs/audio lookup found nothing) */
+	{ "msm/adsp/audio_pd", 74, { "avs/audio", NULL } },
+	{ "msm/adsp/root_pd", 74, { NULL } },
 	{ "msm/adsp/sensor_pd", 74, { NULL } },
 	{ "msm/cdsp/root_pd", 76, { NULL } },
 	{ "msm/modem/root_pd", 180, { "gps/gps_service", NULL } },
@@ -8332,12 +8427,22 @@ sweet_wlfw_pump(void)
 #define DMS_CLIENT_PORT         102
 #define DMS_SET_OPERATING_MODE  0x002e
 #define DMS_GET_OPERATING_MODE  0x002d
+#define DMS_GET_IDS             0x0025          /* TLV 0x10 ESN, 0x11 IMEI, 0x12 MEID, 0x13 IMEI SV (libqmi) */
+#define DMS_GET_BAND_CAPS       0x0045          /* TLV 0x01 band mask, 0x10 LTE band mask (libqmi) */
 /* modem_online=1 (a test, off by default): ask the radio to go online instead of to low power, to see whether it can
  * and, if not, the error it gives (with GET's offline reason, the first step to the cellular side) */
 static uint32_t g_modem_lpm = 1, g_modem_online, g_dms_sent, g_dms_node, g_dms_port;
+/* modem_online's detour (redwood's dms_online(), mpss.c; qmicli and ModemManager the same): a modem that boots OFFLINE
+ * cannot be put ONLINE directly -- DMS allows offline -> low power -> online, and a direct ONLINE is refused 0x34
+ * DEVICE_NOT_READY. So on that refusal LOW POWER, and two seconds later (the 1 Hz loop) ONLINE again, once. */
+static uint32_t g_dms_online_at, g_dms_detour;
+/* the get-mode asked at DMS's announcement can come too early (error 74 INFO_UNAVAILABLE): asked again each second */
+static uint32_t g_dms_get_again_at, g_dms_get_tries;
 static bool g_dms_known;
 
 /* (noted when the modem announces it; asked at 90 s of the modem's life, by the 1 Hz loop, where the log keeps it) */
+static void sweet_dms_send(void);
+
 static void
 sweet_dms_server(uint32_t node, uint32_t port)
 {
@@ -8345,6 +8450,14 @@ sweet_dms_server(uint32_t node, uint32_t port)
 	g_dms_port = port;
 	g_dms_known = true;
 	hakios_say("mpss: DMS (service 2) at %u:%u\n", node, port);
+	/* modem_online: ask at once, not at 90 s. This firmware accepts LOW POWER only while its boot is still settling
+	 * (it reads mode 5, SHUTTING DOWN, on its way to OFFLINE); once OFFLINE it refuses LOW POWER 0x3c
+	 * INVALID_TRANSITION and ONLINE 0x34, and stays there (the 4a at 90 s, 2026-12-10). Stock qcril reads the mode
+	 * about 2 s after the modem boots and sends LOW POWER inside that window (redwood's stock capture, the same AMSS
+	 * family). */
+	if (g_modem_online) {
+		sweet_dms_send();
+	}
 }
 
 static void
@@ -8369,6 +8482,19 @@ sweet_dms_send(void)
 	q[6] = (uint8_t)((at - 7) >> 8);
 	g_dms_sent = tftp_send_to(node, port, DMS_CLIENT_PORT, q, at) ? 1 : 0;
 	hakios_say("mpss: DMS at %u:%u: its operating mode asked: %s\n", node, port, g_dms_sent ? "sent" : "NOT sent");
+}
+
+static void
+sweet_dms_set_mode(uint8_t mode, uint16_t txn)
+{
+	uint8_t q[16];
+	uint32_t at;
+
+	qmi_put_header(q, txn, DMS_SET_OPERATING_MODE);
+	at = qmi_put_tlv(q, 7, 0x01, &mode, 1);
+	q[5] = (uint8_t)(at - 7);
+	q[6] = (uint8_t)((at - 7) >> 8);
+	hakios_say("mpss: DMS: mode %u asked: %s\n", mode, tftp_send_to(g_dms_node, g_dms_port, DMS_CLIENT_PORT, q, at) ? "sent" : "NOT sent");
 }
 
 /* QMI operating modes: 0 online, 1 low power, 2 factory test, 3 offline, 4 resetting, 5 shutting down, 6 persistent LPM, 7 mode-only LPM */
@@ -8397,12 +8523,63 @@ sweet_dms_handle(const uint8_t *p, uint32_t len)
 		}
 		at += 3 + n;
 	}
+	if (msg == DMS_GET_IDS || msg == DMS_GET_BAND_CAPS) {
+		/* whether the modem's NV loaded: the IDs only as present/absent and their length, never their value */
+		char seen[96] = "";
+
+		for (uint32_t at = 7; at + 3 <= len;) {
+			uint8_t type = p[at];
+			uint16_t n = (uint16_t)(p[at + 1] | p[at + 2] << 8);
+			char one[32];
+
+			if (at + 3 + n > len) {
+				break;
+			}
+			if (msg == DMS_GET_BAND_CAPS && type != 0x02 && n == 8) {
+				uint64_t mask;
+
+				memcpy(&mask, p + at + 3, 8);
+				snprintf(one, sizeof(one), " [%#x: %#llx]", type, mask);
+			} else if (type != 0x02) {
+				snprintf(one, sizeof(one), " [%#x: %u bytes]", type, n);
+			} else {
+				one[0] = 0;
+			}
+			strlcat(seen, one, sizeof(seen));
+			at += 3 + n;
+		}
+		hakios_say("mpss: DMS: %s: result %u error %#x, TLVs%s\n", msg == DMS_GET_IDS ? "IDs (0x11 IMEI)" : "band capabilities",
+		    result, error, seen[0] ? seen : " none");
+		return;
+	}
+	if (msg == DMS_GET_OPERATING_MODE && result == 0 && g_modem_online) {
+		static bool asked;
+
+		if (!asked) {
+			uint8_t q[8];
+
+			asked = true;
+			qmi_put_header(q, 7, DMS_GET_IDS);
+			q[5] = q[6] = 0;
+			(void)tftp_send_to(g_dms_node, g_dms_port, DMS_CLIENT_PORT, q, 7);
+			qmi_put_header(q, 8, DMS_GET_BAND_CAPS);
+			q[5] = q[6] = 0;
+			(void)tftp_send_to(g_dms_node, g_dms_port, DMS_CLIENT_PORT, q, 7);
+		}
+	}
 	if (msg == DMS_GET_OPERATING_MODE) {
 		/* offline reason (TLV 0x10, 0xffff: not given): bit 0 host image misconfigured, 1 PRI image misconfigured,
 		 * 2 PRI version incompatible, 3 device memory full; TLV 0x11: the hardware restricts the mode */
 		hakios_say("mpss: DMS: the cellular radio's operating mode is %u (0 online, 1 low power, 3 offline, 6 persistent low power), "
 		    "offline reason %#x, hw restricted %u, result %u error %u\n", mode, reason, restricted, result, error);
-		if (result == 0 && g_modem_online && mode != 0 && g_dms_known) {
+		if ((result != 0 || mode == 5) && g_modem_online && g_dms_get_tries < 60) {
+			/* not answered yet, or still SHUTTING DOWN (5 refuses LOW POWER too, 0x3c): read again in a second */
+			g_dms_get_tries++;
+			g_dms_get_again_at = 1;
+		} else if (result == 0 && g_modem_online && g_dms_known && mode != 0 && mode != 1 && mode != 3 && !g_dms_detour) {
+			g_dms_detour = 1;
+			sweet_dms_set_mode(1, 4);       /* still settling: LOW POWER now, ONLINE two seconds after it is set */
+		} else if (result == 0 && g_modem_online && mode != 0 && g_dms_known) {
 			uint8_t q[16], online = 0;
 			uint32_t at;
 
@@ -8422,8 +8599,22 @@ sweet_dms_handle(const uint8_t *p, uint32_t len)
 			hakios_say("mpss: DMS: to low-power mode: %s\n", tftp_send_to(g_dms_node, g_dms_port, DMS_CLIENT_PORT, q, at) ? "asked" : "NOT sent");
 		}
 	} else if (msg == DMS_SET_OPERATING_MODE) {
-		hakios_say("mpss: DMS: %s mode %s (result %u, error %#x)\n", g_modem_online ? "online" : "low-power",
-		    result == 0 ? "SET" : "REFUSED", result, error);
+		uint16_t txn = (uint16_t)(p[1] | p[2] << 8);
+
+		hakios_say("mpss: DMS: set mode (transaction %u) %s (result %u, error %#x)\n", txn, result == 0 ? "SET" : "REFUSED",
+		    result, error);
+		if (g_modem_online && txn == 3 && result != 0 && error == 0x34 && !g_dms_detour) {
+			g_dms_detour = 1;
+			sweet_dms_set_mode(1, 4);               /* LOW POWER first */
+		} else if (g_modem_online && txn == 4 && result == 0) {
+			g_dms_online_at = 2;                    /* ONLINE again in two seconds, from the 1 Hz loop */
+		} else if (g_modem_online && txn == 5) {
+			uint8_t q[16];
+
+			qmi_put_header(q, 6, DMS_GET_OPERATING_MODE);   /* and what it is in now */
+			q[5] = q[6] = 0;
+			(void)tftp_send_to(g_dms_node, g_dms_port, DMS_CLIENT_PORT, q, 7);
+		}
 	} else {
 		hakios_say("mpss: DMS: message %#x, %u bytes back\n", msg, len);
 	}
@@ -9014,6 +9205,13 @@ mpss_run(void)
 					}
 					if (sec == 90) {
 						sweet_dms_send();
+					}
+					if (g_dms_get_again_at != 0 && --g_dms_get_again_at == 0) {
+						g_dms_sent = 0;
+						sweet_dms_send();
+					}
+					if (g_dms_online_at != 0 && --g_dms_online_at == 0) {
+						sweet_dms_set_mode(0, 5);       /* modem_online's detour: ONLINE again after LOW POWER */
 					}
 					/* boot-arg mpss_dump=N: every N seconds of the modem's life, the event ring one event a line (the
 					 * alive line above is cut after about 2 KB and the middle of a long run's log is dropped) */

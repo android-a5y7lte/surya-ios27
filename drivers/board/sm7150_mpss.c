@@ -8066,7 +8066,9 @@ sweet_wlfw_pump(void)
 #define DMS_CLIENT_PORT         102
 #define DMS_SET_OPERATING_MODE  0x002e
 #define DMS_GET_OPERATING_MODE  0x002d
-static uint32_t g_modem_lpm = 1, g_dms_sent, g_dms_node, g_dms_port;
+/* modem_online=1 (a test, off by default): ask the radio to go online instead of to low power, to see whether it can
+ * and, if not, the error it gives (with GET's offline reason, the first step to the cellular side) */
+static uint32_t g_modem_lpm = 1, g_modem_online, g_dms_sent, g_dms_node, g_dms_port;
 static bool g_dms_known;
 
 /* (noted when the modem announces it; asked at 90 s of the modem's life, by the 1 Hz loop, where the log keeps it) */
@@ -8086,7 +8088,7 @@ sweet_dms_send(void)
 	uint8_t lpm = 1;
 	uint32_t at, node = g_dms_node, port = g_dms_port;
 
-	if (!g_modem_lpm || g_dms_sent) {
+	if ((!g_modem_lpm && !g_modem_online) || g_dms_sent) {
 		return;
 	}
 	if (!g_dms_known) {
@@ -8108,7 +8110,7 @@ static void
 sweet_dms_handle(const uint8_t *p, uint32_t len)
 {
 	uint16_t msg = len >= 7 ? (uint16_t)(p[3] | p[4] << 8) : 0;
-	unsigned result = 0xffff, error = 0, mode = 0xff;
+	unsigned result = 0xffff, error = 0, mode = 0xff, reason = 0xffff, restricted = 0xff;
 
 	for (uint32_t at = 7; at + 3 <= len;) {
 		uint8_t type = p[at];
@@ -8122,13 +8124,28 @@ sweet_dms_handle(const uint8_t *p, uint32_t len)
 			error = p[at + 5] | p[at + 6] << 8;
 		} else if (type == 0x01 && n >= 1) {
 			mode = p[at + 3];
+		} else if (type == 0x10 && n >= 2) {
+			reason = p[at + 3] | p[at + 4] << 8;
+		} else if (type == 0x11 && n >= 1) {
+			restricted = p[at + 3];
 		}
 		at += 3 + n;
 	}
 	if (msg == DMS_GET_OPERATING_MODE) {
-		hakios_say("mpss: DMS: the cellular radio's operating mode is %u (0 online, 1 low power, 3 offline, 6 persistent low power), result %u error %u\n",
-		    mode, result, error);
-		if (result == 0 && mode == 0 && g_dms_known) {
+		/* offline reason (TLV 0x10, 0xffff: not given): bit 0 host image misconfigured, 1 PRI image misconfigured,
+		 * 2 PRI version incompatible, 3 device memory full; TLV 0x11: the hardware restricts the mode */
+		hakios_say("mpss: DMS: the cellular radio's operating mode is %u (0 online, 1 low power, 3 offline, 6 persistent low power), "
+		    "offline reason %#x, hw restricted %u, result %u error %u\n", mode, reason, restricted, result, error);
+		if (result == 0 && g_modem_online && mode != 0 && g_dms_known) {
+			uint8_t q[16], online = 0;
+			uint32_t at;
+
+			qmi_put_header(q, 3, DMS_SET_OPERATING_MODE);
+			at = qmi_put_tlv(q, 7, 0x01, &online, 1);
+			q[5] = (uint8_t)(at - 7);
+			q[6] = (uint8_t)((at - 7) >> 8);
+			hakios_say("mpss: DMS: modem_online=1: online asked: %s\n", tftp_send_to(g_dms_node, g_dms_port, DMS_CLIENT_PORT, q, at) ? "sent" : "NOT sent");
+		} else if (result == 0 && mode == 0 && g_dms_known && !g_modem_online) {
 			uint8_t q[16], lpm = 1;
 			uint32_t at;
 
@@ -8139,7 +8156,8 @@ sweet_dms_handle(const uint8_t *p, uint32_t len)
 			hakios_say("mpss: DMS: to low-power mode: %s\n", tftp_send_to(g_dms_node, g_dms_port, DMS_CLIENT_PORT, q, at) ? "asked" : "NOT sent");
 		}
 	} else if (msg == DMS_SET_OPERATING_MODE) {
-		hakios_say("mpss: DMS: low-power mode %s (result %u, error %u)\n", result == 0 ? "SET" : "REFUSED", result, error);
+		hakios_say("mpss: DMS: %s mode %s (result %u, error %#x)\n", g_modem_online ? "online" : "low-power",
+		    result == 0 ? "SET" : "REFUSED", result, error);
 	} else {
 		hakios_say("mpss: DMS: message %#x, %u bytes back\n", msg, len);
 	}
@@ -8767,6 +8785,7 @@ hakios_mpss_sm7150_start(void)
 	PE_parse_boot_argn("mpss_log", &g_ev_log, sizeof(g_ev_log));
 	PE_parse_boot_argn("wifi_ps", &g_wifi_ps, sizeof(g_wifi_ps));
 	PE_parse_boot_argn("modem_lpm", &g_modem_lpm, sizeof(g_modem_lpm));
+	PE_parse_boot_argn("modem_online", &g_modem_online, sizeof(g_modem_online));
 	PE_parse_boot_argn("wlan_kdhcp", &g_kdhcp, sizeof(g_kdhcp));
 	PE_parse_boot_argn("mpss_dump", &g_ev_dump, sizeof(g_ev_dump));
 	PE_parse_boot_argn("wlannoht", &swu_no_ht, sizeof(swu_no_ht));

@@ -393,6 +393,8 @@ rm -f "$ENT"
 # sound of a timer depend on it. bluetoothd stays enabled: without it audiomxd asks for com.apple.bluetooth.xpc
 # thousands of times a second.
 # shellcheck disable=SC2086  # (JOBS is a list of labels)
+# (locationd must also be among EXTRA_JOBS below: the system image's own job cache was made before it was allowed,
+# and a job that is only in $J is no job to launchd -- the Location Services switch stayed off, 2026-12-10)
 # locationd is allowed out of mkjobs.py's DENY: without its job Location Services never start (the toggle in
 # Settings does nothing, no app gets a position), and mkimage26 only puts /usr/libexec/locationd (40 MB) in the
 # image when a job names it. Its Mach services stay on demand (--rest), so it runs only when an app asks.
@@ -423,7 +425,7 @@ done
 rm -rf "$T/jobs-extra" "$T/jobcache"
 mkdir -p "$T/jobcache"
 cp -p "$IOS/image-tree/System/Library/xpc/"* "$T/jobcache/"
-python3 - "$IOS/image-tree/System/Library/xpc/launchd.plist" "$J" "$T/jobcache/launchd.plist" ${EXTRA_JOBS-com.apple.wifianalyticsd com.apple.duetexpertd com.apple.mobileassetd} <<'PY'
+python3 - "$IOS/image-tree/System/Library/xpc/launchd.plist" "$J" "$T/jobcache/launchd.plist" ${EXTRA_JOBS-com.apple.wifianalyticsd com.apple.duetexpertd com.apple.mobileassetd com.apple.locationd} <<'PY'
 import os, plistlib, sys
 src, jobs, out, labels = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 with open(src, 'rb') as f:

@@ -73,6 +73,8 @@ extern int hakios_rpmh_vreg_off(const char *res);
 extern int hakios_rpmh_crypto_vote(uint32_t vote);
 extern int hakios_rpmh_arc_votes(const char *const *res, const uint32_t *level, unsigned n);
 extern int hakios_rpmh_ddr_vote(uint32_t vote, bool send);
+extern int hakios_rpmh_bcm_votes(const char *const *names, unsigned n, uint32_t vote);
+extern const uint8_t *hakios_image_file(const char *dir, const char *name, uint64_t *size, int *disk_out);     /* board/image.c */
 extern uint64_t kvtophys(vm_offset_t va);
 extern kern_return_t thread_terminate(thread_t);
 void hakios_mpss_sm7150_start(void);
@@ -83,6 +85,7 @@ static void ew_if_create(void);
 #define MPSS_MEMORY_SIZE        0x9800000u
 #define PAS_MODEM               4
 #define WIMG_WCOMB              0x6u    /* VM_WIMG_WCOMB: not cacheable | coherent (osfmk/arm/memory_types.h) */
+#define WIMG_IO                 0x7u    /* VM_WIMG_IO: guarded, coherent, not cacheable */
 #define FW_DIRECTORY            "/hakios/fw/modem/"
 #define CHUNK                   0x100000
 
@@ -377,6 +380,161 @@ mpss_assign_rmtfs(void)
 	return result == 0;
 }
 
+/* ---- the IPA (v4.2): its clock and its firmware before the modem, as Android's ipa3 probe and pil "ipa_fws" ---- */
+
+/*
+ * The IPA is the SoC's packet engine, the modem's path for data. On the 4a Android (dmesg, 2026-12-10) votes its clock,
+ * has TrustZone load its firmware (image 15: ipa_fws.mdt + .b01..b04, relocatable, into reserved-memory ips_fw_region,
+ * 0x98f80000 + 0x10000) at 2.2 s, six seconds before the modem, and answers the modem's IPA QMI handshake (service 0x31)
+ * right after it is up (ipa_v42_handshake below). Without them the modem stays offline and refuses ONLINE with
+ * DEVICE_NOT_READY (0x34), as redwood's did (mpss.c). The IPA here is v4.2, the SC7180's (dt qcom,ipa-hw-ver 0x10;
+ * reg ipa-base 0x1e00000, the registers 0x40000 into it, its local memory at 0x1e47000, GSI 0x1e04000).
+ * boot-arg modem_ipa=1: all of it (a test while it is new, off by default); the modem's own steps are unchanged.
+ */
+#define PAS_IPA                 15
+#define IPA_FW_MEMORY           0x98f80000ull
+#define IPA_FW_SIZE             0x10000u
+#define IPA_REG_PA              0x01e40000u
+#define IPA_SHARED_PA           0x01e47000u
+#define IPA_SHARED_BYTES        0x2000u
+#define IPA_SHARED_MEM_SIZE     0x54            /* BADDR (31:16) and SIZE (15:0), in 8-byte units */
+#define IPA_CANARY              0xdeadbeefu
+#include "ipa_v42_qmi.h"
+
+static uint32_t g_ipa;                          /* boot-arg modem_ipa */
+static bool g_ipa_clock, g_ipa_fw;
+static uint32_t g_ipa_mem_offset;
+
+/* The clock (RPMh BCM "IP0", Linux's RPMH_IPA_CLK: a clock BCM, on at level 1) and what the IPA says of its memory. */
+static bool
+ipa_power(void)
+{
+	static const char *const ip0[1] = { "IP0" };
+	volatile uint32_t *reg;
+	volatile uint32_t *shared;
+	uint32_t size_reg, mem_size;
+
+	if (hakios_rpmh_bcm_votes(ip0, 1, 1) != 0) {
+		hakios_say("mpss: ipa: no IP0 vote: the IPA left off\n");
+		return false;
+	}
+	g_ipa_clock = true;
+	reg = (volatile uint32_t *)ml_io_map_unmappable(IPA_REG_PA, PAGE_SIZE, WIMG_IO);
+	shared = (volatile uint32_t *)ml_io_map_unmappable(IPA_SHARED_PA, IPA_SHARED_BYTES, WIMG_IO);
+	if (reg == NULL || shared == NULL) {
+		hakios_say("mpss: ipa: registers not mapped\n");
+		return false;
+	}
+	size_reg = reg[IPA_SHARED_MEM_SIZE / 4];
+	g_ipa_mem_offset = 8u * (size_reg >> 16);
+	mem_size = 8u * (size_reg & 0xffffu);
+	hakios_say("mpss: ipa: clock on; SHARED_MEM_SIZE %#x: memory offset %#x, %#x bytes\n", size_reg, g_ipa_mem_offset, mem_size);
+	/* ipa_mem_config: every region within the memory, and the canaries below the regions that have them */
+	for (unsigned i = 0; i < CI_MEM_COUNT; i++) {
+		if (g_ipa_mem_offset + ci_v42_mem[i].offset + ci_v42_mem[i].size > MIN(g_ipa_mem_offset + mem_size, IPA_SHARED_BYTES)) {
+			hakios_say("mpss: ipa: region %u (%#x + %#x) beyond the memory: the IPA left alone\n", i, ci_v42_mem[i].offset,
+			    ci_v42_mem[i].size);
+			return false;
+		}
+		for (unsigned k = 0; k < ci_v42_mem[i].canaries; k++) {
+			shared[(g_ipa_mem_offset + ci_v42_mem[i].offset - 4u * (k + 1u)) / 4] = IPA_CANARY;
+		}
+	}
+	__asm__ volatile ("dsb sy" ::: "memory");
+	return true;
+}
+
+/* The firmware through TrustZone, as venus's (sm7150_venus.c): the header from one run of pages, the segments relocated
+ * to the reservation's start. Called with the crypto and memory votes of the modem's start in place. */
+static bool
+ipa_fw_start(void)
+{
+	const uint8_t *mdt;
+	const struct elf32_phdr *ph;
+	uint64_t mdt_size = 0, answer = ~0ull, low = ~0ull, high = 0;
+	vm_offset_t header = 0;
+	volatile uint8_t *window;
+	uint32_t count, total = 0;
+	int status;
+
+	mdt = hakios_image_file("fw", "ipa_fws.mdt", &mdt_size, NULL);
+	if (mdt == NULL || mdt_size < 52 + 64 || memcmp(mdt, "\177ELF\1", 5) != 0) {
+		hakios_say("mpss: ipa: no fw/ipa_fws.mdt in the boot image\n");
+		return false;
+	}
+	count = mdt[44] | mdt[45] << 8;
+	if (count < 2 || count > 16 || 52 + 32ull * count > mdt_size) {
+		hakios_say("mpss: ipa: ipa_fws.mdt has %u segments\n", count);
+		return false;
+	}
+	ph = (const struct elf32_phdr *)(mdt + 52);
+	for (uint32_t i = 0; i < count; i++) {
+		if (loadable(&ph[i])) {
+			low = MIN(low, (uint64_t)ph[i].paddr);
+			high = MAX(high, (uint64_t)ph[i].paddr + ph[i].memsz);
+		}
+	}
+	if (low >= high || high - low > IPA_FW_SIZE) {
+		hakios_say("mpss: ipa: the image (%#llx-%#llx) does not fit %#x bytes\n", low, high, IPA_FW_SIZE);
+		return false;
+	}
+	if (kmem_alloc_contig(kernel_map, &header, round_page(mdt_size), PAGE_MASK, 0, 0, KMA_DATA | KMA_ZERO, VM_KERN_MEMORY_IOKIT) !=
+	    KERN_SUCCESS) {
+		return false;
+	}
+	memcpy((void *)header, mdt, (size_t)mdt_size);
+	status = scm("to take the IPA's header", SCM_64 | SCM_SIP | SCM_PAS_INIT_IMAGE, SCM_VALUE_AND_BUFFER, PAS_IPA,
+	    kvtophys(header), 0, &answer);
+	kmem_free(kernel_map, header, round_page(mdt_size));
+	if (status != 0 || answer != 0) {
+		hakios_say("mpss: ipa: TrustZone does not take the header (%d, %#llx)\n", status, answer);
+		return false;
+	}
+	/* (in whole pages, as Android's pil: "loading from 0x98f80000 to 0x98f85000"; 0x41c0 exactly was refused) */
+	if (scm("where the IPA's image will be", SCM_64 | SCM_SIP | SCM_PAS_MEM_SETUP, SCM_THREE_VALUES, PAS_IPA, IPA_FW_MEMORY,
+	    round_page(high - low), &answer) != 0 || answer != 0) {
+		hakios_say("mpss: ipa: TrustZone does not take the place (%#llx)\n", answer);
+		return false;
+	}
+	window = (volatile uint8_t *)ml_io_map_unmappable((vm_offset_t)IPA_FW_MEMORY, IPA_FW_SIZE, WIMG_WCOMB);
+	if (window == NULL) {
+		return false;
+	}
+	for (uint32_t i = 0; i < count; i++) {
+		uint64_t at = ph[i].paddr - low, size = 0;
+		const uint8_t *data = NULL;
+		char name[16];
+
+		if (!loadable(&ph[i])) {
+			continue;
+		}
+		if (ph[i].filesz != 0) {
+			snprintf(name, sizeof(name), "ipa_fws.b%02u", i);
+			data = hakios_image_file("fw", name, &size, NULL);
+			if (data == NULL || size < ph[i].filesz || ph[i].filesz > ph[i].memsz) {
+				hakios_say("mpss: ipa: %s missing or short\n", name);
+				return false;
+			}
+			for (uint32_t b = 0; b < ph[i].filesz; b++) {
+				window[at + b] = data[b];
+			}
+			total += ph[i].filesz;
+		}
+		for (uint32_t b = ph[i].filesz; b < ph[i].memsz; b++) {
+			window[at + b] = 0;
+		}
+	}
+	__asm__ volatile ("dsb sy" ::: "memory");
+	if (scm("to authenticate the IPA's firmware and start it", SCM_64 | SCM_SIP | SCM_PAS_AUTH_AND_RESET, SCM_ONE_VALUE, PAS_IPA,
+	    0, 0, &answer) != 0 || answer != 0) {
+		hakios_say("mpss: ipa: TrustZone does not authenticate/start the firmware (%#llx)\n", answer);
+		return false;
+	}
+	hakios_say("mpss: ipa: TRUSTZONE HAS STARTED THE IPA'S FIRMWARE (%u bytes at %#llx)\n", total, IPA_FW_MEMORY);
+	g_ipa_fw = true;
+	return true;
+}
+
 static bool
 mpss_start(void)
 {
@@ -490,6 +648,11 @@ mpss_start(void)
 	(void)scm("to give up a modem image it may hold", SCM_64 | SCM_SIP | SCM_PAS_SHUTDOWN, SCM_ONE_VALUE, PAS_MODEM, 0, 0,
 	    &answer);
 skip_shutdown:
+	PE_parse_boot_argn("modem_ipa", &g_ipa, sizeof(g_ipa));
+	/* (once a boot: TrustZone keeps the IPA's firmware running across the modem's restarts) */
+	if (g_ipa != 0 && !g_ipa_fw && (g_ipa_clock || ipa_power())) {
+		(void)ipa_fw_start();
+	}
 	memcpy((void *)(page + 2 * PAGE_SIZE), mdt, (size_t)mdt_size);
 	if (scm("to take the modem's header", SCM_64 | SCM_SIP | SCM_PAS_INIT_IMAGE, SCM_VALUE_AND_BUFFER, PAS_MODEM,
 	    kvtophys(page + 2 * PAGE_SIZE), 0, &answer) != 0 || answer != 0) {
@@ -746,13 +909,18 @@ sweet_smp2p_setup_outbound(struct smem_partition_header *phdr, uint32_t part_siz
 		memcpy(out->entries[0].name, "master-kernel", 14);
 		out->entries[0].value = 0;
 		memcpy(out->entries[1].name, "ipa", 4);
-		out->entries[1].value = 0;
+		/* Linux's ipa_smp2p.c: bit 0 "the answer is valid", bit 1 "the IPA's clock is on", the answer to the modem's
+		 * clock query; given at once, the clock staying on */
+		out->entries[1].value = g_ipa_clock ? 3u : 0u;
 
 		__asm__ volatile ("dsb sy" ::: "memory");
 		out->version = 1;
 		__asm__ volatile ("dsb sy" ::: "memory");
 	}
 
+	/* (no SMEM item 497 for the modem's filter tables here, unlike redwood: the 4a's tree has no qcom,ipa-q6-smem-size,
+	 * so Android's driver makes none and the modem allocates it itself -- with ours already there its IPA driver asserted,
+	 * "ipa_ipfltr.c:441 IPA_SMEM_ALLOC_EX(smem_param) == SMEM_STATUS_SUCCESS failed", and the modem restarted, 2026-12-10) */
 	/* Kick modem via APCS bit 14 */
 	sweet_apcs_kick(14);
 }
@@ -2428,7 +2596,6 @@ static uint32_t g_wlan_probe;            /* boot-arg wlanprobe=1: read the chip'
 #define WCN_MMIO                0x18800000ull
 #define WCN_MMIO_SIZE           0x800000u
 #define WCN_CE_BASE             0x240000u               /* ce0; each next copy engine 0x1000 on */
-#define WIMG_IO                 0x7u                    /* VM_WIMG_IO: guarded, coherent, not cacheable */
 
 /*
  * wlanprobe=2 (read-only; a register WRITE to a copy engine hangs the bus): the firmware has already programmed
@@ -8163,6 +8330,125 @@ sweet_dms_handle(const uint8_t *p, uint32_t len)
 	}
 }
 
+/*
+ * The IPA's QMI handshake (Linux's ipa_qmi.c; messages from ipa_v42_qmi.h, QcomBaseband's): we serve IPA_HOST_SERVICE
+ * (0x31, instance word 0x101) on IPA_HOST_PORT, and when the modem's own (0x31, 0x201) appears we send it INIT_DRIVER
+ * with where its parts of the IPA's local memory are (the v4.2 layout, from g_ipa_mem_offset) from IPA_CLIENT_PORT. The
+ * modem asks us INDICATION_REGISTER (0x20) and, once it has its IPA microcontroller going, DRIVER_INIT_COMPLETE (0x35);
+ * both answered success, and after a successful INIT_DRIVER the INIT_COMPLETE indication (0x22) goes to it. Only with
+ * modem_ipa=1 and the IPA's firmware started. Each message is logged once by kind (no hot path).
+ */
+#define IPA_HOST_PORT           110
+#define IPA_CLIENT_PORT         111
+static struct ci_handshake g_ipa_hs;
+static uint32_t g_ipa_modem_node, g_ipa_modem_port, g_ipa_peer_node, g_ipa_peer_port;
+static bool g_ipa_modem_known, g_ipa_peer_known, g_ipa_init_sent;
+static uint16_t g_ipa_txn;
+
+static void
+ipa_init_driver(void)
+{
+	uint8_t m[CI_INIT_DRIVER_REQ_MAX];
+	size_t n;
+
+	if (!g_ipa_fw || !g_ipa_modem_known || g_ipa_init_sent) {
+		return;
+	}
+	ci_setup(&g_ipa_hs);
+	n = ci_init_driver_req(m, sizeof(m), ++g_ipa_txn, g_ipa_mem_offset, 0);
+	g_ipa_init_sent = n != 0 && tftp_send_to(g_ipa_modem_node, g_ipa_modem_port, IPA_CLIENT_PORT, m, n);
+	hakios_say("mpss: ipa: INIT_DRIVER (%u bytes, memory offset %#x) to %u:%u: %s\n", (unsigned)n, g_ipa_mem_offset,
+	    g_ipa_modem_node, g_ipa_modem_port, g_ipa_init_sent ? "sent" : "NOT sent");
+}
+
+static void
+ipa_server(uint32_t service, uint32_t instance, uint32_t node, uint32_t port)
+{
+	if (!ci_is_modem_service(service, instance)) {
+		return;
+	}
+	/* (a restarted modem announces it again: the handshake starts over, ipa_qmi_teardown's part kept) */
+	g_ipa_modem_node = node;
+	g_ipa_modem_port = port;
+	g_ipa_modem_known = true;
+	g_ipa_init_sent = false;
+	g_ipa_peer_known = false;
+	hakios_say("mpss: ipa: the modem's IPA service at %u:%u\n", node, port);
+	ipa_init_driver();
+}
+
+static void
+ipa_step(void)
+{
+	for (;;) {
+		struct ci_step step = ci_ready_step(&g_ipa_hs);
+
+		if (step.send_init_complete) {
+			uint8_t m[32];
+			size_t n = ci_init_complete_ind(m, sizeof(m), ++g_ipa_txn);
+			bool sent = g_ipa_peer_known && n != 0 && tftp_send_to(g_ipa_peer_node, g_ipa_peer_port, IPA_HOST_PORT, m, n);
+
+			hakios_say("mpss: ipa: INIT_COMPLETE indication %s\n", sent ? "sent" : "NOT sent");
+			if (!sent) {
+				return;
+			}
+			ci_indication_sent(&g_ipa_hs);
+			continue;
+		}
+		if (step.start_modem) {
+			hakios_say("mpss: IPA HANDSHAKE COMPLETE (the data path, ipa_modem_start, is not here yet)\n");
+		}
+		return;
+	}
+}
+
+static void
+ipa_qmi(bool client, uint32_t node, uint32_t port, const uint8_t *p, uint32_t len)
+{
+	struct ci_msg m;
+
+	if (!ci_parse(p, len, &m)) {
+		hakios_say("mpss: ipa: a QMI message of %u bytes that does not parse\n", len);
+		return;
+	}
+	if (client) {
+		struct ci_init_driver_rsp r;
+
+		if (!ci_init_driver_rsp_parse(&m, &r)) {
+			hakios_say("mpss: ipa: QMI type %u message %#x on the client port\n", m.type, m.id);
+			return;
+		}
+		hakios_say("mpss: ipa: INIT_DRIVER answered: %s (error %#x)%s\n", r.ok ? "SUCCESS" : "FAILURE", r.error,
+		    r.has_pending ? ", modem pending" : "");
+		if (r.ok) {
+			ci_on_init_driver_success(&g_ipa_hs);
+		}
+	} else {
+		uint8_t rsp[32];
+		size_t n;
+		bool known = m.type == CI_QMI_REQUEST && (m.id == CI_INDICATION_REGISTER || m.id == CI_DRIVER_INIT_COMPLETE);
+
+		hakios_say("mpss: ipa: the modem asks %#x (type %u)%s\n", m.id, m.type, known ? "" : ": not handled");
+		if (!known) {
+			return;
+		}
+		g_ipa_peer_node = node;
+		g_ipa_peer_port = port;
+		g_ipa_peer_known = true;
+		n = ci_success_rsp(rsp, sizeof(rsp), m.txn, m.id);
+		if (n == 0 || !tftp_send_to(node, port, IPA_HOST_PORT, rsp, n)) {
+			hakios_say("mpss: ipa: the answer to %#x NOT sent\n", m.id);
+			return;
+		}
+		if (m.id == CI_INDICATION_REGISTER) {
+			ci_on_indication_register_answered(&g_ipa_hs);
+		} else {
+			ci_on_driver_init_complete_answered(&g_ipa_hs);
+		}
+	}
+	ipa_step();
+}
+
 static void
 sweet_glink_poll(void)
 {
@@ -8388,6 +8674,10 @@ sweet_glink_poll(void)
 					sweet_qrtr_announce_server(ch, qhdr->src_node_id, 14, 1, 14);     /* RMTFS */
 					sweet_qrtr_announce_server(ch, qhdr->src_node_id, 64, 0x101, 64); /* SERVREG_LOC: version 1 | instance 0 << 8 */
 					sweet_qrtr_announce_server(ch, qhdr->src_node_id, 4096, 1, 4096); /* TFTP */
+					if (g_ipa_fw) {
+						sweet_qrtr_announce_server(ch, qhdr->src_node_id, CI_IPA_SERVICE, CI_QRTR_INSTANCE(CI_HOST_INSTANCE),
+						    IPA_HOST_PORT);
+					}
 				} else if (qtype == QRTR_TYPE_NEW_SERVER) {
 					struct qrtr_ctrl_pkt *cp = (struct qrtr_ctrl_pkt *)(payload + sizeof(*qhdr));
 					hakios_say("SWEET QRTR NEW_SERVER: service %u, instance %#x, node %u, port %u\n",
@@ -8401,6 +8691,7 @@ sweet_glink_poll(void)
 					if (cp->server.service == DMS_SERVICE) {
 						sweet_dms_server(cp->server.node, cp->server.port);
 					}
+					ipa_server(cp->server.service, cp->server.instance, cp->server.node, cp->server.port);
 				} else if (qtype == QRTR_TYPE_DATA) {
 					if (qhdr->confirm_rx) {
 						sweet_qrtr_resume_tx(ch, qhdr);
@@ -8411,6 +8702,9 @@ sweet_glink_poll(void)
 						sweet_wlfw_handle(ch, qhdr, payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
 					} else if (qhdr->dst_port_id == DMS_CLIENT_PORT) {
 						sweet_dms_handle(payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
+					} else if (qhdr->dst_port_id == IPA_HOST_PORT || qhdr->dst_port_id == IPA_CLIENT_PORT) {
+						ipa_qmi(qhdr->dst_port_id == IPA_CLIENT_PORT, qhdr->src_node_id, qhdr->src_port_id,
+						    payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
 					} else if (qhdr->dst_port_id == SERVREG_LOC_PORT) {
 						sweet_servreg_loc_handle(ch, qhdr, payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
 					} else if (qhdr->dst_port_id >= TFTP_PORT && qhdr->dst_port_id <= TFTP_PORT + TFTP_XFERS) {

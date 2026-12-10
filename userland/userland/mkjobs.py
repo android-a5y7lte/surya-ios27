@@ -237,12 +237,13 @@ DARWIN_VERSION = re.match(r'(?:darwin|ios)(\d+)', os.path.basename(os.environ.ge
 if DARWIN_VERSION and int(DARWIN_VERSION.group(1)) >= 26:
     # (bluetoothd is allowed: with it denied, audiomxd looked up com.apple.bluetooth.xpc and
     # com.apple.BTAudioHALPlugin.xpc some 16000 times a second, all session long, and the home screen crawled;
-    # syncdefaultsd and osanalyticshelper out again: 32 and 39 crashes in four minutes)
+    # syncdefaultsd out again: 32 crashes in four minutes; osanalyticshelper, out with it for 39, is back:
+    # its crashes were its activities' criteria, which --rest stripped -- see below)
     DENY = ('watchdog', 'CommCenter', 'wifi', 'WiFi', 'BTServer', 'softwareupdate', 'backupd',
             'nfcd', 'biometrickitd', 'pearld', 'obliterat', 'storage_mounter', 'com.apple.fud', 'sepd', 'seputil',
             # (the cameras' hardware daemons; iOS 27's cameracaptured -- the capture stack and the flashlight's
             # server, mediaserverd's part on 16.5 -- is let through: ios/userland/inject_capture.c)
-            'camerad', 'cameraispd', 'restore', 'jetsamproperties', 'usb', 'syncdefaultsd', 'osanalytics',
+            'camerad', 'cameraispd', 'restore', 'jetsamproperties', 'usb', 'syncdefaultsd',
             # (com.apple.PerfPowerServices -- the power log -- spun one core at 100 % from boot to the end of
             # every run, saying nothing (cputop: 4.9 s of CPU in every 5 s), with the cores at 102-105 C; only Settings >
             # Battery's charts miss it. ALLOW=PerfPowerServices to have it back.)
@@ -374,9 +375,17 @@ if rest:
         program = job.get('Program') or (job.get('ProgramArguments') or [''])[0]
         if not job.get('MachServices') or not present(program):
             continue
+        # LaunchEvents' com.apple.xpc.activity stays: it is not (only) a launch trigger but where a job's
+        # XPC activities get their criteria. One registered XPC_ACTIVITY_CHECK_IN has none without it,
+        # xpc_activity_copy_criteria() is NULL, and a daemon that reads it dies of libxpc's "API misuse"
+        # trap: osanalyticshelper (+[OSASubmissionScheduler _getCurrentCadence...]) at every crash report,
+        # 2026-12-10 -- the "39 crashes in four minutes" that had it denied. 130 Apple jobs carry criteria.
+        activities = (job.get('LaunchEvents') or {}).get('com.apple.xpc.activity')
         for key in ('RunAtLoad', 'KeepAlive', 'StartInterval', 'StartCalendarInterval', 'WatchPaths',
                     'QueueDirectories', 'StartOnMount', 'LaunchEvents', '_Conclave', '_LimitLoadToDeviceTree'):
             job.pop(key, None)
+        if activities:
+            job['LaunchEvents'] = {'com.apple.xpc.activity': activities}
         job['StandardErrorPath'] = '/dev/console'
         job['StandardOutPath'] = '/dev/console'
         # One experiment at a time, carried to every job because the thing being measured is what

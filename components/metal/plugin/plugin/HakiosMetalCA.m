@@ -4390,9 +4390,6 @@ hm_set_vertex_descriptor(hakios_metal_program *program, MTLVertexDescriptor *vd)
 	}
 	/* the vertex descriptor is not judged here: it is handed to hakios-metal after the compile (hm_set_vertex_descriptor),
 	 * which knows which attributes the vertex function reads and refuses an unserved one at the draw, by name */
-	if ([d isAlphaToCoverageEnabled] || [d isAlphaToOneEnabled]) {
-		return @"alphaToCoverage or alphaToOne is enabled; neither is served (no MSAA, no blend state)";
-	}
 	if (![d isRasterizationEnabled]) {
 		return @"rasterizationEnabled is NO; a pipeline that rasterizes nothing has nothing to draw here (no stream-out)";
 	}
@@ -4598,6 +4595,7 @@ hm_linked_of(MTLRenderPipelineDescriptor *d, NSString *label, hakios_metal_linke
 		}
 	}
 	hakios_metal_program_set_samples(program, (unsigned)hm_target_samples([descriptor rasterSampleCount]));   /* 1, 2 or 4: judged above */
+	hakios_metal_program_set_alpha_to_coverage(program, [descriptor isAlphaToCoverageEnabled], [descriptor isAlphaToOneEnabled]);
 	if (!hm_set_vertex_descriptor(program, [descriptor vertexDescriptor])) {
 		NSString *why2 = [NSString stringWithFormat:@"the vertex descriptor: %s", hakios_metal_error()];
 		hakios_metal_program_free(program);

@@ -412,6 +412,8 @@ void hakios_metal_program_set_blend(hakios_metal_program *program, int enabled, 
  * -1 for any other count. A fragment function that reads its target was compiled for the count it was made with
  * (hakios_metal_program_new_bitcode_samples): a draw of it into a target of another count is refused by name */
 int hakios_metal_program_set_samples(hakios_metal_program *program, unsigned samples);
+/* MTLRenderPipelineDescriptor.alphaToCoverageEnabled and alphaToOneEnabled (both off by default) */
+void hakios_metal_program_set_alpha_to_coverage(hakios_metal_program *program, int coverage, int one);
 /* ...the same for colour attachment INDEX (0 to 7; 0 is the call above): -1 past 7 */
 int hakios_metal_program_set_blend_at(hakios_metal_program *program, unsigned index, int enabled, unsigned rgb_op, unsigned alpha_op,
     unsigned src_rgb, unsigned dst_rgb, unsigned src_alpha, unsigned dst_alpha, unsigned write_mask);

@@ -245,6 +245,11 @@ struct Program {
     uint32_t fsIboBase = 0;
     // MTLRenderPipelineDescriptor.rasterSampleCount: 1, or the 2 or 4 samples of the multisample attachments it draws into
     uint32_t samples = 1;
+    // MTLRenderPipelineDescriptor.alphaToCoverageEnabled / alphaToOneEnabled: colour 0's alpha decides the samples a
+    // fragment covers (at one sample: whether it is drawn), and is then taken as 1. The RB and SP do it themselves
+    // (turnip: RB/SP_BLEND_CNTL ALPHA_TO_COVERAGE, RB's ALPHA_TO_ONE; LATE_Z when the fragment may be dropped)
+    bool alphaToCoverage = false;
+    bool alphaToOne = false;
     // whether each stage stores to or does atomics on its device buffers (bit 0 the VS, bit 1 the FS), as the compiler
     // found in the NIR: a stage that only reads them may be replayed tile by tile (gmemDrawOk). A program not made by
     // linkProgram says all: unknown is taken as writing.

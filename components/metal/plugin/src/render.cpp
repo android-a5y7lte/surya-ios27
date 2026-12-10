@@ -2132,9 +2132,12 @@ bool encodeDraw(pm4::Stream& stream, const Program& program, const RenderPass& p
     if (o.blendZsa) {
         // (ENABLE_BLEND is a mask of the targets that blend, one bit each; RB_MRT_CONTROL / BLEND_CONTROL per target)
         reg(stream, REG_A6XX_SP_BLEND_CNTL,
-            A6XX_SP_BLEND_CNTL_ENABLE_BLEND(blendMask) | A6XX_SP_BLEND_CNTL_UNK8 | (dual ? A6XX_SP_BLEND_CNTL_DUAL_COLOR_IN_ENABLE : 0u));
+            A6XX_SP_BLEND_CNTL_ENABLE_BLEND(blendMask) | A6XX_SP_BLEND_CNTL_UNK8 | (dual ? A6XX_SP_BLEND_CNTL_DUAL_COLOR_IN_ENABLE : 0u) |
+                (program.alphaToCoverage ? A6XX_SP_BLEND_CNTL_ALPHA_TO_COVERAGE : 0u));
         reg(stream, REG_A6XX_RB_BLEND_CNTL,
-            rbBlendCntl(true) | A6XX_RB_BLEND_CNTL_ENABLE_BLEND(blendMask) | (dual ? A6XX_RB_BLEND_CNTL_DUAL_COLOR_IN_ENABLE : 0u));
+            rbBlendCntl(true) | A6XX_RB_BLEND_CNTL_ENABLE_BLEND(blendMask) | (dual ? A6XX_RB_BLEND_CNTL_DUAL_COLOR_IN_ENABLE : 0u) |
+                (program.alphaToCoverage ? A6XX_RB_BLEND_CNTL_ALPHA_TO_COVERAGE : 0u) |
+                (program.alphaToOne ? A6XX_RB_BLEND_CNTL_ALPHA_TO_ONE : 0u));
         for (uint32_t i = 0; i < numRt; i++) {
             regs(stream, regRbMrt(REG_A6XX_RB_MRT_CONTROL, i), {blends[i].mrtControl, blends[i].mrtBlendControl});
         }
@@ -2145,7 +2148,7 @@ bool encodeDraw(pm4::Stream& stream, const Program& program, const RenderPass& p
         // that writes depth, EARLY_Z otherwise); with no depth attachment r3d's zeros and EARLY_Z, as measured
         const bool stencilWrites = st.enabled && (st.front.writeMask != 0 || st.back.writeMask != 0);
         const a6xx_ztest_mode zmode = pass.depth == nullptr ? A6XX_EARLY_Z
-                                      : (!depthTest && !st.enabled) || (fs.hasKill && (draw.depth.write || stencilWrites)) || fs.depthRegid != kRegidNone
+                                      : (!depthTest && !st.enabled) || ((fs.hasKill || program.alphaToCoverage) && (draw.depth.write || stencilWrites)) || fs.depthRegid != kRegidNone
                                           ? A6XX_LATE_Z
                                           : A6XX_EARLY_Z;
         const uint32_t depthCntl = pass.depth == nullptr ? 0u

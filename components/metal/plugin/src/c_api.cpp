@@ -1445,6 +1445,8 @@ hakios_metal_program* specializeOf(hakios_metal_program* base, const void* fsBit
     p->program.blend = was.blend;
     for (uint32_t i = 0; i + 1 < kMaxColorOutputs; i++) p->program.moreBlend[i] = was.moreBlend[i];
     p->program.samples = was.samples;
+    p->program.alphaToCoverage = was.alphaToCoverage;
+    p->program.alphaToOne = was.alphaToOne;
     auto* r = new hakios_metal_program;
     r->program = std::move(p);
     r->color = base->color;
@@ -1550,6 +1552,11 @@ int hakios_metal_program_set_samples(hakios_metal_program* p, unsigned samples) 
     }
     p->program->program.samples = samples;
     return 0;
+}
+
+void hakios_metal_program_set_alpha_to_coverage(hakios_metal_program* p, int coverage, int one) {
+    p->program->program.alphaToCoverage = coverage != 0;
+    p->program->program.alphaToOne = one != 0;
 }
 
 int hakios_metal_program_set_blend_at(hakios_metal_program* p, unsigned index, int enabled, unsigned rgbOp, unsigned alphaOp, unsigned srcRgb,

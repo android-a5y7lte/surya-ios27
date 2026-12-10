@@ -2054,6 +2054,20 @@ tex_handle(struct air_ctx *c, const struct air_inst *in, unsigned operand,
    return true;
 }
 
+/*
+ * A sample's float min_lod, when the call has one: not every compiler writes it. Older ones (air 1.6: TikTok's video
+ * shaders) end the call before it, and SPIRV-Cross's output as Roblox compiles it (2026-12-10) leaves it out of
+ * sample_*_grad, going straight on to i1 has_offset, offset, i32 flags. It is the one float in that place, so its type
+ * says whether it is there; none is 0, no clamp.
+ */
+static nir_def *
+sample_min_lod(struct air_ctx *c, const struct air_inst *in, unsigned *arg)
+{
+   if (*arg < in->num_operands && in->operands[*arg]->type && air_type_is_float(in->operands[*arg]->type))
+      return air_get_ssa(c, in->operands[(*arg)++]);
+   return nir_imm_float(&c->b, 0.0f);
+}
+
 /* a constant i1/i32 argument, which these intrinsics use as flags */
 static bool
 tex_flag(struct air_ctx *c, const struct air_inst *in, unsigned operand, uint64_t *out)
@@ -2683,8 +2697,7 @@ texture_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *
       if (t.grad) {
          ddx = air_get_ssa(c, in->operands[arg++]);
          ddy = air_get_ssa(c, in->operands[arg++]);
-         /* (older compilers -- air 1.6, TikTok's -- end the call before min_lod: none, 0) */
-         min_lod = arg < in->num_operands ? air_get_ssa(c, in->operands[arg++]) : nir_imm_float(&c->b, 0.0f);
+         min_lod = sample_min_lod(c, in, &arg);
          if (!ddx || !ddy || !min_lod)
             return false;
          if (!t.no_offset) {
@@ -2706,7 +2719,7 @@ texture_op(struct air_ctx *c, const struct air_inst *in, const struct air_name *
             return false;
          arg++;
          level = air_get_ssa(c, in->operands[arg++]);
-         min_lod = arg < in->num_operands ? air_get_ssa(c, in->operands[arg++]) : nir_imm_float(&c->b, 0.0f);
+         min_lod = sample_min_lod(c, in, &arg);
          if (!level || !min_lod)
             return false;
       }

@@ -163,7 +163,9 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	block_write_part = -1;
 	block_probe_requested = 0;      /* (ufs_probe=, ufs_native=: as asked for this run, not the one before) */
 	hc_requested = 0;
+	baseband_qcom = 0;
 	for (const char *c = pi.cmdline; *c; c++) {
+		baseband_qcom |= starts_with(c, "baseband=") && (c == pi.cmdline || c[-1] == ' ') && c[9] >= '1' && c[9] <= '9';
 		if (starts_with(c, "bootcpu=") && (c == pi.cmdline || c[-1] == ' ') && c[8] >= '0' && c[8] <= '7') {
 			kernel_mpidr = (uint64_t)(c[8] - '0') << PLAT->core_shift;
 		}
@@ -594,6 +596,22 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	dt_prop_u32(&w, "home-button-type", 2);
 	dt_prop_u32(&w, "opposed-power-vol-buttons", 1);
 	dt_end(&w);
+
+	/*
+	 * The modem, with baseband=1 (devicetree.c baseband_qcom): the properties of the iPhone 12's /baseband that say
+	 * what it is (24B119, iPhone13,2: a Qualcomm modem, class 3, IMEISV 55). Not its function-* properties, which are
+	 * the GPIOs and PCIe port of Apple's board: the kernel's bridge (AppleBaseband*) is the modem's driver here.
+	 */
+	if (baseband_qcom) {
+		dt_begin(&w, "baseband");
+		dt_prop_str(&w, "compatible", "baseband,n41");
+		dt_prop_str(&w, "device_type", "baseband");
+		dt_prop_u32(&w, "class", 3);
+		dt_prop_u32(&w, "imeisv", 55);
+		dt_prop_u32(&w, "default-options", 4);
+		dt_prop_u32(&w, "device-imei", 0);
+		dt_end(&w);
+	}
 
 	/* IOKit publishes its NVRAM object on this node; without it IOKit asserts. */
 	dt_begin(&w, "options");

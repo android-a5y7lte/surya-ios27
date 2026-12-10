@@ -2164,6 +2164,71 @@ tftp_send_to(uint32_t cnode, uint32_t cport, uint32_t lport, const uint8_t *p, s
 	return sweet_glink_send_vec(&g_glink, g_tftp_ch, &h, sizeof(h), p, len);
 }
 
+/*
+ * The baseband bridge (iokit/Kernel/QcomBaseband.cpp, boot-arg baseband=1): Apple's baseband stack (ABM, CommCenter) is given
+ * AppleBaseband* services whose QMUX channels go to the modem's QMI services, over this file's QRTR. Its client ports are
+ * 0x4100 + a slot; it is called on this thread only.
+ */
+extern int coachz_baseband_enabled(void);
+extern void coachz_baseband_configure(void (*send)(uint32_t, uint32_t, uint32_t, const void *, uint32_t), void (*del_client)(uint32_t));
+extern void coachz_baseband_new_server(uint32_t service, uint32_t version_instance, uint32_t node, uint32_t port);
+extern void coachz_baseband_del_server(uint32_t service, uint32_t node, uint32_t port);
+extern int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32_t src_port, const void *body, uint32_t size);
+extern void coachz_baseband_poll(void);
+extern void coachz_baseband_report(unsigned second);
+
+static void
+bb_qrtr_send(uint32_t local_port, uint32_t node, uint32_t port, const void *data, uint32_t length)
+{
+	if (!tftp_send_to(node, port, local_port, (const uint8_t *)data, length)) {
+		hakios_say("mpss: baseband: a QMI message from port %#x to %u:%u could not be sent\n", local_port, node, port);
+	}
+}
+
+/* a client port given up by the bridge: the modem's QMI services forget its clients (af_qrtr.c's DEL_CLIENT at close) */
+static void
+bb_qrtr_del_client(uint32_t local_port)
+{
+	struct {
+		struct qrtr_hdr_v1 hdr;
+		struct qrtr_ctrl_pkt ctrl;
+	} __attribute__((packed)) m;
+
+	if (g_tftp_ch == NULL) {
+		return;
+	}
+	memset(&m, 0, sizeof(m));
+	m.hdr.version = 1;
+	m.hdr.type = QRTR_TYPE_DEL_CLIENT;
+	m.hdr.src_node_id = 1;
+	m.hdr.src_port_id = local_port;
+	m.hdr.size = sizeof(m.ctrl);
+	m.hdr.dst_node_id = 0;
+	m.hdr.dst_port_id = QRTR_PORT_CTRL;
+	m.ctrl.cmd = QRTR_TYPE_DEL_CLIENT;
+	m.ctrl.client.node = 1;
+	m.ctrl.client.port = local_port;
+	(void)sweet_glink_send_data(&g_glink, g_tftp_ch, &m, sizeof(m));
+}
+
+/* The data path behind the bridge's pdp_ip interfaces (QMAP mux 1-4 over the IPA): not here yet. */
+static void (*g_bb_data_receiver)(uint32_t mux, const uint8_t *ip, uint32_t length, uint32_t ip_version);
+
+int
+coachz_modem_data_send(uint32_t mux, const uint8_t *ip, uint32_t length)
+{
+	(void)mux;
+	(void)ip;
+	(void)length;
+	return 6;                               /* ENXIO: no IPA data path yet */
+}
+
+void
+coachz_modem_data_receiver(void (*receiver)(uint32_t mux, const uint8_t *ip, uint32_t length, uint32_t ip_version))
+{
+	g_bb_data_receiver = receiver;
+}
+
 /* QRTR flow control (af_qrtr.c qrtr_send_resume_tx): a packet with confirm_rx set wants a RESUME_TX back, else the sender stops. */
 static void
 sweet_qrtr_resume_tx(struct sweet_glink_channel *ch, const struct qrtr_hdr_v1 *qh)
@@ -9102,6 +9167,7 @@ sweet_glink_poll(void)
 						sweet_qrtr_announce_server(ch, qhdr->src_node_id, CI_IPA_SERVICE, CI_QRTR_INSTANCE(CI_HOST_INSTANCE),
 						    IPA_HOST_PORT);
 					}
+					coachz_baseband_configure(bb_qrtr_send, bb_qrtr_del_client);  /* (only with baseband=1, once) */
 				} else if (qtype == QRTR_TYPE_NEW_SERVER) {
 					struct qrtr_ctrl_pkt *cp = (struct qrtr_ctrl_pkt *)(payload + sizeof(*qhdr));
 					hakios_say("SWEET QRTR NEW_SERVER: service %u, instance %#x, node %u, port %u\n",
@@ -9121,11 +9187,19 @@ sweet_glink_poll(void)
 						sweet_dms_server(cp->server.node, cp->server.port);
 					}
 					ipa_server(cp->server.service, cp->server.instance, cp->server.node, cp->server.port);
+					coachz_baseband_new_server(cp->server.service, cp->server.instance, cp->server.node, cp->server.port);
+				} else if (qtype == QRTR_TYPE_DEL_SERVER) {
+					struct qrtr_ctrl_pkt *cp = (struct qrtr_ctrl_pkt *)(payload + sizeof(*qhdr));
+
+					coachz_baseband_del_server(cp->server.service, cp->server.node, cp->server.port);
 				} else if (qtype == QRTR_TYPE_DATA) {
 					if (qhdr->confirm_rx) {
 						sweet_qrtr_resume_tx(ch, qhdr);
 					}
-					if (qhdr->dst_port_id == RMTFS_PORT) {
+					if (coachz_baseband_qrtr(qhdr->dst_port_id, qhdr->src_node_id, qhdr->src_port_id, payload + sizeof(*qhdr),
+					    tdata.chunk_size - (uint32_t)sizeof(*qhdr))) {
+						/* the baseband bridge's client port: taken */
+					} else if (qhdr->dst_port_id == RMTFS_PORT) {
 						sweet_rmtfs_handle_qmi(ch, qhdr, payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
 					} else if (qhdr->dst_port_id == WLFW_CLIENT_PORT) {
 						sweet_wlfw_handle(ch, qhdr, payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
@@ -9329,6 +9403,8 @@ mpss_run(void)
 					sweet_glink_poll();
 				}
 
+				coachz_baseband_poll();         /* the bridge's QMI requests and released clients (baseband=1) */
+
 				/* 4. Check crash log (item 421 in Part 9) */
 				if (phdr9) {
 					sweet_smem_check_crash(phdr9, p9_size);
@@ -9342,6 +9418,9 @@ mpss_run(void)
 					}
 					if (sec == 90) {
 						sweet_dms_send();
+					}
+					if (sec % 30 == 0) {
+						coachz_baseband_report((unsigned)sec);
 					}
 					for (unsigned k = 0; k < 4; k++) {
 						if (g_nas_ask_at[k] != 0 && --g_nas_ask_at[k] == 0) {

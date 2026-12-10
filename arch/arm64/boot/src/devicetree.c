@@ -107,6 +107,13 @@ static int gamut_p3;    /* boot-arg gamut=p3 (a test): the iPhone's own "P3" lef
  * for that device: 2556 is the iPhone 14 Pro's, with the Dynamic Island. 0: the iPhone's own.
  */
 static uint32_t artwork_subtype;
+/*
+ * boot-arg baseband=1 (the kernel's QMI bridge, iokit/Kernel/QcomBaseband.cpp): the modem is a Qualcomm one, as the
+ * iPhone 12's (iPhone13,2, the same iOS build) is: /product's "baseband-chipset" mav20 instead of the iPhone 11's
+ * Intel ice19, and a /baseband node (run.c). ABM chooses its QMI baseband manager by the chipset; MobileGestalt's
+ * HasBaseband is whether a node named "baseband" is there, and without it CommCenter runs as on a Wi-Fi-only device.
+ */
+static int baseband_qcom;
 
 static void
 dt_identity(struct dt_writer *w, const struct identity_prop *props, uint32_t count, const unsigned char *data)
@@ -114,6 +121,10 @@ dt_identity(struct dt_writer *w, const struct identity_prop *props, uint32_t cou
 	for (uint32_t i = 0; i < count; i++) {
 		if (str_eq(props[i].name, "artwork-display-gamut") && !gamut_p3) {
 			dt_prop(w, props[i].name, "sRGB", 5);
+			continue;
+		}
+		if (str_eq(props[i].name, "baseband-chipset") && baseband_qcom) {
+			dt_prop(w, props[i].name, "mav20", 6);
 			continue;
 		}
 		if (str_eq(props[i].name, "artwork-device-subtype") && artwork_subtype != 0 && props[i].length == 4) {

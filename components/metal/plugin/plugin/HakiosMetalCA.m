@@ -5096,11 +5096,40 @@ hm_memoryless_give(hakios_metal_texture *t, unsigned type, unsigned format, unsi
  * pixel format and the usage bits go to hakios_metal_texture_new as Metal's own numbers, so a format outside its table is
  * refused by the core with the format's name, and nothing here translates them a second time.
  */
+/* boot-arg metal_tex_log=1 (a diagnostic, off by default): each texture a process makes through the device -- type,
+ * pixel format, size, levels, usage, storage, swizzle -- into the log, the first 400 a process makes; to see what an app
+ * that draws wrong without a refusal samples (Roblox's 3D world, purple and yellow with the direction looked in) */
+static void
+hm_tex_log(MTLTextureDescriptor *d)
+{
+	static int on = -1;
+	static unsigned count;
+
+	if (on < 0) {
+		char args[1024] = "";
+		size_t size = sizeof(args) - 1;
+
+		on = sysctlbyname("kern.bootargs", args, &size, NULL, 0) == 0 && strstr(args, "metal_tex_log=1") != NULL;
+	}
+	if (!on || count >= 400) {
+		return;
+	}
+	count++;
+	MTLTextureSwizzleChannels sw = [d swizzle];
+	hm_print("texture: type %lu format %lu %lux%lux%lu array %lu levels %lu samples %lu usage 0x%lx storage %lu swizzle %u%u%u%u\n",
+		 (unsigned long)[d textureType], (unsigned long)[d pixelFormat], (unsigned long)[d width], (unsigned long)[d height],
+		 (unsigned long)[d depth], (unsigned long)[d arrayLength], (unsigned long)[d mipmapLevelCount],
+		 (unsigned long)[d sampleCount], (unsigned long)[d usage], (unsigned long)[d storageMode],
+		 (unsigned)sw.red, (unsigned)sw.green, (unsigned)sw.blue, (unsigned)sw.alpha);
+}
+
 - (id)newTextureWithDescriptor:(MTLTextureDescriptor *)descriptor
 {
 	hakios_metal_texture *texture;
 	MTLTextureUsage usage;
 	MTLTextureSwizzleChannels swizzle;
+
+	hm_tex_log(descriptor);
 
 	if (descriptor != nil && [descriptor pixelFormat] == MTLPixelFormatDepth16Unorm) {
 		/* Depth16Unorm, kept as Depth32Float (hm_depth16): the same tests, depths from 0 to 1 when sampled, finer steps */

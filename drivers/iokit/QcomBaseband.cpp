@@ -1199,7 +1199,18 @@ extern "C" void coachz_baseband_configure(void (*send)(uint32_t, uint32_t, uint3
   IOService *provider = IOService::getResourceService();
   int made = 0;
   made += provider && bb_publish<AppleBaseband>(provider);
-  made += provider && bb_publish<AppleBasebandPCIControl>(provider);
+  AppleBasebandPCIControl *control = provider ? bb_publish<AppleBasebandPCIControl>(provider) : nullptr;
+  made += control != nullptr;
+  // HakiOS: the modem's boot stage, as AppleBasebandPCI keeps it in the control service's "bootstage" (abpBootStage,
+  // a 32-bit number: libIOABP's IOABPControlClass::getLastKnownBootStage reads the property, and
+  // TelephonyBasebandControllerIsBootStageDownABP takes anything below 2 for a modem that is down). Its QRTR is up
+  // when this runs, so its firmware is in mission mode: 2. Without the property ABM's boot module took the
+  // baseband for dead and never opened a channel.
+  if (control) {
+    OSNumber *stage = OSNumber::withNumber(2ULL, 32);
+    control->setProperty("bootstage", stage);
+    OSSafeReleaseNULL(stage);
+  }
   for (uint32_t c = 0; c < CBH_PUBLISHED; c++) made += provider && bb_publish<AppleBasebandPCIInterface>(provider, c);
   made += provider && bb_publish<AppleBasebandPCIMAVPDPManager>(provider);
   made += provider && bb_publish<AppleIPAppender>(provider);

@@ -107,9 +107,14 @@ static errno_t bb_pdp_ioctl(ifnet_t ifp, unsigned long cmd, void *data)
       return ifnet_set_mtu(ifp, static_cast<uint32_t>(mtu));
     }
     case SIOCSIFFLAGS: case SIOCSIFADDR: case SIOCSIFDSTADDR: return 0;
-    default:
-      printf("COACHZ pdp: ioctl 0x%lx unit %u unsupported\n", cmd, ifnet_unit(ifp));
+    default: {
+      // HakiOS: once per ioctl: configd asks every few seconds for every unit, and the lines pushed the rest out of the log.
+      static unsigned long told[8];
+      bool known = false;
+      for (unsigned i = 0; i < 8 && told[i]; i++) known |= told[i] == cmd;
+      for (unsigned i = 0; !known && i < 8; i++) if (!told[i]) { told[i] = cmd; printf("COACHZ pdp: ioctl 0x%lx unsupported (unit %u; said once)\n", cmd, ifnet_unit(ifp)); break; }
       return EOPNOTSUPP;
+    }
   }
 }
 static errno_t bb_pdp_output(ifnet_t ifp, mbuf_t m)

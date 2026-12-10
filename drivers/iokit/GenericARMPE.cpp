@@ -417,6 +417,7 @@ GenericARMPE::start(IOService * provider)
 	MiniAppleKeyStoreStart();
 	MiniIONetworkStackStart();
 	MiniFairPlayStart();
+	MiniPPMStart();
 	MiniIOHIDResourceStart();
 	MiniIOReportStart();
 	registerWakeSettings();

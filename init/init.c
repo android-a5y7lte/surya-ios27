@@ -2849,6 +2849,66 @@ system_image_applications(void)
 }
 
 /*
+ * The baseband's Apple firmware folder (the unpacked Mav20 .bbfw of the iPhone 12: Info.plist, sbl1.mbn, qdsp6sw.mbn
+ * and the rest) where the baseband manager looks for it. Its boot module (BootControllerDAL::prepare) takes
+ * capabilities::radio::personalizedFirmwarePath, which is MSU's lookupPathForPersonalizedData:
+ * /private/preboot/<boot manifest hash>/usr/local/standalone/firmware/Baseband, and without that directory it gives
+ * the modem up ("modem boot up failure [Baseband Firmware Path Not Found]", boot state Dead) before it opens a
+ * channel. The hash is this unit's (the loader's identity, sysctl kern.bootobjectspath), so the folder can't be in
+ * the image: the firmware container's /baseband/Mav20 (or, until a container carries it, a copy put on the data
+ * volume as /private/var/hakios/baseband/Mav20) is bound there, on a memory filesystem over the empty
+ * /private/preboot of a Darwin root. Apple's files stay out of the repository and the image.
+ */
+static void
+system_image_baseband(void)
+{
+	static const char *const sources[] = { "/hakios/fw/baseband/Mav20", "/private/var/hakios/baseband/Mav20" };
+	static const char *const below[] = { "usr", "usr/local", "usr/local/standalone", "usr/local/standalone/firmware",
+		                             "usr/local/standalone/firmware/Baseband", "usr/local/standalone/firmware/Baseband/Mav20" };
+	char hash[128], path[512];
+	size_t len = sizeof(hash) - 1;
+	const char *from = NULL;
+	struct stat st, top;
+	int ok = 1;
+
+	for (unsigned i = 0; i < sizeof(sources) / sizeof(sources[0]) && from == NULL; i++) {
+		char info[256];
+
+		strcpy(info, join(sources[i], "/Info.plist", ""));
+		from = stat(info, &st) == 0 ? sources[i] : NULL;
+	}
+	if (stat("/sbin/launchd.darwin", &st) != 0 || from == NULL) {
+		return;
+	}
+	memset(hash, 0, sizeof(hash));
+	if (sysctlbyname("kern.bootobjectspath", hash, &len, NULL, 0) != 0 || hash[0] == 0 || strlen(hash) > 96) {
+		check(0, "the boot manifest hash for the baseband's firmware folder (kern.bootobjectspath)");
+		return;
+	}
+	/* (a memory filesystem on /private/preboot unless something is mounted there already: the RAM part of a boot
+	 * whose root is the system image on the flash) */
+	if (stat("/private/preboot", &st) == 0 && stat("/private", &top) == 0 && st.st_dev == top.st_dev) {
+		ok = mount("ramfs", "/private/preboot", 0, NULL) == 0;
+		if (!ok) {
+			printf("  ramfs on /private/preboot: %s\n", strerror(errno));
+		}
+	}
+	strcpy(path, join("/private/preboot/", hash, ""));
+	ok = ok && (mkdir(path, 0755) == 0 || errno == EEXIST);
+	for (unsigned i = 0; ok && i < sizeof(below) / sizeof(below[0]); i++) {
+		strcpy(path, join("/private/preboot/", hash, ""));
+		strcpy(path, join(path, "/", below[i]));
+		ok = mkdir(path, 0755) == 0 || errno == EEXIST;
+		if (!ok) {
+			printf("  mkdir %s: %s\n", path, strerror(errno));
+		}
+	}
+	ok = ok && bind_dir(from, path);
+	printf("  baseband firmware: %s\n", from);
+	check(ok, "the baseband's firmware folder at its personalized path (/private/preboot/<hash>/usr/local/standalone/firmware/Baseband/Mav20)");
+}
+
+/*
  * Launchd jobs added to a system image of ours without installing it again (4.3 GB through Android): launchd takes
  * its jobs from the cache in System/Library/xpc (launchd.plist), not from the LaunchDaemons directory, so this image's
  * /jobcache -- the installed image's xpc directory with the extra jobs in its cache (root26-darwin.sh, EXTRA_JOBS) --
@@ -2921,6 +2981,7 @@ main(int argc, char **argv, char **envp)
 	system_image_applications();
 	system_image_metal_stages();
 	system_image_jobcache();
+	system_image_baseband();
 	configure_inject();
 	configure_vnodes();
 	run_rc(in_image("/etc/rc"));

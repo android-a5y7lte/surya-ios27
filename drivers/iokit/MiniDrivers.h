@@ -19,6 +19,7 @@ void MiniIOMobileFramebufferStart(IOService * provider);
 void MiniAppleKeyStoreStart(void);
 void MiniIONetworkStackStart(void);
 void MiniFairPlayStart(void);
+void MiniPPMStart(void);         /* MiniPPM.cpp: ApplePPM, CPMS off */
 void MiniIOHIDResourceStart(void);
 void MiniIOReportStart(void);
 

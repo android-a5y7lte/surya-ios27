@@ -393,8 +393,6 @@ rm -f "$ENT"
 # sound of a timer depend on it. bluetoothd stays enabled: without it audiomxd asks for com.apple.bluetooth.xpc
 # thousands of times a second.
 # shellcheck disable=SC2086  # (JOBS is a list of labels)
-# (locationd must also be among EXTRA_JOBS below: the system image's own job cache was made before it was allowed,
-# and a job that is only in $J is no job to launchd -- the Location Services switch stayed off, 2026-12-10)
 # locationd is allowed out of mkjobs.py's DENY: without its job Location Services never start (the toggle in
 # Settings does nothing, no app gets a position), and mkimage26 only puts /usr/libexec/locationd (40 MB) in the
 # image when a job names it. Its Mach services stay on demand (--rest), so it runs only when an app asks.
@@ -416,33 +414,40 @@ done
 # software. Without the job its Mach services are unknown and their clients fail at once.
 # PerfPowerServices is refused by the kernel (its busy loop does not work here). Do not leave its
 # Mach services advertised: PLClientLogger's synchronous permission request otherwise waits forever.
-# EXTRA_JOBS: jobs that reach the phone in this (small) image, not in the installed system image, until that is made
-# again (4.3 GB through Android): launchd takes its jobs from the cache launchd_cache_loader hands it, not from the
-# LaunchDaemons directory (a union mount over that changed nothing), so /jobcache here is the installed image's
-# System/Library/xpc ($IOS/image-tree, which made it) with these jobs added to its launchd.plist; init's
-# system_image_jobcache binds it over the system's. (Not by launchd_unsecure_cache=PATH: with a path the loader
+for job in com.apple.ScreenTimeAgent com.apple.airplayd com.apple.PerfPowerServices; do
+	rm -f "$J/$job.plist" && echo "  no job $job"
+done
+# The job cache: launchd takes its jobs from the cache launchd_cache_loader hands it, not from the LaunchDaemons
+# directory (a union mount over that changed nothing), so /jobcache here is the installed image's System/Library/xpc
+# ($IOS/image-tree, which made it) with EVERY job of $J that its launchd.plist lacks added; init's
+# system_image_jobcache binds it over the system's. The image's cache was made once; each job allowed since (locationd,
+# lockdownd, ReportCrash and 15 more, 2026-12-10) was only in $J -- no job to launchd -- until named here by hand.
+# EXTRA_JOBS=LABELS limits the additions to those labels. (Not by launchd_unsecure_cache=PATH: with a path the loader
 # asks AMFI, which this kernel has not got, and the boot panics, "launchd_cache_loader exited: Unable to find AMFI".)
 rm -rf "$T/jobs-extra" "$T/jobcache"
 mkdir -p "$T/jobcache"
 cp -p "$IOS/image-tree/System/Library/xpc/"* "$T/jobcache/"
-python3 - "$IOS/image-tree/System/Library/xpc/launchd.plist" "$J" "$T/jobcache/launchd.plist" ${EXTRA_JOBS-com.apple.wifianalyticsd com.apple.duetexpertd com.apple.mobileassetd com.apple.locationd} <<'PY'
+python3 - "$IOS/image-tree/System/Library/xpc/launchd.plist" "$J" "$T/jobcache/launchd.plist" ${EXTRA_JOBS-} <<'PY'
 import os, plistlib, sys
-src, jobs, out, labels = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+src, jobs, out, only = sys.argv[1], sys.argv[2], sys.argv[3], set(sys.argv[4:])
 with open(src, 'rb') as f:
     cache = plistlib.load(f)
-for label in labels:
-    path = os.path.join(jobs, label + '.plist')
-    if os.path.exists(path):
-        with open(path, 'rb') as f:
-            cache['LaunchDaemons']['/System/Library/LaunchDaemons/' + label + '.plist'] = plistlib.load(f)
-        print('  extra job', label)
+have = {job.get('Label') for job in cache['LaunchDaemons'].values()}
+added = []
+for name in sorted(os.listdir(jobs)):
+    if not name.endswith('.plist'):
+        continue
+    with open(os.path.join(jobs, name), 'rb') as f:
+        job = plistlib.load(f)
+    label = job.get('Label')
+    if label in have or (only and label not in only) or label in ('demo', 'varsave') or not label.startswith('com.apple.'):
+        continue
+    cache['LaunchDaemons']['/System/Library/LaunchDaemons/' + name] = job
+    added.append(label)
 with open(out, 'wb') as f:
     plistlib.dump(cache, f, fmt=plistlib.FMT_BINARY)
-print('  job cache:', len(cache['LaunchDaemons']), 'jobs')
+print('  job cache:', len(cache['LaunchDaemons']), 'jobs;', len(added), 'from $J:', ' '.join(l[10:] for l in added))
 PY
-for job in com.apple.ScreenTimeAgent com.apple.airplayd com.apple.PerfPowerServices; do
-	rm -f "$J/$job.plist" && echo "  no job $job"
-done
 # BlueTool: Apple's drives Apple's and Broadcom's chips and never answers bluetoothd's "boot" here ("BlueTool timed out
 # running boot script!", the stack never started); the kernel has started the controller already (bt=2), and
 # /hakios/bin/hakios-bluetool says so. At load and kept alive: bluetoothd asks early.

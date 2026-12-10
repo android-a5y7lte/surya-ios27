@@ -535,6 +535,95 @@ ipa_fw_start(void)
 	return true;
 }
 
+/*
+ * GSI 2.2 (IPA v4.2's) has the application processor allocate the modem's GSI channels for it: Android's ipa3_post_init
+ * calls ipa3_alloc_gsi_channel() for GSI_VER_2_2 alone, a generic EE command ALLOC_CHANNEL per endpoint (gsi.c
+ * gsi_alloc_channel_ee), before the modem starts; mainline does the same for v4.2. Without it the modem's IPA driver
+ * asserted "Failed to initialize GSI channel: CHID 1 errval 6" (GSI_STATUS_INVALID_PARAMS) and restarted (2026-12-10).
+ * The modem's channels on the 4a's IPA_4_2 table (ipa_utils.c, IPA_EE_Q6): 0 WAN_PROD, 1 CMD_PROD, 2 WAN_CONS,
+ * 3 LAN_CONS, 4 LTE_WIFI_AGGR_CONS. Registers of EE 0 in gsi_reg_v1.h's map (sunfish_defconfig has no
+ * CONFIG_GSI_REGISTER_VERSION_2: v2's 0x12000 offsets read nonsense here); polled, done when GP_INT1 is set.
+ */
+#define GSI_PA                  0x01e04000u
+#define GSI_STATUS              0x1f000         /* bit 0: enabled */
+#define GSI_GENERIC_CMD         0x1f018         /* opcode 4:0, channel 9:5, ee 13:10 */
+#define GSI_GLOB_IRQ_STTS       0x1f100
+#define GSI_GLOB_IRQ_EN         0x1f108
+#define GSI_GLOB_IRQ_CLR        0x1f110
+#define GSI_SCRATCH_0           0x1f400         /* generic command result 7:5, 1 success */
+#define GSI_TYPE_IRQ_MSK        0x1f088         /* bit 2: GLOB_EE */
+#define GSI_INTSET              0x1f180         /* 0 MSI (the reset value), 1 IRQ */
+#define GSI_MSI_BASE_LSB        0x1f188
+#define GSI_MSI_BASE_MSB        0x1f18c
+#define GSI_TYPE_GLOB_EE        0x4u
+#define GSI_GP_INT1             0x2u
+#define GSI_ALLOC_CHANNEL       2u
+#define GSI_EE_MODEM            1u
+static const uint8_t ipa_modem_channels[] = { 0, 1, 2, 3, 4 };
+
+static void
+ipa_gsi_alloc_modem_channels(uint32_t step)
+{
+	volatile uint32_t *gsi = (volatile uint32_t *)ml_io_map_unmappable(GSI_PA + 0x1f000, 0x1000, WIMG_IO);
+	uint32_t status = 0, en, type, waited = 0;
+
+	if (gsi == NULL) {
+		return;
+	}
+#define GSI_REG(off) gsi[((off) - 0x1f000) / 4]
+	/* (TrustZone's start of ipa_fws enables the GSI -- Android's PIL path never writes GSI_CFG -- not necessarily by the
+	 * time it returns: waited for, up to a second) */
+	for (; waited < 1000; waited += 5) {
+		if ((status = GSI_REG(GSI_STATUS)) & 1) {
+			break;
+		}
+		delay_for_interval(5, NSEC_PER_MSEC);
+	}
+	hakios_say("mpss: ipa: GSI status %#x after %u ms\n", status, waited);
+	if (!(status & 1)) {
+		hakios_say("mpss: ipa: GSI not enabled: the modem's channels not allocated\n");
+		return;
+	}
+	if (step < 2) {
+		hakios_say("mpss: ipa: modem_ipa_gsi=1: the channels left alone\n");
+		return;
+	}
+	/* gsi_register_device's first writes: interrupts as a wired IRQ, no MSI address. Left at MSI (the reset value) the
+	 * command's completion became a write to physical address 0 and the chip stalled into a watchdog reset (2026-12-10) */
+	GSI_REG(GSI_INTSET) = 1;
+	GSI_REG(GSI_MSI_BASE_LSB) = 0;
+	GSI_REG(GSI_MSI_BASE_MSB) = 0;
+	type = GSI_REG(GSI_TYPE_IRQ_MSK);
+	GSI_REG(GSI_TYPE_IRQ_MSK) = type | GSI_TYPE_GLOB_EE;
+	en = GSI_REG(GSI_GLOB_IRQ_EN);
+	GSI_REG(GSI_GLOB_IRQ_EN) = en | GSI_GP_INT1;
+	for (unsigned i = 0; i < sizeof(ipa_modem_channels); i++) {
+		uint32_t ch = ipa_modem_channels[i], code;
+		uint64_t deadline;
+		bool done = false;
+
+		GSI_REG(GSI_GLOB_IRQ_CLR) = GSI_GP_INT1;
+		GSI_REG(GSI_SCRATCH_0) = GSI_REG(GSI_SCRATCH_0) & ~(7u << 5);
+		__asm__ volatile ("dsb sy" ::: "memory");
+		GSI_REG(GSI_GENERIC_CMD) = GSI_ALLOC_CHANNEL | ch << 5 | GSI_EE_MODEM << 10;
+		clock_interval_to_deadline(100, NSEC_PER_MSEC, &deadline);
+		while (mach_absolute_time() < deadline) {
+			if (GSI_REG(GSI_GLOB_IRQ_STTS) & GSI_GP_INT1) {
+				done = true;
+				break;
+			}
+			delay_for_interval(100, NSEC_PER_USEC);
+		}
+		code = (GSI_REG(GSI_SCRATCH_0) >> 5) & 7;
+		GSI_REG(GSI_GLOB_IRQ_CLR) = GSI_GP_INT1;
+		hakios_say("mpss: ipa: the modem's GSI channel %u: %s (code %u: 1 success, 5 bad index, 7 out of resources)\n", ch,
+		    !done ? "NO ANSWER" : code == 1 ? "allocated" : "REFUSED", code);
+	}
+	GSI_REG(GSI_GLOB_IRQ_EN) = en;
+	GSI_REG(GSI_TYPE_IRQ_MSK) = type;
+#undef GSI_REG
+}
+
 static bool
 mpss_start(void)
 {
@@ -652,6 +741,16 @@ skip_shutdown:
 	/* (once a boot: TrustZone keeps the IPA's firmware running across the modem's restarts) */
 	if (g_ipa != 0 && !g_ipa_fw && (g_ipa_clock || ipa_power())) {
 		(void)ipa_fw_start();
+	}
+	/* modem_ipa_gsi: 0 leaves the GSI alone, 1 only reads its status, 2 (default) allocates the modem's channels too
+	 * (a split while it is new: the first v1-map run ended in a watchdog reset with no log) */
+	if (g_ipa_fw) {
+		uint32_t gsi_step = 2;
+
+		PE_parse_boot_argn("modem_ipa_gsi", &gsi_step, sizeof(gsi_step));
+		if (gsi_step != 0) {
+			ipa_gsi_alloc_modem_channels(gsi_step);
+		}
 	}
 	memcpy((void *)(page + 2 * PAGE_SIZE), mdt, (size_t)mdt_size);
 	if (scm("to take the modem's header", SCM_64 | SCM_SIP | SCM_PAS_INIT_IMAGE, SCM_VALUE_AND_BUFFER, PAS_MODEM,
@@ -8426,7 +8525,11 @@ ipa_qmi(bool client, uint32_t node, uint32_t port, const uint8_t *p, uint32_t le
 	} else {
 		uint8_t rsp[32];
 		size_t n;
-		bool known = m.type == CI_QMI_REQUEST && (m.id == CI_INDICATION_REGISTER || m.id == CI_DRIVER_INIT_COMPLETE);
+		/* (and what else the modem asks the AP's server after the handshake, answered success as Android's
+		 * ipa_qmi_service.c does: 0x23 INSTALL_FILTER_RULE -- its uplink rules, for tethering, which is not here; the
+		 * optional rule-id echo left out --, 0x24 FILTER_INSTALLED_NOTIF, 0x27 IPA_CONFIG) */
+		bool known = m.type == CI_QMI_REQUEST && (m.id == CI_INDICATION_REGISTER || m.id == CI_DRIVER_INIT_COMPLETE ||
+		    m.id == 0x23 || m.id == 0x24 || m.id == 0x27);
 
 		hakios_say("mpss: ipa: the modem asks %#x (type %u)%s\n", m.id, m.type, known ? "" : ": not handled");
 		if (!known) {
@@ -8442,7 +8545,7 @@ ipa_qmi(bool client, uint32_t node, uint32_t port, const uint8_t *p, uint32_t le
 		}
 		if (m.id == CI_INDICATION_REGISTER) {
 			ci_on_indication_register_answered(&g_ipa_hs);
-		} else {
+		} else if (m.id == CI_DRIVER_INIT_COMPLETE) {
 			ci_on_driver_init_complete_answered(&g_ipa_hs);
 		}
 	}

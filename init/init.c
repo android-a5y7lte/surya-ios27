@@ -2857,7 +2857,8 @@ system_image_applications(void)
  * channel. The hash is this unit's (the loader's identity, sysctl kern.bootobjectspath), so the folder can't be in
  * the image: the firmware container's /baseband/Mav20 (or, until a container carries it, a copy put on the data
  * volume as /private/var/hakios/baseband/Mav20) is bound there, on a memory filesystem over the empty
- * /private/preboot of a Darwin root. Apple's files stay out of the repository and the image.
+ * /private/preboot of a Darwin root, with boot-arg baseband=1 (the cellular bridge) only. Apple's files stay out of
+ * the repository and the image.
  */
 static void
 system_image_baseband(void)
@@ -2877,7 +2878,9 @@ system_image_baseband(void)
 		strcpy(info, join(sources[i], "/Info.plist", ""));
 		from = stat(info, &st) == 0 ? sources[i] : NULL;
 	}
-	if (stat("/sbin/launchd.darwin", &st) != 0 || from == NULL) {
+	const char *bb = boot_arg("baseband");
+
+	if (stat("/sbin/launchd.darwin", &st) != 0 || from == NULL || bb == NULL || strcmp(bb, "0") == 0) {
 		return;
 	}
 	memset(hash, 0, sizeof(hash));
@@ -2905,6 +2908,35 @@ system_image_baseband(void)
 	}
 	ok = ok && bind_dir(from, path);
 	printf("  baseband firmware: %s\n", from);
+	/*
+	 * The AP ticket where MSU says it is (/private/preboot/<hash>/System/Library/Caches/apticket.der): BBUpdater's
+	 * second stage gives its digest to libFDR for the modem's factory calibration and stops when the file can't be
+	 * read ("APTicket FileDataSource class init failed", kBBUReturnAPTicketFileInitFailed, ABM: "output did not return
+	 * done"). There is no Apple ticket for this phone: an empty DER sequence. libFDR finds it untrusted and finds no
+	 * calibration, which BBUpdater ignores for a modem that reads as unfused (the bridge's BHI registers).
+	 */
+	if (ok) {
+		static const char *const caches[] = { "System", "System/Library", "System/Library/Caches" };
+		static const unsigned char empty_sequence[2] = { 0x30, 0x00 };
+
+		for (unsigned i = 0; ok && i < sizeof(caches) / sizeof(caches[0]); i++) {
+			strcpy(path, join("/private/preboot/", hash, "/"));
+			strcpy(path, join(path, caches[i], ""));
+			ok = mkdir(path, 0755) == 0 || errno == EEXIST;
+		}
+		strcpy(path, join("/private/preboot/", hash, "/System/Library/Caches/apticket.der"));
+		if (ok && stat(path, &st) != 0) {
+			int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+			ok = fd >= 0 && write(fd, empty_sequence, sizeof(empty_sequence)) == (ssize_t)sizeof(empty_sequence);
+			if (fd >= 0) {
+				close(fd);
+			}
+		}
+		if (!ok) {
+			printf("  the AP ticket's place %s: %s\n", path, strerror(errno));
+		}
+	}
 	check(ok, "the baseband's firmware folder at its personalized path (/private/preboot/<hash>/usr/local/standalone/firmware/Baseband/Mav20)");
 }
 

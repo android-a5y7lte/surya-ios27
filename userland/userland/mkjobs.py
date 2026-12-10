@@ -239,7 +239,11 @@ if DARWIN_VERSION and int(DARWIN_VERSION.group(1)) >= 26:
     # com.apple.BTAudioHALPlugin.xpc some 16000 times a second, all session long, and the home screen crawled;
     # syncdefaultsd out again: 32 crashes in four minutes; osanalyticshelper, out with it for 39, is back:
     # its crashes were its activities' criteria, which --rest stripped -- see below)
-    DENY = ('watchdog', 'CommCenter', 'wifi', 'WiFi', 'BTServer', 'softwareupdate', 'backupd',
+    # (CommCenter is allowed on 26+: iOS 27's runs from boot, pid unchanged and no crash across three sessions on the
+    # 4a, 2026-12-10, in its no-baseband mode (MobileGestalt HasBaseband false). It answers commcenter.xpc, which
+    # SpringBoard's SBTelephonyManager otherwise retried ~1/s, resetting the idle timer each time. 16.5's crash-loop
+    # above does not happen here.)
+    DENY = ('watchdog', 'wifi', 'WiFi', 'BTServer', 'softwareupdate', 'backupd',
             'nfcd', 'biometrickitd', 'pearld', 'obliterat', 'storage_mounter', 'com.apple.fud', 'sepd', 'seputil',
             # (the cameras' hardware daemons; iOS 27's cameracaptured -- the capture stack and the flashlight's
             # server, mediaserverd's part on 16.5 -- is let through: ios/userland/inject_capture.c)

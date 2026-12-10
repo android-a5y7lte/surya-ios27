@@ -96,6 +96,9 @@ static void ew_if_create(void);
 #define SCM_PAS_MEM_SETUP       SCM_CALL(2, 2)
 #define SCM_PAS_AUTH_AND_RESET  SCM_CALL(2, 5)
 static bool aop_send(const char *msg);
+struct smem_partition_header;
+static bool sweet_smem_find_part(uint16_t host0, uint16_t host1, uint64_t *out_phys, uint32_t *out_size);
+static void *sweet_smem_alloc_entry(struct smem_partition_header *phdr, uint32_t part_size, uint16_t item, uint32_t size);
 
 /* true once TrustZone has started the modem: the audio DSP, which shares its rails and the always-on processor's mailboxes, starts after it (sm7150_adsp.c) */
 volatile bool hakios_mpss_started;
@@ -625,6 +628,56 @@ ipa_gsi_alloc_modem_channels(uint32_t step)
 #undef GSI_REG
 }
 
+/*
+ * Google's Pixels: before the modem starts, the AP leaves the board's identity in SMEM item 134 (SMEM_ID_VENDOR0, the
+ * global partition), 16 words: version 0, -, hardware major and minor revision, subtype, platform, -, FTM magic, EFS
+ * magic, modem flag, DSDS magic, -. Google's modemsmem driver writes it (drivers/soc/qcom/modemsmem, the 4a's DT node
+ * "modemsmem"); the modem picks its RF configuration by it. Without it the 4a's modem read its NV (the IMEI was there)
+ * but came up with no RF band at all and went OFFLINE (2026-12-10). The values are what Android's driver wrote on this
+ * phone (sysfs modem_smem): major 0xe, minor 0x28, subtype 2, platform 5, flags 0 -- a normal boot, one SIM. Only on the
+ * 4a: the item is Google's, sweet's modem has none. Overridable, for another 4a revision: modem_board=0xMMmmSSPP.
+ */
+static void
+mpss_google_board_info(void)
+{
+	const struct hakios_board *this_board = hakios_board();
+	uint64_t phys = 0;
+	uint32_t part_size = 0, board = 0x0e280205;
+	volatile struct smem_partition_header *global;
+	volatile uint32_t *info;
+
+	if (this_board == NULL || strcmp(this_board->name, "sunfish") != 0) {        /* the board the loader named */
+		return;
+	}
+	PE_parse_boot_argn("modem_board", &board, sizeof(board));
+	if (!sweet_smem_find_part(0xfffe, 0xfffe, &phys, &part_size) || part_size == 0) {
+		hakios_say("mpss: no global SMEM partition: the board's identity (item 134) not given\n");
+		return;
+	}
+	/* (the partition is not page aligned with 16 KiB pages: the span mapped is, or unmapping it panics in pmap) */
+	uint64_t base = trunc_page_64(phys), span = round_page_64(phys + part_size) - base;
+	vm_offset_t window = ml_io_map_unmappable(base, span, WIMG_WCOMB);
+
+	if (window == 0) {
+		return;
+	}
+	global = (volatile struct smem_partition_header *)(window + (phys - base));
+	info = (volatile uint32_t *)sweet_smem_alloc_entry((struct smem_partition_header *)(uintptr_t)global, part_size, 134, 64);
+	if (info != NULL) {
+		for (int i = 0; i < 16; i++) {
+			info[i] = 0;
+		}
+		info[2] = board >> 24;                  /* major */
+		info[3] = (board >> 16) & 0xff;         /* minor */
+		info[4] = (board >> 8) & 0xff;          /* subtype */
+		info[5] = board & 0xff;                 /* platform */
+		__asm__ volatile ("dsb sy" ::: "memory");
+	}
+	hakios_say("mpss: the board's identity for the modem (SMEM 134): %s, hw %u.%u subtype %u platform %u\n",
+	    info ? "given" : "NOT given", board >> 24, (board >> 16) & 0xff, (board >> 8) & 0xff, board & 0xff);
+	ml_io_unmap(window, span);
+}
+
 static bool
 mpss_start(void)
 {
@@ -802,6 +855,7 @@ skip_shutdown:
 	__asm__ volatile ("dsb sy" ::: "memory");
 	note("[%u segments copied, first word after %#llx]", loaded, mpss_first_word());
 	hakios_say("mpss: rmtfs memory shared with the modem: %s\n", mpss_assign_rmtfs() ? "yes" : "NO");
+	mpss_google_board_info();
 	/* The 4a's pil_modem has qcom,signal-aop: Linux's PIL tells the AOP the modem's image is loading before it starts
 	 * it (and off when it stops), as this tree's ADSP driver and redwood's mpss.c already do. Without it the modem
 	 * booted with its NV read (IMEI there) but no RF band at all (DMS band capabilities 0) and went OFFLINE
@@ -8572,7 +8626,12 @@ sweet_dms_handle(const uint8_t *p, uint32_t len)
 		 * 2 PRI version incompatible, 3 device memory full; TLV 0x11: the hardware restricts the mode */
 		hakios_say("mpss: DMS: the cellular radio's operating mode is %u (0 online, 1 low power, 3 offline, 6 persistent low power), "
 		    "offline reason %#x, hw restricted %u, result %u error %u\n", mode, reason, restricted, result, error);
-		if ((result != 0 || mode == 5) && g_modem_online && g_dms_get_tries < 60) {
+		if (result == 0 && mode == 5 && g_modem_online && g_dms_get_tries >= 3 && !g_dms_detour) {
+			/* SHUTTING DOWN is where a modem with its RF up waits for the host (stock qcril sends LOW POWER a few
+			 * seconds into it, and ONLINE after): LOW POWER now, ONLINE two seconds after it is set */
+			g_dms_detour = 1;
+			sweet_dms_set_mode(1, 4);
+		} else if ((result != 0 || mode == 5) && g_modem_online && g_dms_get_tries < 60) {
 			/* not answered yet, or still SHUTTING DOWN (5 refuses LOW POWER too, 0x3c): read again in a second */
 			g_dms_get_tries++;
 			g_dms_get_again_at = 1;

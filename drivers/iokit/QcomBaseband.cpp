@@ -669,6 +669,13 @@ static void bb_host_write(uint32_t channel, const uint8_t *data, uint32_t len)
       if (bb_trace_on() && n != 0 && n != CBQ_JOINED && r.service == 3u && r.len >= 5u &&
           (uint32_t)(data[CBQ_HDR + 3] | data[CBQ_HDR + 4] << 8) == 0x73u)
         printf("COACHZ qmi: shared NAS 0x73 went from port 0x%x\n", shared.local_port);
+      // HakiOS: a Bind Subscription (coachz_bb_qmux.h): its TLVs and the modem client it went to (with baseband_trace; a few a boot)
+      if (bb_trace_on() && r.len >= 5u && cbq_bind_message(r.service, (uint32_t)(data[CBQ_HDR + 3] | data[CBQ_HDR + 4] << 8))) {
+        char hex[3 * 12 + 1] = "";
+        for (uint32_t i = 5, o = 0; i < r.len && i < 17u; i++, o += 3) snprintf(hex + o, sizeof hex - o, "%02x ", data[CBQ_HDR + i]);
+        printf("COACHZ qmi: BIND svc %u cid %u [%s] -> %s port 0x%x t %u\n", r.service, r.cid, hex,
+               n == CBQ_JOINED ? "joined" : n ? "shared" : "own", shared.local_port, bb_now_ms());
+      }
     }
     break;
   case CBQ_PRIVATE: {
@@ -1384,6 +1391,19 @@ extern "C" int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32
       const uint8_t *b = static_cast<const uint8_t *>(body);
       printf("COACHZ qmi: shared port %u: answer msg 0x%x txn %u matches no request (%u lost so far) t %u\n", dst_port,
              (uint32_t)(b[3] | b[4] << 8), (uint32_t)(b[1] | b[2] << 8), bb_qmux.txn_lost, bb_now_ms());
+    }
+    // HakiOS: a request already named UNANSWERED that is answered after all: how late (with baseband_trace; once per txn)
+    if (n != 0 && bb_trace_on() && size >= 7u) {
+      const uint8_t *b = static_cast<const uint8_t *>(body);
+      const uint32_t modem_txn = (uint32_t)(b[1] | b[2] << 8), shared = dst_port - CBQ_SHARED_BASE;
+      for (uint32_t i = 0; i < CBQ_TXNS; i++) {
+        const struct cbq_txn *t = &bb_qmux.txn[i];
+        if (t->used && bb_txn_said[i] == 1 && t->shared == shared && t->modem_txn == modem_txn) {
+          bb_txn_said[i] = 2;
+          printf("COACHZ qmi: LATE answer shared %u msg 0x%x modem txn %u after %u ms (t %u)\n", shared,
+                 (uint32_t)(b[3] | b[4] << 8), modem_txn, bb_now_ms() - bb_txn_ms[i], bb_now_ms());
+        }
+      }
     }
     for (uint32_t i = 0; i < n; i++) {
       memcpy(bb_share, body, size);

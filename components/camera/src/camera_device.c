@@ -41,12 +41,14 @@
 #include <fcntl.h>
 #include <mach/mach_time.h>
 #include <os/log.h>
+#include <malloc/malloc.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/sysctl.h>
 #include <time.h>
 #include <unistd.h>
 #include "camera_isp.h"
@@ -444,6 +446,7 @@ struct output {
 	CVPixelBufferRef held[HELD];            /* the pictures given last, kept from the pool (see deliver) */
 	unsigned        held_next;
 	bool            said_pool;
+	bool            said_dead;              /* (handler_alive) */
 	bool            said_lock;
 };
 
@@ -500,7 +503,8 @@ static const struct camera {
 	    { 4224, 2384, 60, true, 2304, 1296, 4224, 2376 },
 	    /* "Video-4by3-Low-Resolution" (640x480, 480x360, 352x288, 192x144, 1024x768: the 640x480, Medium,
 	       352x288 and Low presets) */
-	    { 4224, 3176, 120, false, 1440, 1080, 4032, 3024 } }, 0x0503, 2.0 },  /* N104's DefaultSensorIDs; the ultra-wide's 0.5x */
+	    { 4224, 3176, 120, false, 1440, 1080, 4032, 3024 } }, 0x0503, 1.0 },  /* N104's DefaultSensorIDs; a wide camera alone
+	    (inject_capture.c gives cameracaptured no dual wide one: 1x is this camera's own picture) */
 	{ true, "Front Camera", "com.apple.avfoundation.avcapturedevice.built-in_video:1", 2.71, 2.2, 1.0, 70.0,
 	  { { 4032, 3024, 30, true, 0, 0, 4032, 3024 }, { 4032, 3024, 30, true, 2112, 1584, 4032, 2268 },
 	    { 4032, 2272, 30, true, 0, 0, 4032, 2268 },
@@ -513,6 +517,19 @@ static const struct camera {
 	  { { 3088, 2320, 30 }, { 3840, 2160, 30 } } },        /* "Photo", "Video-30" */
 #endif
 };
+
+/* whether this device has a camera of NAME ("Back Camera", "Front Camera": its NonLocalizedName), for inject_capture.c's
+ * list of the capture sources (the identity's AVCaptureSession.plist names cameras this phone has not got) */
+bool
+hakios_camera_named(const char *name)
+{
+	for (unsigned i = 0; i < sizeof(cameras) / sizeof(cameras[0]); i++) {
+		if (strcmp(cameras[i].name, name) == 0) {
+			return true;
+		}
+	}
+	return false;
+}
 
 /* the kernel's sensor whose frames a camera shows: the board's; a phone with no front camera gives the back one's */
 static uint32_t
@@ -863,6 +880,7 @@ stream_set_property(CMBaseObjectRef o, CFStringRef key, CFTypeRef value)
 					CFRelease(out->handler);
 				}
 				out->handler = h != NULL ? (void *)CFRetain(h) : NULL;
+				say("%s: handler %p (stream %p)", out->name, out->handler, (void *)s);
 			}
 		}
 		free(keys);
@@ -1041,6 +1059,53 @@ output_buffer(struct output *out)
 }
 
 typedef void (^pixel_buffer_handler)(CVPixelBufferRef, CMTime);
+
+/*
+ * Whether the output's handler is still a live block (lock held). cameracaptured crashed twice jumping through a handler
+ * whose memory a CF object had taken (11.12: the frame worker, an __NSCFType where the block's invoke was). Until where it
+ * is freed is found, a dead one is said and not called.
+ */
+/* boot-arg cam_trace (a diagnostic, off by default): each frame said for 90 frames after a photograph */
+static bool
+trace_wanted(void)
+{
+	static int wanted = -1;
+
+	if (wanted < 0) {
+		char args[1024] = { 0 };
+		size_t size = sizeof(args) - 1;
+
+		wanted = sysctlbyname("kern.bootargs", args, &size, NULL, 0) == 0 && strstr(args, "cam_trace") != NULL;
+	}
+	return wanted != 0;
+}
+
+static bool
+handler_alive(struct output *out)
+{
+	if (out->handler == NULL) {
+		return false;
+	}
+	static void *malloc_block, *global_block;
+	extern void *objc_getClass(const char *);
+	extern void *object_getClass(const void *);
+
+	if (malloc_block == NULL) {
+		malloc_block = objc_getClass("__NSMallocBlock__");
+		global_block = objc_getClass("__NSGlobalBlock__");
+	}
+	if (global_block != NULL && object_getClass(out->handler) == global_block) {
+		return true;    /* (a block of the image itself: the graph's do-nothing handler once it has stopped) */
+	}
+	if (malloc_size(out->handler) == 0 || (malloc_block != NULL && object_getClass(out->handler) != malloc_block)) {
+		if (!out->said_dead) {
+			out->said_dead = true;
+			say("%s: the handler %p is not a live allocation any more: frames not given", out->name, out->handler);
+		}
+		return false;
+	}
+	return true;
+}
 
 static void
 let_go(struct output *out)
@@ -1243,11 +1308,10 @@ deliver(struct stream *s, struct output *out, const struct isp *isp, const struc
 
 	if (lock != NULL) {
 		pthread_mutex_lock(lock);
-		if (s->graph_running && out->handler != NULL) {
+		if (s->graph_running && handler_alive(out)) {
 			((pixel_buffer_handler)out->handler)(pb, pts);
 		}
-		pthread_mutex_unlock(lock);
-	} else {
+	} else if (handler_alive(out)) {
 		((pixel_buffer_handler)out->handler)(pb, pts);
 	}
 	/*
@@ -1255,7 +1319,8 @@ deliver(struct stream *s, struct output *out, const struct isp *isp, const struc
 	 * would otherwise hand a buffer straight back -- the graph lets go of it as soon as it has passed
 	 * it on -- while it is still on its way to the screen (the preview sink, Camera.app's image queue,
 	 * the window server copying it), and the next frame drawn into it showed as bands of two frames,
-	 * torn across. Kept, they make the pool take others. (One kept was not enough.)
+	 * torn across. Kept, they make the pool take others. (One kept was not enough.) Under the lock, as a
+	 * stop lets them go under it (let_go).
 	 */
 	if (strcmp(out->name, "StillImage") != 0) {
 		if (out->held[out->held_next] != NULL) {
@@ -1265,6 +1330,9 @@ deliver(struct stream *s, struct output *out, const struct isp *isp, const struc
 		out->held_next = (out->held_next + 1) % HELD;
 	} else {
 		CVPixelBufferRelease(pb);
+	}
+	if (lock != NULL) {
+		pthread_mutex_unlock(lock);
 	}
 	if (out->delivered++ == 0) {
 		say("%s: the first picture given (%ux%u %c%c%c%c)", out->name, width, height, pf >> 24, pf >> 16 & 255,
@@ -1830,13 +1898,21 @@ worker(void *context)
 					still = false;
 				}
 			} else {
-				deliver(s, out, &isp, f, raw, metadata, NULL, QOS_CLASS_USER_INTERACTIVE);
+				/*
+				 * (the moving picture drawn without the stream's lock: deliver takes it for the pool and the
+				 * handler alone. Held across the drawing, some 120 ms a frame on this phone, the lock was this
+				 * thread's nearly all the time, and a photograph's job on its utility queue waited for it
+				 * for good: Camera.app's shutter, and nothing in Photos, 11.12)
+				 */
+				pthread_mutex_unlock(&s->lock);
+				deliver(s, out, &isp, f, raw, metadata, &s->lock, QOS_CLASS_USER_INTERACTIVE);
+				pthread_mutex_lock(&s->lock);
 			}
 			t_out[i] += mach_absolute_time() - d0;
 			n_out[i]++;
 			if (still) {
 				s->stills_wanted--;
-				trace_frames = 90;
+				trace_frames = trace_wanted() ? 90 : 0;
 				trace_from = mach_absolute_time();
 			}
 		}
@@ -1981,8 +2057,12 @@ stream_stop_locked(CMBaseObjectRef o)
 
 	say("stream: stop (%llu frames, %llu pictures given)", (unsigned long long)s->frames,
 	    (unsigned long long)s->out[0].delivered);
-	/* (a photograph still being made gets its buffer and handler as it was asked for, at most a second's wait) */
-	for (int waited = 0; __atomic_load_n(&s->stills_pending, __ATOMIC_ACQUIRE) != 0 && waited < 1000; waited++) {
+	/*
+	 * (a photograph still being made gets its buffer and handler as it was asked for, at most 5 s: one is made in 1-3 s
+	 * on its utility queue beside the preview, and with a second's wait the one taken just before Camera.app was left
+	 * was dropped, and never reached Photos, 11.12. The job does not wait on the graph that is stopping.)
+	 */
+	for (int waited = 0; __atomic_load_n(&s->stills_pending, __ATOMIC_ACQUIRE) != 0 && waited < 5000; waited++) {
 		usleep(1000);
 	}
 	pthread_mutex_lock(&s->lock);

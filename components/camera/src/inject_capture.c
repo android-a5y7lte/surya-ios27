@@ -38,6 +38,7 @@
  */
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreMedia/CoreMedia.h>
+#include <CoreVideo/CoreVideo.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <mach-o/dyld.h>
@@ -337,6 +338,45 @@ vendor_factory(Class self, SEL selector, void *create)
 }
 
 /*
+ * The capture sources, as the identity's AVCaptureSession.plist lists them (CMCapture.framework/N104): an iPhone 11's
+ * wide camera, its ultra wide, the two as a "Back Dual Wide Camera", its front camera, the front infrared and
+ * TrueDepth ones, and the microphone. The phone here has the cameras camera_device.c makes streams of, and no others:
+ * with the dual wide one in the list Camera.app opened it, cameracaptured asked the device for PortTypeBackSuperWide
+ * at every start ("unable to find a stream"), the app offered 0.5x, and its 1x was a zoom of 2 on the one sensor.
+ * Kept: every source that is not a camera, and every camera whose name is one of ours.
+ */
+extern bool hakios_camera_named(const char *name);
+
+typedef id (*backings_init_fn)(id, SEL, id, id);
+static backings_init_fn original_backings_init;
+
+static id
+backings_init(id self, SEL selector, id dictionaries, id settings)
+{
+	Class mutable_array = objc_getClass("NSMutableArray");
+	id kept = ((id (*)(Class, SEL))objc_msgSend)(mutable_array, sel_registerName("array"));
+	id key_name = (id)CFSTR("uniqueName"), key_media = (id)CFSTR("mediaType");
+	unsigned long n = dictionaries != nil ? ((unsigned long (*)(id, SEL))objc_msgSend)(dictionaries, sel_registerName("count")) : 0;
+	unsigned dropped = 0;
+
+	for (unsigned long i = 0; i < n; i++) {
+		id d = ((id (*)(id, SEL, unsigned long))objc_msgSend)(dictionaries, sel_registerName("objectAtIndex:"), i);
+		id media = ((id (*)(id, SEL, id))objc_msgSend)(d, sel_registerName("objectForKey:"), key_media);
+		id name = ((id (*)(id, SEL, id))objc_msgSend)(d, sel_registerName("objectForKey:"), key_name);
+		const char *c = name != nil ? ((const char *(*)(id, SEL))objc_msgSend)(name, sel_registerName("UTF8String")) : NULL;
+		bool camera = media != nil && CFEqual((CFTypeRef)media, CFSTR("vide"));
+
+		if (camera && (c == NULL || !hakios_camera_named(c))) {
+			say("hakios: cameracaptured: capture source \"%s\" left out: no such camera here\n", c != NULL ? c : "?");
+			dropped++;
+			continue;
+		}
+		((void (*)(id, SEL, id))objc_msgSend)(kept, sel_registerName("addObject:"), d);
+	}
+	return original_backings_init(self, selector, n != 0 && dropped != 0 ? kept : dictionaries, settings);
+}
+
+/*
  * Video stabilization, of which this hardware has none: the capture graph's VIS pipeline needs the ISP's
  * processing session, and without it the graph is torn down -- the preview too. 0 is "none", in the
  * method the stack computes it by and in the type the application's configuration brings.
@@ -560,6 +600,10 @@ camera_init(void)
 	 * camera's buffer is passed on as it is; the Preview Scaler after it makes it the preview's size.
 	 */
 	replace("BWPreviewStitcherNode", "renderSampleBuffer:forInput:", "v@:^{}@", (IMP)gnr_render, NULL);
+	if (replace("FigCaptureSourceBackingsProvider", "initWithSourceInfoDictionaries:commonSettings:", "@@:@@", (IMP)backings_init,
+	    &was)) {
+		original_backings_init = (backings_init_fn)was;
+	}
 	if (replace("BWNodeOutput", "emitSampleBuffer:", "v@:^{}", (IMP)emit_sample_buffer, &was)) {
 		original_emit = (emit_fn)was;
 	}
@@ -573,8 +617,8 @@ camera_init(void)
 /*
  * The Preview Scaler (a BWPixelTransferNode of the preview sink, crop mode 1) crops each buffer to the rect in its
  * metadata ("FinalCropRect"), which the preview stitcher wrote NaN (its camera information has no base zoom factor
- * here): the transfer from a NaN rect is -21774 and the preview stays dark. In crop mode 0 the node takes the whole
- * buffer: the preview is the camera's picture as it is, its overscan included, but a picture.
+ * here): the transfer from a NaN rect was -21774 and the preview stayed dark. Crop mode 0 (the whole buffer) made a
+ * picture, squeezed into the screen's shape; the stitcher is passed by and the rect is now ours (preview_crop).
  */
 typedef void (*crop_mode_fn)(id, SEL, int);
 static crop_mode_fn original_set_crop_mode;
@@ -602,11 +646,8 @@ set_crop_mode(id self, SEL sel, int mode)
 {
 	static int told;
 
-	if (mode == 1 && !told) {
-		told = 1;
-		say("hakios: cameracaptured: a pixel transfer's crop mode 1 (the buffer's FinalCropRect) taken as 0\n");
-	}
-	original_set_crop_mode(self, sel, mode == 1 ? 0 : mode);
+	(void)told;
+	original_set_crop_mode(self, sel, mode);   /* (mode 1 reads the rect preview_crop puts on each buffer) */
 	if (mode == 1) {
 		SEL rotate = sel_registerName("setRotationDegrees:");
 		int degrees = stitcher_rotation >= 0 ? stitcher_rotation : 90;
@@ -621,10 +662,107 @@ set_crop_mode(id self, SEL sel, int mode)
 	}
 }
 
+/* the Preview Scaler's formats, said once: what it scales from and to (Apple's log keeps them <private>) */
+typedef void (*render_fn)(id, SEL, void *, id);
+static render_fn original_transfer_render;
+
+static const char *
+described(id object)
+{
+	id d = object != nil ? ((id (*)(id, SEL))objc_msgSend)(object, sel_registerName("description")) : nil;
+
+	return d != nil ? ((const char *(*)(id, SEL))objc_msgSend)(d, sel_registerName("UTF8String")) : "(none)";
+}
+
+/*
+ * The crop the stitcher (passed by) would have given the Preview Scaler: the camera's picture, turned as the stitcher
+ * turns it, cut at its middle to the preview's shape and so filling it. The scaler's input is the camera's 1654x1240
+ * buffer and its output the screen's 828x1792; taking the whole buffer (crop mode 0) squeezed a 3:4 picture into a
+ * 9:19.5 one, square keys 1.6 times as tall as wide (11.12). The rect is the buffer's own pixels, in its metadata
+ * (kFigCaptureSampleBufferMetadata_FinalCropRect, as a CGRect dictionary), which crop mode 1 reads.
+ */
+static CFStringRef final_crop_key, metadata_key;
+
+static void
+put_number(CFMutableDictionaryRef d, CFStringRef key, double v)
+{
+	CFNumberRef n = CFNumberCreate(NULL, kCFNumberDoubleType, &v);
+
+	CFDictionarySetValue(d, key, n);
+	CFRelease(n);
+}
+
+static void
+preview_crop(void *sample_buffer, unsigned out_w, unsigned out_h)
+{
+	CVImageBufferRef image = CMSampleBufferGetImageBuffer((CMSampleBufferRef)sample_buffer);
+	CFDictionaryRef md = metadata_key != NULL ? CMGetAttachment(sample_buffer, metadata_key, NULL) : NULL;
+
+	if (image == NULL || md == NULL || final_crop_key == NULL || out_w == 0 || out_h == 0) {
+		return;
+	}
+	double w = (double)CVPixelBufferGetWidth(image), h = (double)CVPixelBufferGetHeight(image);
+	bool turned = stitcher_rotation == 90 || stitcher_rotation == 270;
+	/* the output's shape in the buffer's own axes */
+	double aspect = turned ? (double)out_h / out_w : (double)out_w / out_h;
+	double x = 0, y = 0, cw = w, ch = h;
+
+	if (w / h > aspect) {
+		cw = h * aspect;
+		x = (w - cw) / 2;
+	} else {
+		ch = w / aspect;
+		y = (h - ch) / 2;
+	}
+	CFMutableDictionaryRef m = CFDictionaryCreateMutableCopy(NULL, 0, md), rect = CFDictionaryCreateMutable(NULL, 4,
+	    &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+
+	put_number(rect, CFSTR("X"), (double)(long)x);
+	put_number(rect, CFSTR("Y"), (double)(long)y);
+	put_number(rect, CFSTR("Width"), (double)(long)cw);
+	put_number(rect, CFSTR("Height"), (double)(long)ch);
+	CFDictionarySetValue(m, final_crop_key, rect);
+	CMSetAttachment(sample_buffer, metadata_key, m, kCMAttachmentMode_ShouldPropagate);
+	CFRelease(rect);
+	CFRelease(m);
+}
+
+static void
+transfer_render(id self, SEL sel, void *sample_buffer, id input)
+{
+	static id scaler;
+	static unsigned out_w, out_h;
+
+	if (scaler == nil) {
+		id name = ((id (*)(id, SEL))objc_msgSend)(self, sel_registerName("name"));
+
+		if (strstr(described(name), "Preview Scaler") != NULL) {
+			id output = ((id (*)(id, SEL))objc_msgSend)(self, sel_registerName("output"));
+			id format = ((id (*)(id, SEL))objc_msgSend)(output, sel_registerName("format"));
+
+			scaler = self;
+			out_w = format != nil ? ((unsigned (*)(id, SEL))objc_msgSend)(format, sel_registerName("width")) : 0;
+			out_h = format != nil ? ((unsigned (*)(id, SEL))objc_msgSend)(format, sel_registerName("height")) : 0;
+			say("hakios: cameracaptured: Preview Scaler: in %.200s, out %.200s (%ux%u): the camera's picture cut to its "
+			    "shape\n", described(((id (*)(id, SEL))objc_msgSend)(input, sel_registerName("format"))), described(format),
+			    out_w, out_h);
+		}
+	}
+	if (self == scaler) {
+		preview_crop(sample_buffer, out_w, out_h);
+	}
+	original_transfer_render(self, sel, sample_buffer, input);
+}
+
 static void
 preview_path(void)
 {
 	IMP crop, rotation;
+	CFStringRef *key = dlsym(RTLD_DEFAULT, "kFigCaptureSampleBufferMetadata_FinalCropRect");
+
+	final_crop_key = key != NULL ? *key : CFSTR("FinalCropRect");
+	key = dlsym(RTLD_DEFAULT, "kFigCaptureSampleBufferAttachmentKey_MetadataDictionary");
+	metadata_key = key != NULL ? *key : NULL;
 
 	if (replace("BWPreviewStitcherNode", "setRotationDegrees:", "v@:i", (IMP)stitcher_set_rotation, &rotation)) {
 		original_stitcher_rotation = (rotation_fn)rotation;
@@ -632,6 +770,9 @@ preview_path(void)
 
 	if (replace("BWPixelTransferNode", "setCropMode:", "v@:i", (IMP)set_crop_mode, &crop)) {
 		original_set_crop_mode = (crop_mode_fn)crop;
+	}
+	if (replace("BWPixelTransferNode", "renderSampleBuffer:forInput:", "v@:^{}@", (IMP)transfer_render, &crop)) {
+		original_transfer_render = (render_fn)crop;
 	}
 }
 

@@ -3056,8 +3056,11 @@ hm_window_server(void)
  * buffers) and Spotlight (MPS's neural-network libraries, which the system image leaves out: mkimage26.py METAL_LEFT_OUT).
  * Everything else drew with it -- Maps, Notes' drawing (PencilKit) and the Now Playing controls for the first time.
  * Boot-arg metal_all=0: the old way, the window server, HM_SHOWN, metal_procs= and applications not Apple's alone.
+ * 2026-12-11: cameracaptured shown. Without a device it aborts at the first preview ("metalDevice", then "Output can't be
+ * nil"): Camera.app was black. With it the preview moves once surfaces written by the GPU move their seeds (the two
+ * kernels it still refuses, VCPRender's imageblock among them, are not on the preview's path).
  */
-#define HM_HIDDEN       "cameracaptured,Spotlight"
+#define HM_HIDDEN       "Spotlight"
 
 /* whether NAME is a word of the comma-separated LIST (LENGTH bytes of it) */
 static bool

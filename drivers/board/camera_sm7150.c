@@ -1925,8 +1925,10 @@ camdev_read(__unused dev_t dev, struct uio *uio, __unused int ioflag)
     f.sensor = slot[b].shw->header_sensor;      /* 1 the wide (back), 2 the front camera, as camera_device.c's cameras[] */
     f.focus = HAKIOS_CAMERA_NO_FOCUS;
     strlcpy(f.chip, slot[b].shw->header_sensor == 1 ? "IMX363" : "IMX355", sizeof(f.chip));
-    f.upside_down = 0;                          /* neither camera's picture is turned half round (105f3f2 of the 16.5
-                                                 * port: the back one's was right as it came, the front one too) */
+    /* the front camera's picture turned half round: iOS 27's graph (the iPhone 11 identity) turns the front camera's
+     * buffer 90 degrees where it turns the back one's 270, and Camera.app showed the IMX355's picture upside down
+     * (11.12); under the 16.5 port (105f3f2) neither was turned. The back one is right as it comes. */
+    f.upside_down = slot[b].shw->header_sensor == 2;
     f.darwin_back = 1;                          /* the sensor numbers of this file's header_sensor: 1 the IMX363 ... */
     f.darwin_front = 2;                         /* ... 2 the IMX355 */
     whole = uio_resid(uio) > (user_ssize_t)sizeof(f);

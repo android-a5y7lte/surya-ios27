@@ -7,18 +7,24 @@
  * when it is nil ("ABM ASSERT fCPMSAgent"), so CommCenter crash-looped as soon as the phone had a baseband. Every
  * iPhone has the service (the iPhone 11's is AppleT8030PPM, the 12's ApplePPMCPMS); this kernel had none.
  *
- * What this is. The service and its user client, which opens. The property CPMSSupported says whether the platform
- * runs CPMS: +[CPMSAgent isCPMSSupported] is isCPMSSupportedForClient:0, and CPMS client 0 maps to PPM id 0xff, which
- * only a non-zero number (all clients) satisfies -- an array naming the baseband alone does not, so it is all or
- * nothing. With boot-arg baseband=1 it is 1, otherwise 0 (and nothing changes for a phone without the cellular
- * bridge). Selectors are not answered yet (kIOReturnUnsupported; ABM: "Register client call to PPM failed", not
- * fatal; wifid, ospredictiond and the like see the same). Each selector a program asks for is logged once.
+ * What this is. The service and its user client, which opens. The property CPMSSupported says which CPMS clients
+ * the platform runs, as ApplePPMCPMS::establishCPMSSupport sets it: the number 1 for every client, or, when the
+ * device tree names some ("cpms-supported-client-ids" on the PPM node), an array of their PPM ids. CPMS.framework
+ * reads it into one bit per PPM id (+[CPMSAgent isCPMSSupportedForClient:], CPMSClientIdToPPMClientId:), and
+ * sharedCPMSAgent exists when any client is supported. Only the baseband is served here: with boot-arg baseband=1
+ * the property is the array {7}, the PPM id of CPMS client 4, the baseband manager's (CPMSModule::initPowerConfig_sync);
+ * otherwise 0, and nothing changes for a phone without the cellular bridge. Every client was enabled before, and
+ * then audiomxd (MediaExperience PowerManager_InitializeCPMSForAudio, client 5) registered too, with power levels
+ * from the virtual audio device's thermal budget range, which our audio stack doesn't have; CPMS asserted
+ * "Empty powerlevels dictionary" and audiomxd crash-looped. Selectors are not answered yet (kIOReturnUnsupported;
+ * ABM: "Register client call to PPM failed", not fatal). Each selector a program asks for is logged once.
  */
 
 #include <IOKit/IOLib.h>
 #include <IOKit/IOKitKeys.h>
 #include <IOKit/IOService.h>
 #include <IOKit/IOUserClient.h>
+#include <libkern/c++/OSArray.h>
 #include <libkern/c++/OSNumber.h>
 #include <sys/systm.h>
 #include <sys/proc.h>
@@ -42,18 +48,26 @@ ApplePPM::start(IOService * provider)
 	if (!IOService::start(provider)) {
 		return false;
 	}
-	/*
-	 * CPMS is all or nothing: +[CPMSAgent isCPMSSupported] asks about CPMS client 0, which maps to no PPM client, so it
-	 * is true only when CPMSSupported says every client (a non-zero number), and without it sharedCPMSAgent is nil.
-	 * The baseband managers (libBasebandManager, libBasebandManagerICE) need it; with baseband=1 it is on, else off.
-	 */
+	/* CPMS client 4 (the baseband manager) is PPM id 7; CPMS.framework's CPMSClientIdToPPMClientId: table. */
+	static const unsigned long long kPPMClientBaseband = 7;
 	uint32_t baseband = 0;
 
 	PE_parse_boot_argn("baseband", &baseband, sizeof(baseband));
-	OSNumber * supported = OSNumber::withNumber(baseband != 0 ? 1ULL : 0ULL, 32);
+	if (baseband != 0) {
+		OSNumber * id = OSNumber::withNumber(kPPMClientBaseband, 32);
+		OSArray * ids = id != NULL ? OSArray::withObjects((const OSObject **)&id, 1, 1) : NULL;
 
-	setProperty("CPMSSupported", supported);
-	OSSafeReleaseNULL(supported);
+		if (ids != NULL) {
+			setProperty("CPMSSupported", ids);
+		}
+		OSSafeReleaseNULL(ids);
+		OSSafeReleaseNULL(id);
+	} else {
+		OSNumber * none = OSNumber::withNumber(0ULL, 32);
+
+		setProperty("CPMSSupported", none);
+		OSSafeReleaseNULL(none);
+	}
 	setProperty(kIOUserClientClassKey, "ApplePPMUserClient");
 	setName("ApplePPM");
 	registerService();

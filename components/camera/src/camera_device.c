@@ -337,7 +337,7 @@ struct fmt {
 	bool            sifr;
 	int             fes_width, fes_height, crop_width, crop_height;
 };
-#define FORMATS 3
+#define FORMATS 5
 
 /* ---- the formats ----------------------------------------------------------------------------------- */
 
@@ -485,14 +485,23 @@ static const struct camera {
 	/*
 	 * Darwin 26/27: the identity is an iPhone 11 (iPhone12,1), so the formats are N104's, from
 	 * CMCapture.framework/N104/AVCaptureSession.plist: "Photo", "Video-FullSensor-FES-30" (1080p and 720p at
-	 * 30 and the High preset), "Video-60" (back) or "Video-30" (front: UHD). None of D22's would match.
+	 * 30 and the High preset), "Video-60" (back) or "Video-30" (front: UHD), "Video-FES-60" and
+	 * "Video-4by3-Low-Resolution" (the small presets apps ask for). None of D22's would match. A format only
+	 * says what the graph may ask for: every picture is scaled from the sensor's frames (camera_isp.c).
 	 */
 	{ false, "Back Camera", "com.apple.avfoundation.avcapturedevice.built-in_video:0", 4.25, 1.8, 1.4, 68.0,
 	  { { 4224, 3168, 60, true, 0, 0, 4032, 3024 }, { 4224, 3168, 30, true, 2304, 1728, 4224, 2376 },
-	    { 4224, 2384, 60, true, 0, 0, 4224, 2376 } }, 0x0503, 2.0 },  /* N104's DefaultSensorIDs; the ultra-wide's 0.5x */
+	    { 4224, 2384, 60, true, 0, 0, 4224, 2376 },
+	    /* "Video-FES-60" (720p60, 1080p60, 540p60: the High60 and iFrame 960x540 presets) */
+	    { 4224, 2384, 60, true, 2304, 1296, 4224, 2376 },
+	    /* "Video-4by3-Low-Resolution" (640x480, 480x360, 352x288, 192x144, 1024x768: the 640x480, Medium,
+	       352x288 and Low presets) */
+	    { 4224, 3176, 120, false, 1440, 1080, 4032, 3024 } }, 0x0503, 2.0 },  /* N104's DefaultSensorIDs; the ultra-wide's 0.5x */
 	{ true, "Front Camera", "com.apple.avfoundation.avcapturedevice.built-in_video:1", 2.71, 2.2, 1.0, 70.0,
 	  { { 4032, 3024, 30, true, 0, 0, 4032, 3024 }, { 4032, 3024, 30, true, 2112, 1584, 4032, 2268 },
-	    { 4032, 2272, 30, true, 0, 0, 4032, 2268 } }, 0x0514, 1.0 },
+	    { 4032, 2272, 30, true, 0, 0, 4032, 2268 },
+	    { 4032, 2272, 60, false, 2112, 1188, 4032, 2268 },     /* "Video-FES-60" */
+	    { 4032, 3024, 60, false, 1136, 852, 0, 0 } }, 0x0514, 1.0 },  /* "Video-4by3-Low-Resolution" */
 #else
 	{ false, "Back Camera", "com.apple.avfoundation.avcapturedevice.built-in_video:0", 4.0, 1.8, 1.22, 65.0,
 	  { { 4032, 3024, 30 }, { 4224, 2376, 60 } } },        /* "Photo", "Video-60" */

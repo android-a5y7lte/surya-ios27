@@ -122,6 +122,19 @@ static uint32_t bb_endpoint_fixes, bb_activations;
 static uint8_t bb_fix[2048];
 static struct cbe bb_esim;
 static int bb_esim_slot = -1;
+// HakiOS: boot-arg baseband_pdc=1 (diagnostic, off by default): what carrier/hardware configs (MBN) the modem has
+// selected and holds, asked once over PDC (QMI 0x24) by a client of the bridge's own. NAS 0x73 (IMS preference)
+// is held or answered DEVICE_NOT_READY; Android's RIL selects/activates configs over PDC, ABM never does.
+static int bb_pdc_slot = -1;
+static uint32_t bb_pdc_state;   // 0 not asked, 1 asked, 2 off
+static uint32_t bb_pdc_said;
+static char bb_pdc_lines[12][160];   // kept for the 30 s reports: the probe runs before anyone can read the dmesg ring
+static uint32_t bb_pdc_kept, bb_pdc_reports;
+static void bb_pdc_keep(const char *line)
+{
+  printf("%s", line);
+  if (bb_pdc_kept < 12) strlcpy(bb_pdc_lines[bb_pdc_kept++], line, sizeof bb_pdc_lines[0]);
+}
 static bb_tx bb_uim_held[BB_TX];
 static uint32_t bb_uim_head, bb_uim_count;
 static uint8_t bb_uim_cid[BB_TX];
@@ -350,6 +363,75 @@ static void bb_private_note(uint32_t service, uint32_t message)
     if (bb_private_seen[i] == key) return;
   if (bb_private_count < 64) bb_private_seen[bb_private_count++] = key;
   printf("COACHZ baseband: private QMI service 0x%x message 0x%x answered not supported\n", service, message);
+}
+
+// ------------------------------------------------------------------ PDC probe (bb_lock held; baseband_pdc=1)
+static uint32_t bb_pdc_tlv(uint8_t *p, uint8_t type, const void *v, uint16_t len)
+{
+  p[0] = type; p[1] = (uint8_t)len; p[2] = (uint8_t)(len >> 8);
+  memcpy(p + 3, v, len);
+  return 3u + len;
+}
+
+static void bb_pdc_send(uint16_t txn, uint16_t message, const uint8_t *tlvs, uint32_t tlv_len, const struct cbq_server *server)
+{
+  uint8_t sdu[64];
+  sdu[0] = 0; sdu[1] = (uint8_t)txn; sdu[2] = (uint8_t)(txn >> 8);
+  sdu[3] = (uint8_t)message; sdu[4] = (uint8_t)(message >> 8);
+  sdu[5] = (uint8_t)tlv_len; sdu[6] = (uint8_t)(tlv_len >> 8);
+  memcpy(sdu + 7, tlvs, tlv_len);
+  bb_queue_tx(CBQ_PORT_BASE + (uint32_t)bb_pdc_slot, server->node, server->port, sdu, 7u + tlv_len);
+}
+
+static void bb_pdc_step(void)
+{
+  if (bb_pdc_state) return;
+  uint32_t on = 0;
+  if (!PE_parse_boot_argn("baseband_pdc", &on, sizeof on) || !on) { bb_pdc_state = 2; return; }
+  const struct cbq_server *server = cbq_server_find(&bb_qmux, 0x24);
+  if (bb_data.step != CBD_DONE) return;
+  if (!server) {
+    static uint32_t first;
+    if (!first) first = bb_now_ms();
+    if (bb_now_ms() - first > 30000u) {
+      uint32_t count = 0;
+      for (unsigned i = 0; i < CBQ_MAX_SERVERS; i++) if (bb_qmux.server[i].present) count++;
+      char line[160];
+      snprintf(line, sizeof line, "COACHZ pdc: the modem lists no PDC service (0x24) after 30 s (%u services); not asked\n", count);
+      bb_pdc_keep(line);
+      bb_pdc_state = 2;
+    }
+    return;
+  }
+  if (bb_pdc_slot < 0) bb_pdc_slot = cbq_client_alloc(&bb_qmux, CBQ_INTERNAL, 0x24);
+  if (bb_pdc_slot < 0) { bb_pdc_state = 2; return; }
+  bb_pdc_state = 1;
+  uint8_t t[32];
+  uint32_t n;
+  const uint8_t one = 1;
+  bb_pdc_send(1, 0x20, t, bb_pdc_tlv(t, 0x10, &one, 1), server);                          // Register (indications)
+  for (uint32_t type = 0; type < 2; type++) {                                              // 0 hardware, 1 software
+    const uint32_t token = 0x100 + type;
+    n = bb_pdc_tlv(t, 0x01, &type, 4);
+    n += bb_pdc_tlv(t + n, 0x10, &token, 4);
+    bb_pdc_send((uint16_t)(2 + type), 0x22, t, n, server);                                 // Get Selected Config
+    const uint32_t token2 = 0x200 + type;
+    n = bb_pdc_tlv(t, 0x10, &token2, 4);
+    n += bb_pdc_tlv(t + n, 0x11, &type, 4);
+    bb_pdc_send((uint16_t)(4 + type), 0x24, t, n, server);                                 // List Configs
+  }
+  bb_pdc_keep("COACHZ pdc: asked (register, selected and listed configs, hardware and software)\n");
+}
+
+static void bb_pdc_answer(const uint8_t *sdu, uint32_t size)
+{
+  if (size < 7 || bb_pdc_said++ >= 24) return;
+  char hex[3 * 40 + 1] = "";
+  for (uint32_t i = 7, o = 0; i < size && i < 47u; i++, o += 3) snprintf(hex + o, sizeof hex - o, "%02x ", sdu[i]);
+  char line[160];
+  snprintf(line, sizeof line, "COACHZ pdc: %s 0x%x txn %u (%u bytes): %s\n", sdu[0] == 4 ? "indication" : sdu[0] == 2 ? "response" : "message",
+           (uint32_t)(sdu[3] | sdu[4] << 8), (uint32_t)(sdu[1] | sdu[2] << 8), size, hex);
+  bb_pdc_keep(line);
 }
 
 // ------------------------------------------------------------------ data port setup (bb_lock held)
@@ -1351,7 +1433,9 @@ static void bb_from_modem(uint32_t dst_port, uint32_t src_node, const void *body
   const struct cbq_result r = cbq_from_modem(&bb_qmux, dst_port, src_node, static_cast<const uint8_t *>(body), size, bb_out, sizeof bb_out);
   if (r.kind == CBQ_TO_HOST && r.channel == CBQ_INTERNAL) {
     bb_trace("int-rx", 0, r.service, r.cid, static_cast<const uint8_t *>(body), size);
-    if (bb_esim_slot >= 0 && dst_port == CBQ_PORT_BASE + (uint32_t)bb_esim_slot) {
+    if (bb_pdc_slot >= 0 && dst_port == CBQ_PORT_BASE + (uint32_t)bb_pdc_slot) {
+      bb_pdc_answer(static_cast<const uint8_t *>(body), size);
+    } else if (bb_esim_slot >= 0 && dst_port == CBQ_PORT_BASE + (uint32_t)bb_esim_slot) {
       cbe_answer(&bb_esim, static_cast<const uint8_t *>(body), size, bb_now_ms());
     } else if (cbd_answer(&bb_data, r.service, static_cast<const uint8_t *>(body), size)) bb_data_step();
   } else if (r.kind == CBQ_TO_HOST) {
@@ -1442,6 +1526,7 @@ extern "C" void coachz_baseband_poll(void)
   uint32_t n = 0, released[16], r = 0, port;
   IOLockLock(bb_lock);
   bb_esim_step();
+  bb_pdc_step();
   while (bb_tx_count && n < 16) {
     batch[n++] = bb_txq[bb_tx_head];
     bb_tx_head = (bb_tx_head + 1) % BB_TX;
@@ -1497,6 +1582,11 @@ extern "C" void coachz_baseband_report(unsigned second)
 {
   if (!bb_lock || !bb_published) return;
   bb_pdp_report(second);
+  // the PDC probe's lines again, in the first ten reports after it ran (baseband_pdc=1)
+  if (bb_pdc_kept && bb_pdc_reports < 10) {
+    bb_pdc_reports++;
+    for (uint32_t i = 0; i < bb_pdc_kept; i++) printf("%s", bb_pdc_lines[i]);
+  }
   IOLockLock(bb_lock);
   uint32_t clients = 0, servers = 0;
   for (uint32_t i = 0; i < CBQ_MAX_CLIENTS; i++) clients += bb_qmux.client[i].used;

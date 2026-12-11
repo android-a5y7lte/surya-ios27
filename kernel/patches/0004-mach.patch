@@ -331,6 +331,33 @@ diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
  
  	exception_info_t info = {
  		/*
+diff --git a/osfmk/kern/host.c b/osfmk/kern/host.c
+--- a/osfmk/kern/host.c
++++ b/osfmk/kern/host.c
+@@ -815,6 +815,9 @@ out:
+ 	return rate_limited;
+ }
+ 
++#define HOST_VM_INFO64_DARWIN27_COUNT ((mach_msg_type_number_t) 104)
++_Static_assert(HOST_VM_INFO64_DARWIN27_COUNT <= HOST_INFO_MAX, "Darwin 27's vm_statistics64 fits a host_info");
++
+ _Static_assert(HOST_VM_INFO64_COUNT <= HOST_INFO_MAX,
+     "vm_statistics64_data_t exceeds maximum host_info size");
+ 
+@@ -828,7 +831,12 @@ vm_stats(void *info, unsigned int *count)
+ 	natural_t speculative_count = vm_page_speculative_count;
+ 	natural_t throttled_count = vm_page_throttled_count;
+ 
+-	if (*count > HOST_VM_INFO64_COUNT) {
++	/*
++	 * HakiOS: Darwin 27's user space has a larger vm_statistics64 (104 integer_t's: cameracaptured passes that
++	 * every few seconds) than this release's 62. A larger count from a newer user space is not a bug: what this
++	 * kernel knows is filled in and *count says how much (below), as a newer field set would be answered.
++	 */
++	if (*count > HOST_VM_INFO64_DARWIN27_COUNT) {
+ 		vm_log_error("host_statistics64() count is larger than expected "
+ 		    "(actual:%u > HOST_VM_INFO64_COUNT:%u). This is most likely a bug in "
+ 		    "%s [%d] and is likely to result in memory corruption. The buffer count "
 diff --git a/osfmk/kern/sched.h b/osfmk/kern/sched.h
 --- a/osfmk/kern/sched.h
 +++ b/osfmk/kern/sched.h

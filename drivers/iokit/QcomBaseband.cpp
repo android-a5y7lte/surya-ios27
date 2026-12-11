@@ -97,6 +97,19 @@ static uint32_t bb_tx_head, bb_tx_count, bb_tx_dropped;
 static void (*bb_send)(uint32_t local_port, uint32_t node, uint32_t port, const void *message, uint32_t length);
 static void (*bb_del_client)(uint32_t local_port);
 static int bb_published;
+// HakiOS: AppleBaseband's interest messages (TelephonyBasebandEventCallback: 0xe3ff8000 + n): reset detected (0) and alive (1)
+// as the reset-detect line moves. Queued under bb_lock, sent from a thread call.
+#define BB_MSG_RESET_DETECTED 0xe3ff8000u
+#define BB_MSG_ALIVE 0xe3ff8001u
+static IOService *bb_board;
+static thread_call_t bb_note_call;
+static uint32_t bb_notes[8], bb_notes_count;
+static void bb_note(uint32_t type)
+{
+  if (bb_notes_count < 8) bb_notes[bb_notes_count++] = type;
+  if (bb_note_call) thread_call_enter(bb_note_call);
+}
+static void bb_notify(thread_call_param_t, thread_call_param_t);
 static uint32_t bb_private_seen[64], bb_private_count, bb_ctl_logged;
 static uint8_t bb_out[BB_FRAME_MAX];     // answers built under the lock
 static struct cbp_client bb_pdp_clients[CBQ_MAX_CLIENTS];
@@ -165,6 +178,7 @@ static void bb_init(void)
   if (bb_lock) return;
   bb_lock = IOLockAlloc();
   bb_complete_call = thread_call_allocate(bb_complete, nullptr);
+  bb_note_call = thread_call_allocate(bb_notify, nullptr);
   cbq_init(&bb_qmux);
   bb_esim_in = static_cast<uint8_t *>(IOMallocData(BB_ESIM_BYTES));
   bb_esim_resp = static_cast<uint8_t *>(IOMallocData(BB_ESIM_BYTES));
@@ -185,16 +199,21 @@ static void bb_init(void)
 #define BB_TRACE_BUDGET 6000u
 static uint64_t bb_trace_key[BB_TRACE_KINDS];
 static uint32_t bb_trace_count[BB_TRACE_KINDS], bb_trace_lines, bb_trace_held;
-static void bb_trace(const char *dir, uint32_t channel, uint32_t service, uint32_t cid, const uint8_t *sdu, uint32_t n)
+// HakiOS: a line per QMI message is a hot path: only with the boot-arg baseband_trace=1.
+static bool bb_trace_on()
 {
-  // HakiOS: a line per QMI message is a hot path: only with the boot-arg baseband_trace=1.
   static int on = -1;
   if (on < 0) {
     uint32_t value = 0;
     PE_parse_boot_argn("baseband_trace", &value, sizeof value);
     on = value != 0;
   }
-  if (!on) return;
+  return on;
+}
+
+static void bb_trace(const char *dir, uint32_t channel, uint32_t service, uint32_t cid, const uint8_t *sdu, uint32_t n)
+{
+  if (!bb_trace_on()) return;
   if (!service || n < 7u) return;   // CTL has its own SDU layout and its own lines
   const uint32_t type = sdu[0], txn = cbd_rd16(sdu + 1), message = cbd_rd16(sdu + 3);
   const uint32_t error = type == 2u ? (cbd_sdu_ok(sdu, n) ? cbd_error(sdu, n) : 0xfffeu) : 0u;
@@ -220,9 +239,38 @@ static void bb_trace_frame(const char *dir, uint32_t channel, const uint8_t *fra
   if (len >= CBQ_HDR + 7u && frame[0] == 1u) bb_trace(dir, channel, frame[4], frame[5], frame + CBQ_HDR, len - CBQ_HDR);
 }
 
+// HakiOS: CommCenter asserts on a QMI message whose length field disagrees with its size (QMIServiceMsg: "buf_length ==
+// 4 + fMsgLength", a SIGTRAP of the whole process). Each frame for ABM is checked: QMUX length = frame - 1, and the SDU's
+// message length = what follows it. A mismatch is named once per service and message (an error path, not per frame).
+static void bb_check_frame(uint32_t channel, const uint8_t *f, uint32_t len)
+{
+  if (len < CBQ_HDR + 2u || f[0] != 1u) return;
+  const uint32_t qmux = (uint32_t)(f[1] | f[2] << 8), service = f[4];
+  const uint32_t sdu_hdr = service ? 3u : 2u;   // flags, transaction (2 for a service, 1 for CTL)
+  uint32_t message = 0, msg_len = 0;
+  bool ok = qmux + 1u == len && len >= CBQ_HDR + sdu_hdr + 4u;
+  if (ok) {
+    const uint8_t *m = f + CBQ_HDR + sdu_hdr;
+    message = (uint32_t)(m[0] | m[1] << 8);
+    msg_len = (uint32_t)(m[2] | m[3] << 8);
+    ok = CBQ_HDR + sdu_hdr + 4u + msg_len == len;
+  }
+  if (ok) return;
+  static uint32_t seen[32], count;
+  const uint32_t key = service << 16 | (message & 0xffffu);
+  for (uint32_t i = 0; i < count; i++)
+    if (seen[i] == key) return;
+  if (count < 32) seen[count++] = key;
+  printf("COACHZ baseband: malformed QMI frame for ABM on channel %u: %u bytes, QMUX length %u, svc 0x%x msg 0x%x length %u\n", channel, len,
+         qmux, service, message, msg_len);
+}
+
 static void bb_push(uint32_t channel, const uint8_t *data, uint32_t len)
 {
-  if (channel == CBH_QMUX1 || channel == CBH_QMUX2) bb_trace_frame("to-host", channel == CBH_QMUX1 ? 1u : 2u, data, len);
+  if (channel == CBH_QMUX1 || channel == CBH_QMUX2) {
+    bb_trace_frame("to-host", channel == CBH_QMUX1 ? 1u : 2u, data, len);
+    bb_check_frame(channel, data, len);
+  }
   bb_channel *c = &bb_ch[channel];
   uint8_t *copy = len && len <= BB_FRAME_MAX ? static_cast<uint8_t *>(IOMallocData(len)) : nullptr;
   if (!copy || c->count == BB_QUEUE) {
@@ -573,6 +621,8 @@ static void bb_host_write(uint32_t channel, const uint8_t *data, uint32_t len)
              bb_sahara.state == CBS_FINISHED ? "finished" : bb_sahara.state == CBS_FAILED ? "failed" : "image read",
              bb_sahara.image_index + 1, bb_sahara.image_count, bb_sahara.images[bb_sahara.image_index], bb_sahara.host_mode,
              bb_sahara.host_status, bb_sahara.last_command, bb_sahara.requests, bb_sahara.bytes);
+    // The image runs: on Apple's boards the modem raises its reset-detect line now.
+    if (bb_sahara.state != before && bb_sahara.state == CBS_FINISHED && cbc_alive(&bb_control)) bb_note(BB_MSG_ALIVE);
     return;
   }
   if (channel != CBH_QMUX1 && channel != CBH_QMUX2) return;   // counted above, nothing behind it yet
@@ -1070,7 +1120,9 @@ public:
     uint64_t out[4] = { 0 };
     uint32_t nout = args->scalarOutputCount < 4 ? args->scalarOutputCount : 4;
     IOLockLock(bb_lock);
+    const uint8_t was_in_reset = bb_control.in_reset;
     const int result = cbc_call(&bb_control, selector, args->scalarInput, args->scalarInputCount, out, &nout);
+    if (!was_in_reset && bb_control.in_reset) bb_note(BB_MSG_RESET_DETECTED);
     // A reset or power-on goes back to before SendImage: nothing greets until the next one.
     if (!result && (selector == CBC_RESET_MODEM || selector == CBC_POWERCYCLE || (selector == CBC_POWER && args->scalarInputCount && args->scalarInput[0]))) {
       bb_boot_image_sent = false;
@@ -1078,6 +1130,11 @@ public:
     }
     IOLockUnlock(bb_lock);
     if (result == CBC_UNSUPPORTED) printf("COACHZ baseband: AppleBaseband selector %u unsupported\n", selector);
+    // Board calls (power, reset, reset line, states) are few: with baseband_trace=1 each one is a line.
+    if (bb_trace_on())
+      printf("COACHZ board: selector %u in %u (0x%llx 0x%llx) -> 0x%x, out %u (0x%llx)\n", selector, args->scalarInputCount,
+             args->scalarInputCount > 0 ? (unsigned long long)args->scalarInput[0] : 0ull, args->scalarInputCount > 1 ? (unsigned long long)args->scalarInput[1] : 0ull,
+             (unsigned)result, nout, nout ? (unsigned long long)out[0] : 0ull);
     for (uint32_t i = 0; i < nout; i++) args->scalarOutput[i] = out[i];
     args->scalarOutputCount = nout;
     return result;
@@ -1095,6 +1152,24 @@ public:
   IOReturn newUserClient(task_t t, void *s, UInt32 type, IOUserClient **out) override { return newUserClient(t, s, type, nullptr, out); }
 };
 OSDefineMetaClassAndStructors(AppleBaseband, IOService)
+
+static void bb_notify(thread_call_param_t, thread_call_param_t)
+{
+  for (;;) {
+    IOLockLock(bb_lock);
+    uint32_t type = 0;
+    const bool have = bb_notes_count != 0;
+    if (have) {
+      type = bb_notes[0];
+      for (uint32_t i = 1; i < bb_notes_count; i++) bb_notes[i - 1] = bb_notes[i];
+      bb_notes_count--;
+    }
+    IOService *board = bb_board;
+    IOLockUnlock(bb_lock);
+    if (!have) return;
+    if (board) board->messageClients(type);
+  }
+}
 
 #include "coachz_bb_pdp.cpp"
 
@@ -1198,7 +1273,9 @@ extern "C" void coachz_baseband_configure(void (*send)(uint32_t, uint32_t, uint3
   bb_del_client = del_client;
   IOService *provider = IOService::getResourceService();
   int made = 0;
-  made += provider && bb_publish<AppleBaseband>(provider);
+  AppleBaseband *board = provider ? bb_publish<AppleBaseband>(provider) : nullptr;
+  made += board != nullptr;
+  bb_board = board;
   AppleBasebandPCIControl *control = provider ? bb_publish<AppleBasebandPCIControl>(provider) : nullptr;
   made += control != nullptr;
   // HakiOS: the modem's boot stage, as AppleBasebandPCI keeps it in the control service's "bootstage" (abpBootStage,

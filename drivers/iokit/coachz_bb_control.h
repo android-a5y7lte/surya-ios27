@@ -64,10 +64,14 @@ struct cbc_state {
     uint64_t property_key[CBC_PROPERTIES], property_value[CBC_PROPERTIES];
     uint32_t properties;
     uint8_t powered, mux, vbus, coredump_gpio, desense;
+    uint8_t in_reset;   /* HakiOS: the reset-detect line: 1 from a reset or power-off until the modem's image runs (cbc_alive) */
     uint32_t resets, calls, unsupported, last_unsupported;
 };
 
-static inline void cbc_init(struct cbc_state *s) { __builtin_memset(s, 0, sizeof *s); s->powered = 1; }
+static inline void cbc_init(struct cbc_state *s) { __builtin_memset(s, 0, sizeof *s); s->powered = 1; s->in_reset = 1; }
+
+/* HakiOS: the modem's image runs (the bridge saw sahara finish): the line leaves reset. Returns whether it changed. */
+static inline int cbc_alive(struct cbc_state *s) { const int was = s->in_reset; s->in_reset = 0; return was; }
 
 /* One call: `in`/`nin` scalars in, up to `*nout` scalars out (set to the count written). */
 static inline int cbc_call(struct cbc_state *s, uint32_t selector, const uint64_t *in, uint32_t nin, uint64_t *out, uint32_t *nout)
@@ -78,16 +82,18 @@ static inline int cbc_call(struct cbc_state *s, uint32_t selector, const uint64_
 #define CBC_NEED(i, o) do { if (nin < (i) || room < (o)) return CBC_BAD_ARGUMENT; } while (0)
 #define CBC_OUT(v) (out[(*nout)++] = (uint64_t)(v))
     switch (selector) {
-    case CBC_RESET_MODEM: CBC_NEED(1, 0); s->resets++; return CBC_OK;
-    case CBC_POWER: CBC_NEED(1, 0); s->powered = in[0] != 0; return CBC_OK;
-    case CBC_POWERCYCLE: s->resets++; s->powered = 1; return CBC_OK;
+    case CBC_RESET_MODEM: CBC_NEED(1, 0); s->resets++; s->in_reset = 1; return CBC_OK;
+    case CBC_POWER: CBC_NEED(1, 0); s->powered = in[0] != 0; if (!s->powered) s->in_reset = 1; return CBC_OK;
+    case CBC_POWERCYCLE: s->resets++; s->powered = 1; s->in_reset = 1; return CBC_OK;
     case CBC_SELF_IDENTIFY: return CBC_OK;                                      /* each client names itself in a structure; nothing here keys on it */
     case CBC_MUX: CBC_NEED(1, 0); s->mux = in[0] != 0; return CBC_OK;
     case CBC_VBUS: CBC_NEED(1, 0); s->vbus = in[0] != 0; return CBC_OK;
     case CBC_COREDUMP_GPIO: CBC_NEED(1, 0); s->coredump_gpio = in[0] != 0; return CBC_OK;
     case CBC_CHARGER_DESENSE: CBC_NEED(1, 0); s->desense = in[0] != 0; return CBC_OK;
     case CBC_CLEAR_FREQ_LIST: CBC_NEED(1, 0); return CBC_OK;
-    case CBC_GET_RESET: CBC_NEED(0, 1); CBC_OUT(0); return CBC_OK;             /* not held in reset */
+    /* HakiOS: the reset-detect line as Apple's driver reads it, 1 while the modem is in reset. ABM's ResetDetection keeps it (and
+     * the 0xe3ff8000/8001 messages that move it) and takes "in reset" at a Booted modem for a baseband crash. */
+    case CBC_GET_RESET: CBC_NEED(0, 1); CBC_OUT(s->in_reset); return CBC_OK;
     case CBC_GET_PMU_EXTON: CBC_NEED(0, 1); CBC_OUT(s->powered); return CBC_OK;
     case CBC_GET_DIAG_READY: CBC_NEED(0, 1); CBC_OUT(0); return CBC_OK;
     case CBC_GET_EFS_ERASE_DONE: CBC_NEED(0, 1); CBC_OUT(0); return CBC_OK;

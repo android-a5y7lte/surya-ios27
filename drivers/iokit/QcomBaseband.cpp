@@ -93,8 +93,9 @@ static struct cbs_device bb_sahara;
 static struct cbc_state bb_control;
 static bb_channel bb_ch[CBH_PUBLISHED];
 static bb_tx bb_txq[BB_TX];
-static uint32_t bb_tx_head, bb_tx_count, bb_tx_dropped;
-static void (*bb_send)(uint32_t local_port, uint32_t node, uint32_t port, const void *message, uint32_t length);
+static uint32_t bb_tx_head, bb_tx_count, bb_tx_dropped, bb_tx_waits;
+// Returns 0 when the transport can't take the message yet (no receive intent at the modem, FIFO full): it is sent again later.
+static int (*bb_send)(uint32_t local_port, uint32_t node, uint32_t port, const void *message, uint32_t length);
 static void (*bb_del_client)(uint32_t local_port);
 static int bb_published;
 // HakiOS: AppleBaseband's interest messages (TelephonyBasebandEventCallback: 0xe3ff8000 + n): reset detected (0) and alive (1)
@@ -136,7 +137,7 @@ static uint32_t bb_now_ms(void)
 
 extern "C" {
 int coachz_baseband_enabled(void);
-void coachz_baseband_configure(void (*send)(uint32_t, uint32_t, uint32_t, const void *, uint32_t), void (*del_client)(uint32_t));
+void coachz_baseband_configure(int (*send)(uint32_t, uint32_t, uint32_t, const void *, uint32_t), void (*del_client)(uint32_t));
 void coachz_baseband_new_server(uint32_t service, uint32_t version_instance, uint32_t node, uint32_t port);
 void coachz_baseband_del_server(uint32_t service, uint32_t node, uint32_t port);
 int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32_t src_port, const void *body, uint32_t size);
@@ -1264,7 +1265,7 @@ static Service *bb_publish(IOService *provider, uint32_t channel = ~0u)
 }
 
 // The modem's QRTR is up (GLINK started): publish the services ABM looks for. `send` and `del_client` run on the Wi-Fi thread only.
-extern "C" void coachz_baseband_configure(void (*send)(uint32_t, uint32_t, uint32_t, const void *, uint32_t), void (*del_client)(uint32_t))
+extern "C" void coachz_baseband_configure(int (*send)(uint32_t, uint32_t, uint32_t, const void *, uint32_t), void (*del_client)(uint32_t))
 {
   if (!coachz_baseband_enabled() || bb_published) return;
   bb_init();
@@ -1362,9 +1363,29 @@ extern "C" void coachz_baseband_poll(void)
   }
   while (r < 16 && (port = cbq_next_release(&bb_qmux))) released[r++] = port;
   IOLockUnlock(bb_lock);
-  for (uint32_t i = 0; i < n; i++) {
-    bb_send(batch[i].local_port, batch[i].node, batch[i].port, batch[i].data, batch[i].len);
-    IOFreeData(batch[i].data, batch[i].len);
+  // HakiOS: a message the transport can't take now goes back to the front, in order, for the next poll. Dropping it left
+  // CommCenter's request unanswered (ATCS_TIMEOUT) and ABM reset the baseband.
+  uint32_t sent = 0;
+  while (sent < n && bb_send(batch[sent].local_port, batch[sent].node, batch[sent].port, batch[sent].data, batch[sent].len)) {
+    IOFreeData(batch[sent].data, batch[sent].len);
+    sent++;
+  }
+  if (sent < n) {
+    IOLockLock(bb_lock);
+    for (uint32_t i = n; i > sent; i--) {
+      bb_tx *m = &batch[i - 1];
+      if (bb_tx_count == BB_TX) {   // full meanwhile: the newest queued message makes room
+        bb_tx *last = &bb_txq[(bb_tx_head + bb_tx_count - 1) % BB_TX];
+        IOFreeData(last->data, last->len);
+        bb_tx_count--;
+        bb_tx_dropped++;
+      }
+      bb_tx_head = (bb_tx_head + BB_TX - 1) % BB_TX;
+      bb_txq[bb_tx_head] = *m;
+      bb_tx_count++;
+    }
+    bb_tx_waits++;
+    IOLockUnlock(bb_lock);
   }
   for (uint32_t i = 0; i < r; i++)
     if (bb_del_client) bb_del_client(released[i]);
@@ -1379,8 +1400,8 @@ extern "C" void coachz_baseband_report(unsigned second)
   uint32_t clients = 0, servers = 0;
   for (uint32_t i = 0; i < CBQ_MAX_CLIENTS; i++) clients += bb_qmux.client[i].used;
   for (uint32_t i = 0; i < CBQ_MAX_SERVERS; i++) servers += bb_qmux.server[i].present;
-  printf("COACHZ baseband: %u s: %u QMI services, %u clients, dropped %u/%u; sahara state %u, %u executes, %u requests; board calls %u (%u unsupported); data port step %u, %u endpoints named, %u activations\n",
-         second, servers, clients, bb_qmux.dropped, bb_tx_dropped, bb_sahara.state, bb_sahara.executes, bb_sahara.requests, bb_control.calls, bb_control.unsupported,
+  printf("COACHZ baseband: %u s: %u QMI services, %u clients, dropped %u/%u, %u waits for the modem; sahara state %u, %u executes, %u requests; board calls %u (%u unsupported); data port step %u, %u endpoints named, %u activations\n",
+         second, servers, clients, bb_qmux.dropped, bb_tx_dropped, bb_tx_waits, bb_sahara.state, bb_sahara.executes, bb_sahara.requests, bb_control.calls, bb_control.unsupported,
          bb_data.step, bb_endpoint_fixes, bb_activations);
   printf("COACHZ qmi: %u s: %u trace lines, %u held back by the budget\n", second, bb_trace_lines, bb_trace_held);
   for (uint32_t c = 0; c < CBH_PUBLISHED; c++) {

@@ -1265,6 +1265,7 @@ struct sweet_glink_remote_intent {
 	uint32_t size;
 	uint32_t iid;
 	bool in_use;
+	uint32_t dst_port;       /* the QRTR port of the message in it (diagnostics) */
 };
 
 struct sweet_glink_channel {
@@ -2085,6 +2086,7 @@ static uint32_t g_big_pending, g_pump_clock, g_last_req_clock;
 
 /* Why the last sweet_glink_send_vec() failed: 1 no intent big enough (ask the remote for one), 2 the FIFO is full. */
 static int g_send_failure;
+static uint32_t g_rx_done, g_rx_done_lost, g_intents_offered;
 
 /* One GLINK data message made of two pieces (a QRTR header and its payload), any size an intent and the FIFO take. */
 static bool
@@ -2114,6 +2116,7 @@ sweet_glink_send_vec(struct sweet_glink_state *gl, struct sweet_glink_channel *c
 		return false;
 	}
 	intent->in_use = true;
+	intent->dst_port = alen >= sizeof(struct qrtr_hdr_v1) ? ((const struct qrtr_hdr_v1 *)a)->dst_port_id : 0;
 	hdr.cmd = GLINK_CMD_TX_DATA;
 	hdr.lcid = ch->rcid;
 	hdr.riid = intent->iid;
@@ -2170,19 +2173,51 @@ tftp_send_to(uint32_t cnode, uint32_t cport, uint32_t lport, const uint8_t *p, s
  * 0x4100 + a slot; it is called on this thread only.
  */
 extern int coachz_baseband_enabled(void);
-extern void coachz_baseband_configure(void (*send)(uint32_t, uint32_t, uint32_t, const void *, uint32_t), void (*del_client)(uint32_t));
+extern void coachz_baseband_configure(int (*send)(uint32_t, uint32_t, uint32_t, const void *, uint32_t), void (*del_client)(uint32_t));
 extern void coachz_baseband_new_server(uint32_t service, uint32_t version_instance, uint32_t node, uint32_t port);
 extern void coachz_baseband_del_server(uint32_t service, uint32_t node, uint32_t port);
 extern int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32_t src_port, const void *body, uint32_t size);
 extern void coachz_baseband_poll(void);
 extern void coachz_baseband_report(unsigned second);
 
-static void
+/*
+ * 0 when GLINK can't take the message now: the bridge keeps it and sends it again. With no receive intent big enough
+ * left at the modem (ABM opens dozens of clients at once), one is asked for, as sweet_wlfw_pump does.
+ */
+static int
 bb_qrtr_send(uint32_t local_port, uint32_t node, uint32_t port, const void *data, uint32_t length)
 {
-	if (!tftp_send_to(node, port, local_port, (const uint8_t *)data, length)) {
-		hakios_say("mpss: baseband: a QMI message from port %#x to %u:%u could not be sent\n", local_port, node, port);
+	static uint32_t waits;
+
+	if (tftp_send_to(node, port, local_port, (const uint8_t *)data, length)) {
+		return 1;
 	}
+	if (g_tftp_ch == NULL) {
+		return 1;       /* no channel: nothing will take it */
+	}
+	if (g_send_failure == 1 && g_pump_clock - g_last_req_clock > 8) {
+		struct glink_msg req = { .cmd = GLINK_CMD_RX_INTENT_REQ, .param1 = g_tftp_ch->lcid, .param2 = length + 32 };
+
+		sweet_glink_tx_cmd(&g_glink, &req, sizeof(req));
+		g_last_req_clock = g_pump_clock;
+		g_big_pending = 1;
+	}
+	if ((++waits & (waits - 1)) == 0) {
+		uint32_t busy = 0, largest_free = 0;
+
+		for (uint32_t i = 0; i < g_tftp_ch->num_intents; i++) {
+			if (g_tftp_ch->intents[i].in_use) {
+				busy++;
+			} else if (g_tftp_ch->intents[i].size > largest_free) {
+				largest_free = g_tftp_ch->intents[i].size;
+			}
+		}
+		hakios_say("mpss: baseband: QMI from port %#x (%u bytes) waits for the modem (%s; %u times; %u intents, %u in use, "
+		    "largest free %u; %u offered, %u RX_DONE, %u matched none)\n", local_port, length,
+		    g_send_failure == 1 ? "no receive intent" : "FIFO full", waits, g_tftp_ch->num_intents, busy, largest_free,
+		    g_intents_offered, g_rx_done, g_rx_done_lost);
+	}
+	return 0;
 }
 
 /* a client port given up by the bridge: the modem's QMI services forget its clients (af_qrtr.c's DEL_CLIENT at close) */
@@ -9065,6 +9100,7 @@ sweet_glink_poll(void)
 					ev("GLINK intent offered: %u bytes, id %u on '%s' (have %u)", pair.size, pair.iid, ch ? ch->name : "?",
 					    ch ? ch->num_intents : 0);
 				}
+				g_intents_offered++;
 				if (ch && ch->num_intents < 64) {
 					ch->intents[ch->num_intents].size = pair.size;
 					ch->intents[ch->num_intents].iid = pair.iid;
@@ -9081,8 +9117,14 @@ sweet_glink_poll(void)
 			uint16_t remote_cid = msg.param1;
 			uint32_t liid = msg.param2;
 			struct sweet_glink_channel *ch = sweet_glink_find_by_rcid(&g_glink, remote_cid);
+			g_rx_done++;
+			if (!ch) {
+				g_rx_done_lost++;
+			}
 			if (ch) {
-				for (uint32_t i = 0; i < ch->num_intents; i++) {
+				uint32_t i;
+
+				for (i = 0; i < ch->num_intents; i++) {
 					if (ch->intents[i].iid != liid) {
 						continue;
 					}
@@ -9092,6 +9134,21 @@ sweet_glink_poll(void)
 						ch->intents[i] = ch->intents[--ch->num_intents];
 					}
 					break;
+				}
+				if (i == ch->num_intents) {
+					g_rx_done_lost++;
+					if (g_rx_done_lost <= 6) {
+						char ids[700];
+						uint32_t at = 0;
+
+						for (uint32_t k = 0; k < ch->num_intents && at + 12 < sizeof(ids); k++) {
+							at += (uint32_t)snprintf(ids + at, sizeof(ids) - at, " %u%s%u", ch->intents[k].iid,
+							    ch->intents[k].in_use ? ">" : "/", ch->intents[k].in_use ? ch->intents[k].dst_port :
+							    ch->intents[k].size);
+						}
+						hakios_say("GLINK: RX_DONE%s for intent %u on '%s' (rcid %u) matches none:%s\n",
+						    msg.cmd == GLINK_CMD_RX_DONE_W_REUSE ? "_W_REUSE" : "", liid, ch->name, remote_cid, ids);
+					}
 				}
 			}
 			sweet_glink_rx_advance(&g_glink, sizeof(msg));
@@ -9193,27 +9250,35 @@ sweet_glink_poll(void)
 
 					coachz_baseband_del_server(cp->server.service, cp->server.node, cp->server.port);
 				} else if (qtype == QRTR_TYPE_DATA) {
+					/*
+					 * HakiOS: the message is the header's size; the chunk is padded to 4 bytes. CommCenter's QMI
+					 * asserts on a message longer than its own length field (QMIServiceMsg, "buf_length == 4 +
+					 * fMsgLength"): a 14-byte WMS answer arrived as 16.
+					 */
+					const uint32_t body = qhdr->size < tdata.chunk_size - (uint32_t)sizeof(*qhdr) ?
+					    qhdr->size : tdata.chunk_size - (uint32_t)sizeof(*qhdr);
+
 					if (qhdr->confirm_rx) {
 						sweet_qrtr_resume_tx(ch, qhdr);
 					}
 					if (coachz_baseband_qrtr(qhdr->dst_port_id, qhdr->src_node_id, qhdr->src_port_id, payload + sizeof(*qhdr),
-					    tdata.chunk_size - (uint32_t)sizeof(*qhdr))) {
+					    body)) {
 						/* the baseband bridge's client port: taken */
 					} else if (qhdr->dst_port_id == RMTFS_PORT) {
-						sweet_rmtfs_handle_qmi(ch, qhdr, payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
+						sweet_rmtfs_handle_qmi(ch, qhdr, payload + sizeof(*qhdr), body);
 					} else if (qhdr->dst_port_id == WLFW_CLIENT_PORT) {
-						sweet_wlfw_handle(ch, qhdr, payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
+						sweet_wlfw_handle(ch, qhdr, payload + sizeof(*qhdr), body);
 					} else if (qhdr->dst_port_id == NAS_CLIENT_PORT) {
-						sweet_nas_handle(payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
+						sweet_nas_handle(payload + sizeof(*qhdr), body);
 					} else if (qhdr->dst_port_id == DMS_CLIENT_PORT) {
-						sweet_dms_handle(payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
+						sweet_dms_handle(payload + sizeof(*qhdr), body);
 					} else if (qhdr->dst_port_id == IPA_HOST_PORT || qhdr->dst_port_id == IPA_CLIENT_PORT) {
 						ipa_qmi(qhdr->dst_port_id == IPA_CLIENT_PORT, qhdr->src_node_id, qhdr->src_port_id,
-						    payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
+						    payload + sizeof(*qhdr), body);
 					} else if (qhdr->dst_port_id == SERVREG_LOC_PORT) {
-						sweet_servreg_loc_handle(ch, qhdr, payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
+						sweet_servreg_loc_handle(ch, qhdr, payload + sizeof(*qhdr), body);
 					} else if (qhdr->dst_port_id >= TFTP_PORT && qhdr->dst_port_id <= TFTP_PORT + TFTP_XFERS) {
-						sweet_tftp_handle(ch, qhdr, payload + sizeof(*qhdr), tdata.chunk_size - (uint32_t)sizeof(*qhdr));
+						sweet_tftp_handle(ch, qhdr, payload + sizeof(*qhdr), body);
 					} else {
 						hakios_say("SWEET QRTR DATA: p%u -> p%u sz %u\n",
 						    qhdr->src_port_id, qhdr->dst_port_id, qhdr->size);
@@ -9601,7 +9666,10 @@ hakios_mpss_sm7150_start(void)
 	PE_parse_boot_argn("wlanprobe", &g_wlan_probe, sizeof(g_wlan_probe));
 	PE_parse_boot_argn("mpss_log", &g_ev_log, sizeof(g_ev_log));
 	PE_parse_boot_argn("wifi_ps", &g_wifi_ps, sizeof(g_wifi_ps));
-	PE_parse_boot_argn("modem_lpm", &g_modem_lpm, sizeof(g_modem_lpm));
+	/* HakiOS: with the baseband bridge CommCenter sets the operating mode (online, airplane mode's LPM): not this file. */
+	if (!PE_parse_boot_argn("modem_lpm", &g_modem_lpm, sizeof(g_modem_lpm)) && coachz_baseband_enabled()) {
+		g_modem_lpm = 0;
+	}
 	PE_parse_boot_argn("modem_online", &g_modem_online, sizeof(g_modem_online));
 	PE_parse_boot_argn("wlan_kdhcp", &g_kdhcp, sizeof(g_kdhcp));
 	PE_parse_boot_argn("mpss_dump", &g_ev_dump, sizeof(g_ev_dump));

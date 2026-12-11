@@ -117,8 +117,9 @@ static inline int cbq_bind_message(uint32_t service, uint32_t message)
 }
 
 struct cbq_server { uint32_t service, version, instance, node, port; uint8_t present; };
-struct cbq_client { uint8_t used, channel, service, cid, private_service, release_pending; uint32_t bind; };
-struct cbq_shared { uint8_t used, channel, service, release_pending; uint16_t next_txn; uint32_t bind; };
+struct cbq_client { uint8_t used, channel, service, cid, private_service, release_pending; uint32_t bind; uint8_t sub; };
+/* sub: the bind request's first TLV value + 1 (0: not bound). NAS/WMS: 1 = primary, 2 = secondary; DMS: 2 = 1st, 3 = 2nd */
+struct cbq_shared { uint8_t used, channel, service, release_pending; uint16_t next_txn; uint32_t bind; uint8_t sub; };
 struct cbq_txn { uint8_t used, shared, slot; uint16_t modem_txn, host_txn, message; uint32_t hash, len, seq; };
 struct cbq_bridge {
     struct cbq_server server[CBQ_MAX_SERVERS];
@@ -264,6 +265,7 @@ static inline uint32_t cbq_share_request(struct cbq_bridge *b, struct cbq_result
     /* a Bind Subscription: the client goes over to the modem client of that binding (its old one released when unused) */
     if (cbq_bind_message(c->service, message) && c->bind != (hash ? hash : 1u)) {
         c->bind = hash ? hash : 1u;
+        c->sub = r->len >= 11u ? (uint8_t)(sdu[10] + 1u) : 0;
         cbq_shared_release_unused(b, c->channel, c->service);
     }
     struct cbq_shared *s = 0, *free_slot = 0;
@@ -275,7 +277,7 @@ static inline uint32_t cbq_share_request(struct cbq_bridge *b, struct cbq_result
     if (!s) {
         if (!free_slot) return 0;
         s = free_slot;
-        *s = (struct cbq_shared){ 1, c->channel, c->service, 0, s->next_txn, c->bind };
+        *s = (struct cbq_shared){ 1, c->channel, c->service, 0, s->next_txn, c->bind, c->sub };
     }
     const uint8_t index = (uint8_t)(s - b->shared);
     uint16_t joined = 0;

@@ -225,6 +225,10 @@ static uint32_t bb_trace_count[BB_TRACE_KINDS], bb_trace_lines, bb_trace_held;
 // HakiOS: when each shared request went to the modem (bb_qmux.txn[i]), and whether its missing answer was said already: the
 // 30 s report names those still unanswered after 5 s (with baseband_trace) -- lossless, unlike the dmesg ring.
 static uint32_t bb_txn_ms[CBQ_TXNS];
+// HakiOS: per shared modem client (so per subscription): requests sent, answered, and still unanswered after 5 s.
+// Counted always (cheap), printed only in the 30 s report: does the modem answer the second SIM slot's clients?
+static uint32_t bb_sh_sent[CBQ_SHARED], bb_sh_answered[CBQ_SHARED], bb_sh_silent[CBQ_SHARED];
+static uint8_t bb_txn_counted[CBQ_TXNS];
 static uint8_t bb_txn_said[CBQ_TXNS];
 static bool bb_trace_on()
 {
@@ -861,6 +865,8 @@ static void bb_host_write(uint32_t channel, const uint8_t *data, uint32_t len)
         const uint32_t at = (bb_qmux.txn_next - 1u) % CBQ_TXNS;
         bb_txn_ms[at] = bb_now_ms();
         bb_txn_said[at] = 0;
+        bb_txn_counted[at] = 0;
+        if (n != CBQ_JOINED) bb_sh_sent[bb_qmux.txn[at].shared % CBQ_SHARED]++;
       }
       if (n != CBQ_JOINED) bb_to_modem(shared, n ? bb_share : data + CBQ_HDR);
       // HakiOS: which modem transaction a shared request went out as (NAS 0x73 went unanswered: the bridge or the modem?)
@@ -1617,6 +1623,8 @@ extern "C" int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32
         }
       }
     }
+    if (n != 0 && size >= 1u && static_cast<const uint8_t *>(body)[0] == CBQ_QMI_RESPONSE)
+      bb_sh_answered[(dst_port - CBQ_SHARED_BASE) % CBQ_SHARED]++;
     for (uint32_t i = 0; i < n; i++) {
       memcpy(bb_share, body, size);
       cbq_wr16(bb_share + 1, txns[i]);
@@ -1631,10 +1639,17 @@ extern "C" int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32
 static void bb_note_unanswered(void)
 {
   static uint32_t last;
+  const uint32_t now = bb_now_ms();
+  if (now - last < 1000u) return;
+  last = now;
+  for (uint32_t i = 0; i < CBQ_TXNS; i++) {
+    const struct cbq_txn *t = &bb_qmux.txn[i];
+    if (t->used && !bb_txn_counted[i] && now - bb_txn_ms[i] >= 5000u) {
+      bb_txn_counted[i] = 1;
+      bb_sh_silent[t->shared % CBQ_SHARED]++;
+    }
+  }
   if (bb_trace_on()) {
-    const uint32_t now = bb_now_ms();
-    if (now - last < 1000u) return;
-    last = now;
     for (uint32_t i = 0, said = 0; i < CBQ_TXNS && said < 8u; i++) {
       const struct cbq_txn *t = &bb_qmux.txn[i];
       if (!t->used || bb_txn_said[i] || now - bb_txn_ms[i] < 5000u) continue;
@@ -1729,6 +1744,22 @@ extern "C" void coachz_baseband_report(unsigned second)
     loader_log_line(line);
   }
   printf("COACHZ qmi: %u s: %u trace lines, %u held back by the budget\n", second, bb_trace_lines, bb_trace_held);
+  // per service and binding (summed over the shared clients): sent/answered/silent 5 s+; ONE line, printed after the
+  // lock is let go (this runs on the modem's thread: 16 lines here under bb_lock made ABM reset the modem ~18x in 7 min)
+  char per_sub[320];
+  uint32_t used = (uint32_t)snprintf(per_sub, sizeof per_sub, "COACHZ qmi: %u s: per binding sent/answered/silent:", second);
+  for (uint32_t svc = 2; svc <= 5 && used < sizeof per_sub; svc++) {
+    for (uint32_t sub = 0; sub < 4 && used < sizeof per_sub; sub++) {
+      uint32_t sent = 0, answered = 0, silent = 0;
+      for (uint32_t i = 0; i < CBQ_SHARED; i++)
+        if (bb_qmux.shared[i].service == svc && bb_qmux.shared[i].sub == sub) {
+          sent += bb_sh_sent[i]; answered += bb_sh_answered[i]; silent += bb_sh_silent[i];
+        }
+      if (sent)
+        used += (uint32_t)snprintf(per_sub + used, sizeof per_sub - used, " %s%s %u/%u/%u", svc == 2 ? "dms" : svc == 3 ? "nas" : "wms",
+                                   sub == 0 ? "-unbound" : sub == 1 ? "-b0" : sub == 2 ? "-b1" : "-b2", sent, answered, silent);
+    }
+  }
   for (uint32_t c = 0; c < CBH_PUBLISHED; c++) {
     const bb_channel *ch = &bb_ch[c];
     if (ch->opens)
@@ -1737,4 +1768,5 @@ extern "C" void coachz_baseband_report(unsigned second)
              ch->reads_waiting);
   }
   IOLockUnlock(bb_lock);
+  printf("%s\n", per_sub);
 }

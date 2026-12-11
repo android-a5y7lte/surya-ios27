@@ -202,6 +202,10 @@ static void bb_init(void)
 static uint64_t bb_trace_key[BB_TRACE_KINDS];
 static uint32_t bb_trace_count[BB_TRACE_KINDS], bb_trace_lines, bb_trace_held;
 // HakiOS: a line per QMI message is a hot path: only with the boot-arg baseband_trace=1.
+// HakiOS: when each shared request went to the modem (bb_qmux.txn[i]), and whether its missing answer was said already: the
+// 30 s report names those still unanswered after 5 s (with baseband_trace) -- lossless, unlike the dmesg ring.
+static uint32_t bb_txn_ms[CBQ_TXNS];
+static uint8_t bb_txn_said[CBQ_TXNS];
 static bool bb_trace_on()
 {
   static int on = -1;
@@ -651,12 +655,20 @@ static void bb_host_write(uint32_t channel, const uint8_t *data, uint32_t len)
     {
       struct cbq_result shared = r;
       const uint32_t n = cbq_share_request(&bb_qmux, &shared, data + CBQ_HDR, bb_share, sizeof bb_share);
+      if (n != 0) {
+        const uint32_t at = (bb_qmux.txn_next - 1u) % CBQ_TXNS;
+        bb_txn_ms[at] = bb_now_ms();
+        bb_txn_said[at] = 0;
+      }
       if (n != CBQ_JOINED) bb_to_modem(shared, n ? bb_share : data + CBQ_HDR);
       // HakiOS: which modem transaction a shared request went out as (NAS 0x73 went unanswered: the bridge or the modem?)
       if (bb_trace_on() && n != 0 && r.service == 3u && r.len >= 5u && (uint32_t)(data[CBQ_HDR + 3] | data[CBQ_HDR + 4] << 8) == 0x73u)
         printf("COACHZ qmi: shared NAS 0x73 cid %u txn %u -> %s modem txn %u t %u\n", r.cid,
                (uint32_t)(data[CBQ_HDR + 1] | data[CBQ_HDR + 2] << 8), n == CBQ_JOINED ? "joined" : "sent as",
                n == CBQ_JOINED ? 0u : (uint32_t)(bb_share[1] | bb_share[2] << 8), bb_now_ms());
+      if (bb_trace_on() && n != 0 && n != CBQ_JOINED && r.service == 3u && r.len >= 5u &&
+          (uint32_t)(data[CBQ_HDR + 3] | data[CBQ_HDR + 4] << 8) == 0x73u)
+        printf("COACHZ qmi: shared NAS 0x73 went from port 0x%x\n", shared.local_port);
     }
     break;
   case CBQ_PRIVATE: {
@@ -1383,6 +1395,25 @@ extern "C" int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32
   return 1;
 }
 
+// (with baseband_trace, at most once a second, under bb_lock)
+static void bb_note_unanswered(void)
+{
+  static uint32_t last;
+  if (bb_trace_on()) {
+    const uint32_t now = bb_now_ms();
+    if (now - last < 1000u) return;
+    last = now;
+    for (uint32_t i = 0, said = 0; i < CBQ_TXNS && said < 8u; i++) {
+      const struct cbq_txn *t = &bb_qmux.txn[i];
+      if (!t->used || bb_txn_said[i] || now - bb_txn_ms[i] < 5000u) continue;
+      bb_txn_said[i] = 1;
+      said++;
+      printf("COACHZ qmi: UNANSWERED shared %u (port 0x%x) msg 0x%x modem txn %u, client slot %u txn %u, sent %u ms ago (t %u)\n",
+             t->shared, CBQ_SHARED_BASE + t->shared, t->message, t->modem_txn, t->slot, t->host_txn, now - bb_txn_ms[i], bb_txn_ms[i]);
+    }
+  }
+}
+
 // On the Wi-Fi thread: QMI requests for the modem, then DEL_CLIENT for released clients.
 extern "C" void coachz_baseband_poll(void)
 {
@@ -1397,6 +1428,7 @@ extern "C" void coachz_baseband_poll(void)
     bb_tx_count--;
   }
   while (r < 16 && (port = cbq_next_release(&bb_qmux))) released[r++] = port;
+  bb_note_unanswered();
   IOLockUnlock(bb_lock);
   // HakiOS: a message the transport can't take now goes back to the front, in order, for the next poll. Dropping it left
   // CommCenter's request unanswered (ATCS_TIMEOUT) and ABM reset the baseband. bb_send: 1 sent, 0 the transport is busy
@@ -1434,8 +1466,10 @@ extern "C" void coachz_baseband_poll(void)
     if (busy) bb_tx_waits++;
     IOLockUnlock(bb_lock);
   }
-  for (uint32_t i = 0; i < r; i++)
+  for (uint32_t i = 0; i < r; i++) {
+    if (bb_trace_on()) printf("COACHZ qmi: DEL_CLIENT port 0x%x t %u\n", released[i], bb_now_ms());
     if (bb_del_client) bb_del_client(released[i]);
+  }
   bb_pdp_poll();
 }
 

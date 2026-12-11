@@ -128,12 +128,15 @@ static int bb_esim_slot = -1;
 static int bb_pdc_slot = -1;
 static uint32_t bb_pdc_state;   // 0 not asked, 1 asked, 2 off
 static uint32_t bb_pdc_said;
-static char bb_pdc_lines[12][160];   // kept for the 30 s reports: the probe runs before anyone can read the dmesg ring
+static char bb_pdc_lines[40][160];   // kept for the 30 s reports: the probe runs before anyone can read the dmesg ring
 static uint32_t bb_pdc_kept, bb_pdc_reports;
+static uint32_t bb_pdc_mode;              // baseband_pdc value: 1 ask, 2 also select + activate the DSDS hardware config
+static uint8_t bb_pdc_hw_id[4][41];       // listed hardware config IDs: [0] = length
+static uint32_t bb_pdc_dsds_done;
 static void bb_pdc_keep(const char *line)
 {
   printf("%s", line);
-  if (bb_pdc_kept < 12) strlcpy(bb_pdc_lines[bb_pdc_kept++], line, sizeof bb_pdc_lines[0]);
+  if (bb_pdc_kept < 40) strlcpy(bb_pdc_lines[bb_pdc_kept++], line, sizeof bb_pdc_lines[0]);
 }
 static bb_tx bb_uim_held[BB_TX];
 static uint32_t bb_uim_head, bb_uim_count;
@@ -388,6 +391,7 @@ static void bb_pdc_step(void)
   if (bb_pdc_state) return;
   uint32_t on = 0;
   if (!PE_parse_boot_argn("baseband_pdc", &on, sizeof on) || !on) { bb_pdc_state = 2; return; }
+  bb_pdc_mode = on;
   const struct cbq_server *server = cbq_server_find(&bb_qmux, 0x24);
   if (bb_data.step != CBD_DONE) return;
   if (!server) {
@@ -423,9 +427,103 @@ static void bb_pdc_step(void)
   bb_pdc_keep("COACHZ pdc: asked (register, selected and listed configs, hardware and software)\n");
 }
 
+static bool bb_pdc_has_dsds(const char *d)
+{
+  for (; d[0] && d[1] && d[2] && d[3]; d++)
+    if (d[0] == 'D' && d[1] == 'S' && d[2] == 'D' && d[3] == 'S') return true;
+  return false;
+}
+
+// Each listed config's description and version (Get Config Info 0x28), the token naming its list index.
+static void bb_pdc_info_all(const uint8_t *sdu, uint32_t size)
+{
+  uint32_t len = 0;
+  const uint8_t *v = cbd_find(sdu, size, 0x11, &len);
+  const struct cbq_server *server = cbq_server_find(&bb_qmux, 0x24);
+  if (!v || !len || !server) return;
+  const uint32_t count = v[0];
+  uint32_t at = 1;
+  for (uint32_t i = 0; i < count && at + 5 <= len; i++) {
+    const uint32_t id_len = v[at + 4];
+    if (at + 5 + id_len > len || id_len > 40) return;
+    uint8_t t[64];
+    t[0] = 0x01; t[1] = (uint8_t)(5 + id_len); t[2] = 0;
+    memcpy(t + 3, v + at, 5 + id_len);
+    uint32_t n = 3 + 5 + id_len;
+    const uint32_t token = (cbd_rd32(v + at) << 8) | i;
+    if (!cbd_rd32(v + at) && i < 4) { bb_pdc_hw_id[i][0] = (uint8_t)id_len; memcpy(&bb_pdc_hw_id[i][1], v + at + 5, id_len); }
+    n += bb_pdc_tlv(t + n, 0x10, &token, 4);
+    bb_pdc_send((uint16_t)(0x40 + i), 0x28, t, n, server);
+    at += 5 + id_len;
+  }
+}
+
 static void bb_pdc_answer(const uint8_t *sdu, uint32_t size)
 {
-  if (size < 7 || bb_pdc_said++ >= 24) return;
+  if (size < 7) return;
+  const uint32_t message = (uint32_t)(sdu[3] | sdu[4] << 8);
+  if (sdu[0] == 4 && message == 0x24) bb_pdc_info_all(sdu, size);
+  if (sdu[0] == 4 && message == 0x28) {
+    uint32_t len = 0, tlen = 0, slen = 0, vlen = 0;
+    const uint8_t *d = cbd_find(sdu, size, 0x12, &len);
+    const uint8_t *tok = cbd_find(sdu, size, 0x10, &tlen);
+    const uint8_t *sz = cbd_find(sdu, size, 0x11, &slen);
+    const uint8_t *ver = cbd_find(sdu, size, 0x13, &vlen);
+    char desc[100] = "";
+    if (d && len) {
+      uint32_t dl = d[0] < len - 1 ? d[0] : len - 1;
+      if (dl > sizeof desc - 1) dl = sizeof desc - 1;
+      for (uint32_t i = 0; i < dl; i++) desc[i] = d[1 + i] >= 32 && d[1 + i] < 127 ? (char)d[1 + i] : '.';
+      desc[dl] = 0;
+    }
+    char line[160];
+    const uint32_t token = tok && tlen == 4 ? cbd_rd32(tok) : 0xffffffffu;
+    snprintf(line, sizeof line, "COACHZ pdc: %s config %u: \"%s\" version 0x%x size %u\n", (token >> 8) ? "software" : "hardware",
+             token & 0xff, desc, ver && vlen == 4 ? cbd_rd32(ver) : 0, sz && slen == 4 ? cbd_rd32(sz) : 0);
+    bb_pdc_keep(line);
+    // iOS binds clients to both subscriptions (a dual-SIM iPhone); with no hardware config the modem is single-SIM and
+    // never answers the second one's requests (ABM then resets it). The 4a has a DSDS config for pSIM + eSIM: use it.
+    const uint32_t index = token & 0xff;
+    if (bb_pdc_mode >= 2 && !(token >> 8) && index < 4 && bb_pdc_hw_id[index][0] && bb_pdc_has_dsds(desc) && !bb_pdc_dsds_done++) {
+      const struct cbq_server *server = cbq_server_find(&bb_qmux, 0x24);
+      if (!server) return;
+      uint8_t t[64];
+      const uint32_t id_len = bb_pdc_hw_id[index][0], type = 0, tok = 0x300;
+      t[0] = 0x01; t[1] = (uint8_t)(5 + id_len); t[2] = 0;
+      memcpy(t + 3, &type, 4); t[7] = (uint8_t)id_len; memcpy(t + 8, &bb_pdc_hw_id[index][1], id_len);
+      uint32_t n = 8 + id_len;
+      n += bb_pdc_tlv(t + n, 0x10, &tok, 4);
+      bb_pdc_send(0x60, 0x23, t, n, server);                                               // Set Selected Config
+      bb_pdc_keep("COACHZ pdc: selecting the DSDS hardware config\n");
+    }
+    return;
+  }
+  if (sdu[0] == 4 && message == 0x23 && bb_pdc_mode >= 2) {
+    uint32_t len = 0;
+    const uint8_t *res = cbd_find(sdu, size, 0x01, &len);
+    const uint32_t error = res && len >= 2 ? cbd_rd16(res) : 0xffff;
+    char line[160];
+    snprintf(line, sizeof line, "COACHZ pdc: DSDS hardware config selected: error 0x%x%s\n", error, error ? "" : "; activating");
+    bb_pdc_keep(line);
+    const struct cbq_server *server = cbq_server_find(&bb_qmux, 0x24);
+    if (!error && server) {
+      uint8_t t[32];
+      const uint32_t type = 0, tok = 0x301;
+      uint32_t n = bb_pdc_tlv(t, 0x01, &type, 4);
+      n += bb_pdc_tlv(t + n, 0x10, &tok, 4);
+      bb_pdc_send(0x61, 0x27, t, n, server);                                               // Activate Config
+    }
+    return;
+  }
+  if (sdu[0] == 4 && message == 0x27) {
+    uint32_t len = 0;
+    const uint8_t *res = cbd_find(sdu, size, 0x01, &len);
+    char line[160];
+    snprintf(line, sizeof line, "COACHZ pdc: DSDS hardware config activated: error 0x%x\n", res && len >= 2 ? cbd_rd16(res) : 0xffff);
+    bb_pdc_keep(line);
+    return;
+  }
+  if (message == 0x28 || bb_pdc_said++ >= 24) return;
   char hex[3 * 40 + 1] = "";
   for (uint32_t i = 7, o = 0; i < size && i < 47u; i++, o += 3) snprintf(hex + o, sizeof hex - o, "%02x ", sdu[i]);
   char line[160];

@@ -678,6 +678,8 @@ mpss_google_board_info(void)
 	ml_io_unmap(window, span);
 }
 
+static uint32_t g_mpss_restarts;  /* modem restarts after crashes this boot */
+
 static bool
 mpss_start(void)
 {
@@ -767,7 +769,9 @@ mpss_start(void)
 		(void)scm("whether it has the shutdown call (fast)", (1ull << 31) | SCM_64 | SCM_SIP | SCM_CALL(6, 1), SCM_ONE_VALUE,
 		    SCM_SIP | SCM_PAS_SHUTDOWN, 0, 0, &answer);
 		PE_parse_boot_argn("mpss_no_shutdown", &no_shutdown, sizeof(no_shutdown));
-		if (no_shutdown) {
+		/* after a crash TrustZone still holds the crashed image: Linux's q6v5_pas stop always shuts it down before
+		 * loading again, and without it the restarted modem never opened GLINK (12-11) */
+		if (no_shutdown && g_mpss_restarts == 0) {
 			hakios_say("mpss: mpss_no_shutdown=1: the shutdown call left out\n");
 			goto skip_shutdown;
 		}
@@ -9715,6 +9719,8 @@ mpss_restart_cleanup(void)
 	}
 }
 
+static uint32_t g_mpss_restarts_done;
+
 static void
 mpss_thread(void *arg, wait_result_t result)
 {
@@ -9735,6 +9741,7 @@ mpss_thread(void *arg, wait_result_t result)
 		ev("MPSS: the modem crashed: restarting it (PAS shutdown, load, start)");
 		hakios_say("mpss: restarting the modem after a crash\n");
 		mpss_restart_cleanup();
+		g_mpss_restarts = ++g_mpss_restarts_done;
 	}
 	(void)thread_terminate(current_thread());
 	thread_block(THREAD_CONTINUE_NULL);

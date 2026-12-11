@@ -1667,7 +1667,7 @@ af_frame(int device, struct af *af, const struct hakios_camera_frame *f, const u
 	}
 }
 
-/* the sensor's colour tuning, when the image has one (fw/camera-<chip>.isp, components/camera/tools/camtuning.py: the chip in lower case) */
+/* the sensor's colour tuning, when the image has one (fw/ or share/camera-<chip>.isp, components/camera/tools/camtuning.py: the chip in lower case) */
 static void
 load_tuning(struct isp *isp, const struct hakios_camera_frame *f)
 {
@@ -1677,7 +1677,15 @@ load_tuning(struct isp *isp, const struct hakios_camera_frame *f)
 		chip[i] = (char)tolower((unsigned char)f->chip[i]);
 	}
 	snprintf(path, sizeof(path), "/hakios/fw/camera-%s.isp", chip);
-	if (isp_load_tuning(isp, path)) {
+	bool loaded = isp_load_tuning(isp, path);
+
+	/* (or in the RAM disk's share/: where the firmware container is mounted over /hakios/fw and has none, as on the
+	 * Pixel 4a -- devices/sunfish/ios27/build.sh puts the tuning there) */
+	if (!loaded) {
+		snprintf(path, sizeof(path), "/hakios/share/camera-%s.isp", chip);
+		loaded = isp_load_tuning(isp, path);
+	}
+	if (loaded) {
 		say("the %s's colour tuning from %s: %u colour matrices' lights, %u lens shadings'", f->chip, path,
 		    isp->tuning->ccm.lights, isp->tuning->lsc.lights);
 	} else {

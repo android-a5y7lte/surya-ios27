@@ -198,7 +198,7 @@ FEATURE_NEEDS = {'bluetooth-wcn-uart': ('pins', 'clocks', 'rpmh', 'spmi'), 'virt
                  'bluetooth-wcn6750': ('pins', 'clocks', 'rpmh')}
 # ... and the stream of the SMMU that a part's DMA comes in on: [stream ID, mask], from the device tree's iommus
 STREAM_OF = {'speaker-aw88261': 'audio_stream', 'wifi-wcn6750': 'wifi_stream', 'camera-sm7325': 'camera_stream'}
-WRITES_TO_PMIC = ('bluetooth-wcn-uart', 'torch-pm8350c', 'torch-pm6150l', 'camera-sm7325')    # ... these through the arbiter's channels as well
+WRITES_TO_PMIC = ('bluetooth-wcn-uart', 'torch-pm8350c', 'torch-pm6150l', 'camera-sm7325', 'camera-sm7150')    # ... these through the arbiter's channels as well
 # The boot arguments that start a feature's driver, as a porter is to try them: the level that only looks
 # first where there is one. (Documentation/boot-args.md has every argument; a test holds these names to it.)
 FEATURE_BOOTARGS = {
@@ -227,6 +227,7 @@ FEATURE_BOOTARGS = {
     'torch-pm8350c': 'torch=1 looks; torch=3 is the light for Darwin',
     'torch-pm6150l': 'torch=1 looks; torch=3 is the light for Darwin',
     'camera-sm7325': 'cam=N',
+    'camera-sm7150': 'cam=5 the cameras for Darwin; cam_stage=N the bring-up steps',
     'wifi-wcn6750': 'wifi=1',
     'mic-wcd938x': 'mic=N with adsp=1',
     'modem-sm7325': 'modem=1',

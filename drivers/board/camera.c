@@ -4369,12 +4369,21 @@ camera_thread(__unused void *parameter, __unused wait_result_t result)
 	thread_terminate(current_thread());
 }
 
+void hakios_camera_sm7150_init(void);          /* board/camera_sm7150.c */
+void hakios_camera_sm7150_quiesce(void);
+
 void
 hakios_camera_init(void)
 {
 	thread_t thread;
 
 	if (!PE_parse_boot_argn("cam", &level, sizeof(level)) || level == 0) {
+		return;
+	}
+	if (hakios_board_has(HAKIOS_HAS_CAMERA_SM7150)) {
+		/* the Pixel 4a's: an SM7150's blocks, another PMIC and other sensors (board/camera_sm7150.c) */
+		level = 0;      /* (nothing of this file's runs, nor its quiesce) */
+		hakios_camera_sm7150_init();
 		return;
 	}
 	if (!hakios_board_has(HAKIOS_HAS_CAMERA_SM7325)) {
@@ -4432,6 +4441,10 @@ hakios_camera_init(void)
 void
 hakios_camera_quiesce(void)
 {
+	if (hakios_board_has(HAKIOS_HAS_CAMERA_SM7150)) {
+		hakios_camera_sm7150_quiesce();
+		return;
+	}
 	if (level < 2 || tlmm == 0) {
 		return;
 	}

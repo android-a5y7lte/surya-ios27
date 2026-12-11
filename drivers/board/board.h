@@ -73,6 +73,8 @@ enum {
 	HAKIOS_HAS_HAPTIC_DRV2624  = 1u << 27,  /* a TI DRV2624 vibration motor driver, as the Pixel 4a has it (board/haptic_drv2624.c) */
 	HAKIOS_HAS_BLUETOOTH_WCN6750 = 1u << 28, /* a WCN6750's Bluetooth on serial engine 7 of the first QUP, BT_EN on pin 85,
 	                                         * as redwood has it (board/bt_wcn6750.c, board/bt_host.c) */
+	HAKIOS_HAS_CAMERA_SM7150   = 1u << 29,  /* an SM7150's camera blocks with the Pixel 4a's sensors (IMX363, IMX355) and
+	                                         * camera PMIC (SLG51000), as the Pixel 4a has them (board/camera_sm7150.c) */
 	HAKIOS_HAS_CPUFREQ_SCMI = 1u << 16,     /* CPU performance queries via SCMI */
 };
 

@@ -14,8 +14,10 @@
  *
  * The percentage is an ESTIMATE, not a fuel gauge: Google's open-circuit curve for the ATL cell at 25 C
  * (msm-4.14 batterydata-qcom-s5-SWD-ATL.dtsi) with the load's effect taken off (I * 150 mOhm, the mainline sunfish dts),
- * then the charge counted from the current as Linux's qcom_qg.c does for this phone, moving 1% per 20 s at most. After a
+ * (I * 300 mOhm while charging, see RESISTANCE_CHARGE_MOHM), then the charge counted from the current as Linux's qcom_qg.c does for this phone, moving 1% per 20 s at most. After a
  * reboot it starts again from the voltage, so a phone that has just been under load can be some percent off.
+ * The curve is the profile's pc-temp-v1 table, which Android's gauge uses while CHARGING (qg-battery-profile.c); its
+ * discharge table (v2) is 15-35 mV lower, so while discharging this reads a few percent low, never high.
  *
  * THE TEMPERATURE IS NOT MEASURED: 25 C always. The thermistor needs a conversion of the ADC, that is writes to the PMIC
  * (sweet_spmi.c of ios-sunfish did them; not brought here).
@@ -55,6 +57,15 @@ extern kern_return_t thread_terminate(thread_t);
 
 #define CAPACITY_MAH    3140
 #define RESISTANCE_MOHM 150
+/*
+ * While charging the cell's voltage stands well above its rest voltage, more than its resistance alone gives: two boots
+ * 17 minutes apart on 2026-12-10 (cable in both times, the battery near 12 %) said 3 % (3537 mV, discharging 598 mA:
+ * the charger short) and 33 % (3888 mV, charging 473 mA); in the first, the charger taking over moved the voltage
+ * 185 mV for 528 mA (about 350 mOhm). With 300 mOhm while charging both agree (12-15 %). Only while charging: there a
+ * too small figure reads TOO HIGH (the dangerous way: the phone dies with no warning); while discharging 150 stays,
+ * which can only read low.
+ */
+#define RESISTANCE_CHARGE_MOHM 300
 
 static const unsigned short sunfish_mv[] = {3000, 3377, 3499, 3578, 3636, 3679,
     3699, 3703, 3705, 3706, 3709, 3719, 3736, 3752, 3766, 3778, 3789, 3797,
@@ -500,7 +511,7 @@ poll_once(void)
 	percent = percent_at(mv);
 	if (current_valid) {
 		const int64_t full_uah = (int64_t)CAPACITY_MAH * 1000;
-		int ocv = (int)mv - ma * RESISTANCE_MOHM / 1000;
+		int ocv = (int)mv - ma * (ma > 0 ? RESISTANCE_CHARGE_MOHM : RESISTANCE_MOHM) / 1000;
 		unsigned raw = percent_at(ocv > 0 ? (unsigned)ocv : 0);
 		int64_t ocv_uah = full_uah * raw / 100, dt;
 		uint64_t now;

@@ -49,6 +49,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -647,7 +648,10 @@ set_crop_mode(id self, SEL sel, int mode)
 	static int told;
 
 	(void)told;
-	original_set_crop_mode(self, sel, mode);   /* (mode 1 reads the rect preview_crop puts on each buffer) */
+	/* (mode 1 reads a FinalCropRect; the one preview_crop put on the buffers gave a black or one-colour preview now and
+	 * then, and crashes (12.11): the whole buffer for now, squeezed into the preview's shape, until the preview's own
+	 * size is the camera's 3:4 one Apple's formats ask for) */
+	original_set_crop_mode(self, sel, mode == 1 ? 0 : mode);
 	if (mode == 1) {
 		SEL rotate = sel_registerName("setRotationDegrees:");
 		int degrees = stitcher_rotation >= 0 ? stitcher_rotation : 90;
@@ -723,33 +727,62 @@ preview_crop(void *sample_buffer, unsigned out_w, unsigned out_h)
 	put_number(rect, CFSTR("Height"), (double)(long)ch);
 	CFDictionarySetValue(m, final_crop_key, rect);
 	CMSetAttachment(sample_buffer, metadata_key, m, kCMAttachmentMode_ShouldPropagate);
+	/* once: what was cut, and the frame's other sizes and rects (the crop's units are Apple's to choose) */
+	static bool said;
+	if (!said) {
+		said = true;
+		say("hakios: cameracaptured: preview crop: buffer %.0fx%.0f, turned %d, rect %.0f,%.0f %.0fx%.0f\n", w, h, (int)turned,
+		    x, y, cw, ch);
+		CFIndex n = CFDictionaryGetCount(md);
+		const void **keys = calloc((size_t)n, sizeof(void *)), **values = calloc((size_t)n, sizeof(void *));
+		CFDictionaryGetKeysAndValues(md, keys, values);
+		for (CFIndex i = 0; keys != NULL && values != NULL && i < n; i++) {
+			const char *k = described((id)keys[i]);
+			if (strstr(k, "Rect") || strstr(k, "Width") || strstr(k, "Height") || strstr(k, "Dimensions") || strstr(k, "Zoom")) {
+				say("hakios: cameracaptured: preview crop: metadata %.60s = %.200s\n", k, described((id)values[i]));
+			}
+		}
+		free(keys);
+		free(values);
+	}
 	CFRelease(rect);
 	CFRelease(m);
 }
 
+static const bool preview_crop_on = false;     /* (see set_crop_mode) */
+
 static void
 transfer_render(id self, SEL sel, void *sample_buffer, id input)
 {
-	static id scaler;
-	static unsigned out_w, out_h;
+	/*
+	 * Every Preview Scaler, not the first one only: Camera.app builds a new graph each time the session starts again
+	 * (the other camera, the app reopened), and a scaler not known here passed the whole picture squeezed into the
+	 * screen's shape. Which node is one is asked once a node (kept on it), its output's size each buffer.
+	 */
+	static char key;
+	id verdict = objc_getAssociatedObject(self, &key);
 
-	if (scaler == nil) {
+	if (verdict == nil) {
 		id name = ((id (*)(id, SEL))objc_msgSend)(self, sel_registerName("name"));
+		bool is_scaler = strstr(described(name), "Preview Scaler") != NULL;
 
-		if (strstr(described(name), "Preview Scaler") != NULL) {
-			id output = ((id (*)(id, SEL))objc_msgSend)(self, sel_registerName("output"));
-			id format = ((id (*)(id, SEL))objc_msgSend)(output, sel_registerName("format"));
-
-			scaler = self;
-			out_w = format != nil ? ((unsigned (*)(id, SEL))objc_msgSend)(format, sel_registerName("width")) : 0;
-			out_h = format != nil ? ((unsigned (*)(id, SEL))objc_msgSend)(format, sel_registerName("height")) : 0;
-			say("hakios: cameracaptured: Preview Scaler: in %.200s, out %.200s (%ux%u): the camera's picture cut to its "
-			    "shape\n", described(((id (*)(id, SEL))objc_msgSend)(input, sel_registerName("format"))), described(format),
-			    out_w, out_h);
+		verdict = (id)(is_scaler ? kCFBooleanTrue : kCFBooleanFalse);
+		objc_setAssociatedObject(self, &key, verdict, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+		if (is_scaler) {
+			id format = ((id (*)(id, SEL))objc_msgSend)(((id (*)(id, SEL))objc_msgSend)(self, sel_registerName("output")),
+			    sel_registerName("format"));
+			say("hakios: cameracaptured: Preview Scaler: in %.200s, out %.200s: the camera's picture cut to its shape\n",
+			    described(((id (*)(id, SEL))objc_msgSend)(input, sel_registerName("format"))), described(format));
 		}
 	}
-	if (self == scaler) {
-		preview_crop(sample_buffer, out_w, out_h);
+	if (verdict == (id)kCFBooleanTrue && preview_crop_on) {
+		id format = ((id (*)(id, SEL))objc_msgSend)(((id (*)(id, SEL))objc_msgSend)(self, sel_registerName("output")),
+		    sel_registerName("format"));
+
+		if (format != nil) {
+			preview_crop(sample_buffer, ((unsigned (*)(id, SEL))objc_msgSend)(format, sel_registerName("width")),
+			    ((unsigned (*)(id, SEL))objc_msgSend)(format, sel_registerName("height")));
+		}
 	}
 	original_transfer_render(self, sel, sample_buffer, input);
 }

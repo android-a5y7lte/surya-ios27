@@ -503,8 +503,9 @@ static const struct camera {
 	    { 4224, 2384, 60, true, 2304, 1296, 4224, 2376 },
 	    /* "Video-4by3-Low-Resolution" (640x480, 480x360, 352x288, 192x144, 1024x768: the 640x480, Medium,
 	       352x288 and Low presets) */
-	    { 4224, 3176, 120, false, 1440, 1080, 4032, 3024 } }, 0x0503, 1.0 },  /* N104's DefaultSensorIDs; a wide camera alone
-	    (inject_capture.c gives cameracaptured no dual wide one: 1x is this camera's own picture) */
+	    { 4224, 3176, 120, false, 1440, 1080, 4032, 3024 } }, 0x0503, 2.0 },  /* N104's DefaultSensorIDs. Base zoom 2 though
+	    there is no ultra wide (inject_capture.c gives cameracaptured none): the graph keeps the iPhone 11's units, where the
+	    wide's 1x is ZoomFactor 2 (its tuning's BaseZoomFactor); with 1 here, Camera.app's 1x was a 2x crop (12.11) */
 	{ true, "Front Camera", "com.apple.avfoundation.avcapturedevice.built-in_video:1", 2.71, 2.2, 1.0, 70.0,
 	  { { 4032, 3024, 30, true, 0, 0, 4032, 3024 }, { 4032, 3024, 30, true, 2112, 1584, 4032, 2268 },
 	    { 4032, 2272, 30, true, 0, 0, 4032, 2268 },

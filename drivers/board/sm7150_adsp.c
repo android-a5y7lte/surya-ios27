@@ -713,6 +713,35 @@ tx(const void *data, size_t len)
 static uint32_t channels;
 
 /*
+ * "glink_ssr" (msm-4.14 glink_ssr.c, upstream qcom_glink_ssr.c): when another remote (the modem) restarts, the DSP is told
+ * to clean up its own channels to it ("do cleanup", answered "cleanup done"). Without it the DSP kept talking to the new
+ * modem with the old run's intents and the modem asserted (glink_core_intent.c:874 lc_intent != NULL, 12-11).
+ */
+static struct {
+	bool remote_open, open_sent, intent_asked, said_intent;
+	uint32_t id, intent_id, intent_size, seq;
+	volatile uint32_t pending;      /* 1: a cleanup for "mpss" asked (by the modem's restart), sent from this thread */
+	volatile uint32_t done_seq;     /* the last "cleanup done" seen */
+} ssr;
+
+/* asked by sm7150_mpss.c before it starts the modem again; waits up to 1 s for the DSP's answer (as Linux does) */
+bool hakios_adsp_ssr_cleanup_mpss(void);
+bool
+hakios_adsp_ssr_cleanup_mpss(void)
+{
+	uint32_t before = ssr.done_seq;
+
+	if (!ssr.open_sent || ssr.intent_size == 0) {
+		return false;
+	}
+	ssr.pending = 1;
+	for (int t = 0; t < 100 && ssr.done_seq == before; t++) {
+		delay_for_interval(10, NSEC_PER_MSEC);
+	}
+	return ssr.done_seq != before;
+}
+
+/*
  * Step 5: the one channel spoken on, "apr_audio_svc" (Linux's apr.c: APR packets as GLINK data). Our id for it is the
  * DSP's own (so the two conventions for whose id a data message carries agree). Its receive buffers ("intents") are what
  * we may send into; ours (one, 4096 bytes, reused) is what it sends into.
@@ -1534,6 +1563,10 @@ glink_poll_once(void)
 				qr.remote_open = true;
 				qr.id = msg.param1;
 			}
+			if (strcmp(name, "glink_ssr") == 0) {
+				ssr.remote_open = true;
+				ssr.id = msg.param1;
+			}
 			if (strcmp(name, "fastrpcglink-apps-dsp") == 0) {
 				rpc.remote_open = true;
 				rpc.id = msg.param1;
@@ -1570,6 +1603,10 @@ glink_poll_once(void)
 						qr.said_intent = true;
 						say("adsp: QRTR: the DSP offers an intent of %u bytes on IPCRTR\n", pair[0]);
 					}
+				}
+				if (msg.param1 == ssr.id && ssr.remote_open && pair[0] >= 48 && ssr.intent_size == 0) {
+					ssr.intent_size = pair[0];
+					ssr.intent_id = pair[1];
 				}
 				if (msg.param1 == apr.id && apr.remote_open && pair[0] >= 64 && apr.intent_size == 0) {
 					apr.intent_size = pair[0];
@@ -1622,6 +1659,15 @@ glink_poll_once(void)
 				rx_advance(packet);
 				(void)tx(&done, sizeof(done));
 				rpc_received(data, n);
+			} else if (msg.param1 == ssr.id && ssr.remote_open) {
+				struct glink_msg done = { .cmd = 14, .param1 = ssr.id, .param2 = msg.param2 };
+				uint32_t words[3] = { 0 };     /* cleanup_done_msg: version, response, seq_num */
+
+				rx_peek((tail + (uint32_t)sizeof(msg) + 8) % FIFO_SIZE, words, MIN(sizes[0], (uint32_t)sizeof(words)));
+				rx_advance(packet);
+				(void)tx(&done, sizeof(done));
+				say("adsp: glink_ssr: the DSP's answer %u to cleanup %u\n", words[1], words[2]);
+				ssr.done_seq = words[2];
 			} else if (msg.param1 == apr.id && apr.remote_open) {
 				struct glink_msg done = { .cmd = 14, .param1 = apr.id, .param2 = msg.param2 };    /* RX_DONE, the intent kept */
 				uint32_t n = MIN(sizes[0], (uint32_t)sizeof(data));
@@ -1670,6 +1716,10 @@ glink_poll_once(void)
 			}
 			if ((msg.cmd == 6 || msg.cmd == 14) && msg.param1 == apr.id) {
 				apr.intent_busy = false;
+			}
+			if (msg.cmd == 6 && ssr.remote_open && msg.param1 == ssr.id) {   /* its intent used up: ask again next time */
+				ssr.intent_size = 0;
+				ssr.intent_asked = false;
 			}
 			if ((msg.cmd == 6 || msg.cmd == 14) && rpc.remote_open && msg.param1 == rpc.id) {
 				lck_mtx_lock(&rpc_lock);
@@ -1861,9 +1911,67 @@ qrtr_step(void)
 }
 
 static void
+ssr_step(void)
+{
+	if (ssr.remote_open && !ssr.open_sent) {
+		struct {
+			struct glink_msg msg;
+			char name[16];
+		} __attribute__((packed)) open;
+		struct {
+			struct glink_msg msg;
+			uint32_t pairs[2];
+		} __attribute__((packed)) intent = { { 5, ssr.id, 1 }, { 64, 1 } };
+
+		memset(&open, 0, sizeof(open));
+		open.msg.cmd = 2;
+		open.msg.param1 = ssr.id;
+		open.msg.param2 = sizeof("glink_ssr");
+		memcpy(open.name, "glink_ssr", sizeof("glink_ssr"));
+		ssr.open_sent = tx(&open, sizeof(open)) && tx(&intent, sizeof(intent));
+		say("adsp: glink_ssr: opened from here as channel %u: %s\n", ssr.id, ssr.open_sent ? "sent" : "NOT sent");
+		return;
+	}
+	/* the DSP offers no intent on it unprompted: one asked for (RX_INTENT_REQ), as for apr_audio_svc */
+	if (ssr.open_sent && ssr.intent_size == 0 && !ssr.intent_asked) {
+		struct glink_msg ask = { .cmd = 7, .param1 = ssr.id, .param2 = 48 };   /* do_cleanup_msg: 48 bytes */
+
+		ssr.intent_asked = tx(&ask, sizeof(ask));
+		return;
+	}
+	if (ssr.intent_size != 0 && !ssr.said_intent) {
+		ssr.said_intent = true;
+		say("adsp: glink_ssr: the DSP offers an intent of %u bytes (id %u)\n", ssr.intent_size, ssr.intent_id);
+	}
+	if (ssr.pending && ssr.intent_size != 0) {
+		struct {
+			struct glink_msg msg;           /* TX_DATA: param1 the channel, param2 the DSP's intent */
+			uint32_t chunk, left;
+			uint32_t version, command, seq_num, name_len;
+			char name[32];
+		} __attribute__((packed)) packet;
+
+		memset(&packet, 0, sizeof(packet));
+		packet.msg.cmd = 9;
+		packet.msg.param1 = ssr.id;
+		packet.msg.param2 = ssr.intent_id;
+		packet.chunk = 48;
+		packet.command = 0;                     /* GLINK_SSR_DO_CLEANUP */
+		packet.seq_num = ++ssr.seq;
+		packet.name_len = 4;
+		memcpy(packet.name, "mpss", 4);         /* sdmmagpie.dtsi: the modem's qcom,glink-label */
+		ssr.pending = 0;
+		say("adsp: glink_ssr: telling the DSP the modem restarts (cleanup %u): %s\n", ssr.seq,
+		    tx(&packet, sizeof(packet)) ? "sent" : "NOT sent");
+	}
+}
+
+static void
 apr_step(uint32_t steps)
 {
 	static uint32_t asked, waited;
+
+	ssr_step();
 
 	if (steps < 5 || !apr.remote_open) {
 		return;

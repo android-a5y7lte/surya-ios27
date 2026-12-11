@@ -9620,6 +9620,15 @@ mpss_run(void)
 						}
 						g_sfr = NULL;
 						g_smp_in = g_smp_out = NULL;
+						/* our TX head and RX tail back to 0 before the new run starts: it reads the descriptors as soon as
+						 * it runs, and with the old head (5416 on 12-11) it played the old session's messages, intents it
+						 * never offered, and asserted "glink_core_intent.c:874 lc_intent != NULL". Linux zeroes them in
+						 * qcom_glink_smem_register; here that came after the modem was already running. */
+						if (g_glink.descs) {
+							g_glink.descs[1] = 0;
+							g_glink.descs[2] = 0;
+							__asm__ volatile ("dsb sy" ::: "memory");
+						}
 						break;                          /* two seconds for the service thread to notice; then the modem is restarted */
 					}
 					if (g_modem_crashed) {
@@ -9732,6 +9741,13 @@ mpss_restart_cleanup(void)
 	/* Linux's q6v5_pas stop (qcom_q6v5_unprepare): the AOP is told the image is off, so the next "on" powers it up again */
 	hakios_say("mpss: AOP told the modem's image is off: %s\n",
 	    aop_send("{class: image, res: load_state, name: modem, val: off}") ? "acknowledged" : "NOT acknowledged");
+	/* the DSP's channels to the dead modem cleaned up before the new one runs (glink_ssr, as Linux's SSR notifier does) */
+	{
+		extern bool hakios_adsp_ssr_cleanup_mpss(void);
+
+		hakios_say("mpss: the audio DSP told of the restart (glink_ssr): %s\n",
+		    hakios_adsp_ssr_cleanup_mpss() ? "cleaned up" : "NO answer");
+	}
 	memset(&g_glink, 0, sizeof(g_glink));
 	g_tftp_ch = NULL;
 	memset(g_rmtfs_callers, 0, sizeof(g_rmtfs_callers));

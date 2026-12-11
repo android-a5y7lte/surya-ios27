@@ -425,6 +425,16 @@ format(const struct fmt *spec, bool binned, double fov)
 		put(f, "FrontEndScalerOutputHeight", number_i(spec->fes_height));
 	}
 
+	/*
+	 * The preview's size, as N104's formats give it (AVCaptureSession.plist: 1504x1128 for the 4:3 ones, 1920x1080 for
+	 * 16:9). -[FigCaptureSourceVideoFormat previewDimensions] reads these, and the preview sink fits a picture of their
+	 * shape inside the screen. Without them the preview was the screen's own 828x1792, and Camera.app showed it in its
+	 * 3:4 box: everything 1.6 times too tall.
+	 */
+	bool wide = (int64_t)crop_width * 9 == (int64_t)crop_height * 16 || (crop_width * 100 / crop_height) >= 170;
+	put(f, "PreferredPreviewWidth", number_i(wide ? 1920 : 1504));
+	put(f, "PreferredPreviewHeight", number_i(wide ? 1080 : 1128));
+
 	put(outputs, "PrimaryScaler", output_info(scaler_width, scaler_height));
 	put(outputs, "SecondaryScaler", output_info(scaler_width, scaler_height));
 	put(outputs, "StillImage", output_info(crop_width, crop_height));

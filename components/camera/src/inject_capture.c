@@ -648,10 +648,7 @@ set_crop_mode(id self, SEL sel, int mode)
 	static int told;
 
 	(void)told;
-	/* (mode 1 reads a FinalCropRect; the one preview_crop put on the buffers gave a black or one-colour preview now and
-	 * then, and crashes (12.11): the whole buffer for now, squeezed into the preview's shape, until the preview's own
-	 * size is the camera's 3:4 one Apple's formats ask for) */
-	original_set_crop_mode(self, sel, mode == 1 ? 0 : mode);
+	original_set_crop_mode(self, sel, mode);   /* (mode 1 reads the rect preview_crop puts on each buffer, normalized) */
 	if (mode == 1) {
 		SEL rotate = sel_registerName("setRotationDegrees:");
 		int degrees = stitcher_rotation >= 0 ? stitcher_rotation : 90;
@@ -721,35 +718,25 @@ preview_crop(void *sample_buffer, unsigned out_w, unsigned out_h)
 	CFMutableDictionaryRef m = CFDictionaryCreateMutableCopy(NULL, 0, md), rect = CFDictionaryCreateMutable(NULL, 4,
 	    &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
 
-	put_number(rect, CFSTR("X"), (double)(long)x);
-	put_number(rect, CFSTR("Y"), (double)(long)y);
-	put_number(rect, CFSTR("Width"), (double)(long)cw);
-	put_number(rect, CFSTR("Height"), (double)(long)ch);
+	/* normalized: 0 to 1 of the buffer (BWUtilitiesGetDenormalizedFinalCropRectfromMetadata scales it by the pixel
+	 * buffer's width and height). In pixels it lay far outside the picture: a black or one-colour preview (12.11). */
+	put_number(rect, CFSTR("X"), x / w);
+	put_number(rect, CFSTR("Y"), y / h);
+	put_number(rect, CFSTR("Width"), cw / w);
+	put_number(rect, CFSTR("Height"), ch / h);
 	CFDictionarySetValue(m, final_crop_key, rect);
 	CMSetAttachment(sample_buffer, metadata_key, m, kCMAttachmentMode_ShouldPropagate);
-	/* once: what was cut, and the frame's other sizes and rects (the crop's units are Apple's to choose) */
-	static bool said;
+	static bool said;   /* (once: what was cut) */
 	if (!said) {
 		said = true;
-		say("hakios: cameracaptured: preview crop: buffer %.0fx%.0f, turned %d, rect %.0f,%.0f %.0fx%.0f\n", w, h, (int)turned,
-		    x, y, cw, ch);
-		CFIndex n = CFDictionaryGetCount(md);
-		const void **keys = calloc((size_t)n, sizeof(void *)), **values = calloc((size_t)n, sizeof(void *));
-		CFDictionaryGetKeysAndValues(md, keys, values);
-		for (CFIndex i = 0; keys != NULL && values != NULL && i < n; i++) {
-			const char *k = described((id)keys[i]);
-			if (strstr(k, "Rect") || strstr(k, "Width") || strstr(k, "Height") || strstr(k, "Dimensions") || strstr(k, "Zoom")) {
-				say("hakios: cameracaptured: preview crop: metadata %.60s = %.200s\n", k, described((id)values[i]));
-			}
-		}
-		free(keys);
-		free(values);
+		say("hakios: cameracaptured: preview crop: buffer %.0fx%.0f, turned %d, rect %.3f,%.3f %.3fx%.3f of it\n", w, h,
+		    (int)turned, x / w, y / h, cw / w, ch / h);
 	}
 	CFRelease(rect);
 	CFRelease(m);
 }
 
-static const bool preview_crop_on = false;     /* (see set_crop_mode) */
+static const bool preview_crop_on = true;
 
 static void
 transfer_render(id self, SEL sel, void *sample_buffer, id input)

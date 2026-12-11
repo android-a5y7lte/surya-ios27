@@ -391,6 +391,45 @@ percent_at(unsigned mv)
 	return 100;
 }
 
+/*
+ * Once, at the first reading: what the gauge (qcom,qgauge@4800) and its SDAM (qcom,qg-sdam@b600) hold besides the
+ * last sample this driver goes by (msm-4.14 qg-reg.h): the open-circuit voltage the PMIC measured at power-on (S7 PON
+ * OCV), the last "good" OCV from a rest (S3), the averaged sample, the percentage Android's gauge left in
+ * QG_SOC_MONOTONIC and in the SDAM (valid, percent, OCV, the PMIC RTC's second it was written). Reads only; one line.
+ */
+static void
+gauge_look(void)
+{
+	uint16_t pon_v = 0, pon_i = 0, good_v = 0, avg_v = 0, avg_i = 0;
+	uint8_t status2 = 0, mono = 0xff, valid = 0, soc = 0xff, b[4] = { 0 }, r[4] = { 0 };
+	uint32_t sdam_ocv = 0, sdam_time = 0, rtc = 0;
+
+	(void)read16(0x4870, &pon_v);
+	(void)read16(0x4872, &pon_i);
+	(void)read16(0x4874, &good_v);
+	(void)read8(0x4809, &status2);
+	(void)read16(0x4880, &avg_v);
+	(void)read16(0x4882, &avg_i);
+	(void)read8(0x48bf, &mono);
+	(void)read8(0xb646, &valid);
+	(void)read8(0xb647, &soc);
+	if (read_regs(0xb64c, b, 4)) {
+		sdam_ocv = (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+	}
+	if (read_regs(0xb654, b, 4)) {
+		sdam_time = (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+	}
+	if (read_regs(0x6048, r, 4)) {          /* (the PM6150 RTC's RDATA0..3) */
+		rtc = (uint32_t)r[0] | (uint32_t)r[1] << 8 | (uint32_t)r[2] << 16 | (uint32_t)r[3] << 24;
+	}
+#define QG_MV(raw)      ((unsigned)(((uint64_t)(raw) * 194637u) / 1000000u))
+	hakios_say("pm6150_battery: gauge: PON OCV %u mV (%u%%, raw I %#x), S3 good OCV %u mV (%u%%, status2 %#x), average "
+	    "%u mV (raw I %#x); Android left QG_SOC_MONOTONIC %u, SDAM valid %u %u%% OCV %u mV, %d s ago\n",
+	    QG_MV(pon_v), percent_at(QG_MV(pon_v)), pon_i, QG_MV(good_v), percent_at(QG_MV(good_v)), status2, QG_MV(avg_v),
+	    avg_i, mono, valid, soc, sdam_ocv / 1000, (int)(rtc - sdam_time));
+#undef QG_MV
+}
+
 /* What the screen shows: toward raw by at most 1% per 20 s, never up while discharging nor down while charging. */
 static unsigned
 smoothed(unsigned raw, int ma, uint64_t now)
@@ -552,6 +591,14 @@ poll_run(__unused thread_call_param_t p0, __unused thread_call_param_t p1)
 			hakios_say("pm6150_battery: USB input was left suspended: %s\n", usb_suspend(false) ? "on again" : "COULD NOT BE TURNED ON");
 		}
 
+	}
+	{
+		static bool looked;
+
+		if (!looked) {
+			looked = true;
+			gauge_look();
+		}
 	}
 	poll_once();
 	measure_check();

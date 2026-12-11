@@ -90,13 +90,31 @@
 
 static inline int cbq_private_service(uint32_t service) { return service >= 0xe1u && service <= 0xeau; }
 
+/*
+ * HakiOS: shared modem clients. ABM opens dozens of clients of one service at once (Apple's modems take them); this
+ * modem's NAS answered the 11th with CLIENT_IDS_EXHAUSTED and then stopped answering any of them. For the services
+ * below, all of ABM's clients on one QMUX channel (one subscription) share one modem client: a request gets a
+ * transaction of the shared port's own and its answer goes back to the client that asked, with its transaction;
+ * indications go to every client of the service on that channel. Services whose clients hold state of their own
+ * (WDS sessions, UIM, the private ones) keep a modem client each.
+ */
+#define CBQ_SHARED 16u
+#define CBQ_SHARED_BASE (CBQ_PORT_BASE + CBQ_MAX_CLIENTS)   /* local QRTR ports of the shared clients */
+#define CBQ_TXNS 256u
+static inline int cbq_shareable(uint32_t service) { return service == 2u || service == 3u || service == 5u; }   /* DMS, NAS, WMS */
+
 struct cbq_server { uint32_t service, version, instance, node, port; uint8_t present; };
 struct cbq_client { uint8_t used, channel, service, cid, private_service, release_pending; };
+struct cbq_shared { uint8_t used, channel, service, release_pending; uint16_t next_txn; };
+struct cbq_txn { uint8_t used, shared, slot; uint16_t modem_txn, host_txn, message; uint32_t hash, len, seq; };
 struct cbq_bridge {
     struct cbq_server server[CBQ_MAX_SERVERS];
     struct cbq_client client[CBQ_MAX_CLIENTS];
     uint8_t last_cid[CBQ_CHANNELS + 1][256];
     uint32_t ctl_other, dropped;
+    struct cbq_shared shared[CBQ_SHARED];
+    struct cbq_txn txn[CBQ_TXNS];
+    uint32_t txn_next, txn_lost;
 };
 
 enum cbq_kind {
@@ -172,18 +190,112 @@ static inline int cbq_client_alloc(struct cbq_bridge *b, uint32_t channel, uint3
     return -1;
 }
 /* A freed modem client keeps its slot (and so its QRTR port) until the caller has sent DEL_CLIENT for it. */
+static inline int cbq_client_shared(const struct cbq_client *c) { return c->channel < CBQ_CHANNELS && cbq_shareable(c->service); }
+/* A client of a shared service has no modem client of its own; the shared one goes when its last client does. */
 static inline void cbq_client_free(struct cbq_bridge *b, unsigned slot)
 {
     struct cbq_client *c = &b->client[slot];
-    c->release_pending = !c->private_service;
+    const int shared = cbq_client_shared(c);
+    c->release_pending = !c->private_service && !shared;
     c->used = 0;
+    if (!shared) return;
+    for (unsigned i = 0; i < CBQ_TXNS; i++)
+        if (b->txn[i].used && b->txn[i].slot == slot) b->txn[i].used = 0;
+    for (unsigned i = 0; i < CBQ_MAX_CLIENTS; i++)
+        if (b->client[i].used && b->client[i].channel == c->channel && b->client[i].service == c->service) return;
+    for (unsigned i = 0; i < CBQ_SHARED; i++) {
+        struct cbq_shared *s = &b->shared[i];
+        if (s->used && s->channel == c->channel && s->service == c->service) { s->used = 0; s->release_pending = 1; }
+    }
 }
 /* the next port that needs a QRTR DEL_CLIENT, or 0; call until 0 after any CTL answer */
 static inline uint32_t cbq_next_release(struct cbq_bridge *b)
 {
     for (unsigned i = 0; i < CBQ_MAX_CLIENTS; i++)
         if (b->client[i].release_pending) { b->client[i].release_pending = 0; return CBQ_PORT_BASE + i; }
+    for (unsigned i = 0; i < CBQ_SHARED; i++)
+        if (b->shared[i].release_pending) { b->shared[i].release_pending = 0; return CBQ_SHARED_BASE + i; }
     return 0;
+}
+
+/*
+ * A request of `r`'s client (cbq_from_host said CBQ_TO_MODEM) for a shared service: copied to `out` with the shared
+ * port's transaction, r->local_port set to the shared port. Returns the length in `out`, 0 (not shared: send the
+ * request as it is, from the client's own port), or CBQ_JOINED: the same request (message and body) is already
+ * waiting on the shared client; this one gets its answer too, and nothing is sent. (This modem's NAS answered one of
+ * two identical requests one client had in flight at once.)
+ */
+#define CBQ_JOINED 0xffffffffu
+static inline uint32_t cbq_body_hash(const uint8_t *p, uint32_t n)
+{
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+static inline uint32_t cbq_share_request(struct cbq_bridge *b, struct cbq_result *r, const uint8_t *sdu, uint8_t *out, uint32_t room)
+{
+    const uint32_t slot = r->local_port - CBQ_PORT_BASE;
+    if (slot >= CBQ_MAX_CLIENTS || !cbq_client_shared(&b->client[slot]) || r->len > room || r->len < CBQ_SDU_HDR) return 0;
+    const struct cbq_client *c = &b->client[slot];
+    struct cbq_shared *s = 0, *free_slot = 0;
+    for (unsigned i = 0; i < CBQ_SHARED; i++) {
+        if (b->shared[i].used && b->shared[i].channel == c->channel && b->shared[i].service == c->service) { s = &b->shared[i]; break; }
+        if (!b->shared[i].used && !b->shared[i].release_pending && !free_slot) free_slot = &b->shared[i];
+    }
+    if (!s) {
+        if (!free_slot) return 0;
+        s = free_slot;
+        *s = (struct cbq_shared){ 1, c->channel, c->service, 0, s->next_txn };
+    }
+    const uint8_t index = (uint8_t)(s - b->shared);
+    const uint16_t message = cbq_rd16(sdu + 3);
+    const uint32_t hash = cbq_body_hash(sdu + 5, r->len - 5u);
+    uint16_t joined = 0;
+    for (unsigned i = 0; i < CBQ_TXNS && !joined; i++) {
+        const struct cbq_txn *w = &b->txn[i];
+        /* only a recent one: a request the modem never answered must not take later ones with it */
+        if (w->used && w->shared == index && w->message == message && w->len == r->len && w->hash == hash &&
+            b->txn_next - w->seq < 32u) joined = w->modem_txn;
+    }
+    if (!joined && !++s->next_txn) s->next_txn = 1;
+    struct cbq_txn *t = &b->txn[b->txn_next++ % CBQ_TXNS];
+    if (t->used) b->txn_lost++;         /* an old request the modem never answered */
+    *t = (struct cbq_txn){ 1, index, (uint8_t)slot, joined ? joined : s->next_txn, cbq_rd16(sdu + 1), message, hash, r->len, b->txn_next };
+    if (joined) return CBQ_JOINED;
+    for (uint32_t i = 0; i < r->len; i++) out[i] = sdu[i];
+    cbq_wr16(out + 1, s->next_txn);
+    r->local_port = CBQ_SHARED_BASE + (uint32_t)(s - b->shared);
+    return r->len;
+}
+
+/*
+ * A message from the modem to a shared port: the clients it is for. A response: the one that asked, `txns` its
+ * transaction; an indication: every client of the service on that channel (transaction as it came). Returns the
+ * count written to `slots`/`txns` (at most `max`).
+ */
+static inline uint32_t cbq_shared_targets(struct cbq_bridge *b, uint32_t local_port, const uint8_t *sdu, uint32_t n, uint8_t *slots,
+                                          uint16_t *txns, uint32_t max)
+{
+    const uint32_t index = local_port - CBQ_SHARED_BASE;
+    if (local_port < CBQ_SHARED_BASE || index >= CBQ_SHARED || !b->shared[index].used || n < CBQ_SDU_HDR) return 0;
+    const struct cbq_shared *s = &b->shared[index];
+    uint32_t count = 0;
+    if (sdu[0] == CBQ_QMI_RESPONSE) {
+        const uint16_t txn = cbq_rd16(sdu + 1);
+        for (unsigned i = 0; i < CBQ_TXNS && count < max; i++) {
+            struct cbq_txn *t = &b->txn[i];
+            if (!t->used || t->shared != index || t->modem_txn != txn) continue;
+            t->used = 0;
+            if (!b->client[t->slot].used) continue;
+            slots[count] = t->slot; txns[count++] = t->host_txn;
+        }
+        return count;
+    }
+    for (unsigned i = 0; i < CBQ_MAX_CLIENTS && count < max; i++)
+        if (b->client[i].used && b->client[i].channel == s->channel && b->client[i].service == s->service) {
+            slots[count] = (uint8_t)i; txns[count++] = cbq_rd16(sdu + 1);
+        }
+    return count;
 }
 
 /* ------------------------------------------------------------------ frames */

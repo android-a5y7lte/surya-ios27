@@ -113,6 +113,7 @@ static void bb_note(uint32_t type)
 static void bb_notify(thread_call_param_t, thread_call_param_t);
 static uint32_t bb_private_seen[64], bb_private_count, bb_ctl_logged;
 static uint8_t bb_out[BB_FRAME_MAX];     // answers built under the lock
+static uint8_t bb_share[BB_FRAME_MAX];   // a shared client's message with its other transaction (coachz_bb_qmux.h)
 static struct cbp_client bb_pdp_clients[CBQ_MAX_CLIENTS];
 static uint32_t bb_pdp_owners[CBQ_MAX_CLIENTS];
 static struct cbd_setup bb_data;         // the data port setup ModemManager runs for IPA (coachz_bb_data.h)
@@ -647,7 +648,11 @@ static void bb_host_write(uint32_t channel, const uint8_t *data, uint32_t len)
       if (n) bb_push(channel, bb_out, n);
       break;
     }
-    bb_to_modem(r, data + CBQ_HDR);
+    {
+      struct cbq_result shared = r;
+      const uint32_t n = cbq_share_request(&bb_qmux, &shared, data + CBQ_HDR, bb_share, sizeof bb_share);
+      if (n != CBQ_JOINED) bb_to_modem(shared, n ? bb_share : data + CBQ_HDR);
+    }
     break;
   case CBQ_PRIVATE: {
     const uint8_t *sdu = data + CBQ_HDR;
@@ -1315,11 +1320,10 @@ extern "C" void coachz_baseband_del_server(uint32_t service, uint32_t node, uint
 }
 
 // QRTR data for one of the bridge's client ports: 1 when the port is the bridge's.
-extern "C" int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32_t, const void *body, uint32_t size)
+
+// One QMI message for one of ABM's clients (its own port), under bb_lock.
+static void bb_from_modem(uint32_t dst_port, uint32_t src_node, const void *body, uint32_t size)
 {
-  if (dst_port < CBQ_PORT_BASE || dst_port >= CBQ_PORT_BASE + CBQ_MAX_CLIENTS) return 0;
-  if (!bb_lock) return 1;
-  IOLockLock(bb_lock);
   const struct cbq_result r = cbq_from_modem(&bb_qmux, dst_port, src_node, static_cast<const uint8_t *>(body), size, bb_out, sizeof bb_out);
   if (r.kind == CBQ_TO_HOST && r.channel == CBQ_INTERNAL) {
     bb_trace("int-rx", 0, r.service, r.cid, static_cast<const uint8_t *>(body), size);
@@ -1332,8 +1336,7 @@ extern "C" int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32
     const uint8_t *sdu = static_cast<const uint8_t *>(body);
     if (bb_esim.freeze && r.service == CBE_SVC_UIM && size >= 7 &&
         sdu[0] == CBQ_QMI_INDICATION && cbd_rd16(sdu + 3) == 0x32u) {
-      IOLockUnlock(bb_lock);
-      return 1;
+      return;
     }
     const uint32_t fixed = cbe_card_status_fix(&bb_esim, r.service,
       static_cast<const uint8_t *>(body), size, bb_fix, sizeof bb_fix);
@@ -1343,6 +1346,26 @@ extern "C" int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32
       bb_push(r.channel == 0 ? CBH_QMUX1 : CBH_QMUX2, bb_out, CBQ_HDR + fixed);
     } else bb_push(r.channel == 0 ? CBH_QMUX1 : CBH_QMUX2, bb_out, r.len);
     bb_sim_answer(r, sdu, size);   // after the answer itself: bb_activation_indicate reuses bb_out
+  }
+}
+
+extern "C" int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32_t, const void *body, uint32_t size)
+{
+  if (dst_port < CBQ_PORT_BASE || dst_port >= CBQ_SHARED_BASE + CBQ_SHARED) return 0;
+  if (!bb_lock) return 1;
+  IOLockLock(bb_lock);
+  if (dst_port < CBQ_SHARED_BASE) {
+    bb_from_modem(dst_port, src_node, body, size);
+  } else if (size <= sizeof bb_share) {
+    // A shared modem client: each client it is for gets the message as from its own port, with its own transaction.
+    uint8_t slots[CBQ_MAX_CLIENTS];
+    uint16_t txns[CBQ_MAX_CLIENTS];
+    const uint32_t n = cbq_shared_targets(&bb_qmux, dst_port, static_cast<const uint8_t *>(body), size, slots, txns, CBQ_MAX_CLIENTS);
+    for (uint32_t i = 0; i < n; i++) {
+      memcpy(bb_share, body, size);
+      cbq_wr16(bb_share + 1, txns[i]);
+      bb_from_modem(CBQ_PORT_BASE + slots[i], src_node, bb_share, size);
+    }
   }
   IOLockUnlock(bb_lock);
   return 1;

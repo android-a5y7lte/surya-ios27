@@ -2181,19 +2181,148 @@ extern void coachz_baseband_poll(void);
 extern void coachz_baseband_report(unsigned second);
 
 /*
- * 0 when GLINK can't take the message now: the bridge keeps it and sends it again. With no receive intent big enough
- * left at the modem (ABM opens dozens of clients at once), one is asked for, as sweet_wlfw_pump does.
+ * QRTR TX flow control as af_qrtr.c does it (qrtr_tx_wait, qrtr_tx_resume): at most QRTR_TX_FLOW_HIGH data packets
+ * outstanding to one destination; the QRTR_TX_FLOW_LOW-th asks for confirm_rx, and the destination's RESUME_TX (sent
+ * when it has consumed them) clears the count. Without it a destination that is slow to drain keeps every receive
+ * intent the modem gave this channel, and every other service on it stops (the baseband bridge's ABM, 2026-12-11).
+ */
+#define QRTR_TX_FLOW_HIGH 10u
+#define QRTR_TX_FLOW_LOW 5u
+#define QRTR_FLOWS 64u
+
+struct qrtr_flow {
+	uint32_t node, port, pending;
+	bool used;
+};
+static struct qrtr_flow g_qrtr_flow[QRTR_FLOWS];
+/* Which service a modem port serves (NEW_SERVER), to name a held destination. */
+static struct { uint32_t node, port, service; } g_qrtr_servers[64];
+
+static uint32_t
+qrtr_service_at(uint32_t node, uint32_t port)
+{
+	for (uint32_t i = 0; i < 64; i++) {
+		if (g_qrtr_servers[i].service && g_qrtr_servers[i].node == node && g_qrtr_servers[i].port == port) {
+			return g_qrtr_servers[i].service;
+		}
+	}
+	return 0;
+}
+static uint32_t g_qrtr_resumes, g_qrtr_holds;
+
+static struct qrtr_flow *
+qrtr_flow_find(uint32_t node, uint32_t port, bool create)
+{
+	struct qrtr_flow *free_slot = NULL;
+
+	for (uint32_t i = 0; i < QRTR_FLOWS; i++) {
+		if (g_qrtr_flow[i].used && g_qrtr_flow[i].node == node && g_qrtr_flow[i].port == port) {
+			return &g_qrtr_flow[i];
+		}
+		if (!g_qrtr_flow[i].used && free_slot == NULL) {
+			free_slot = &g_qrtr_flow[i];
+		}
+	}
+	if (!create || free_slot == NULL) {
+		return NULL;
+	}
+	free_slot->used = true;
+	free_slot->node = node;
+	free_slot->port = port;
+	free_slot->pending = 0;
+	return free_slot;
+}
+
+/* RESUME_TX from node:port (its client field), or the destination went away (DEL_SERVER, BYE). */
+static void
+qrtr_flow_resume(uint32_t node, uint32_t port)
+{
+	struct qrtr_flow *f = qrtr_flow_find(node, port, false);
+
+	if (f != NULL) {
+		f->pending = 0;
+	}
+	g_qrtr_resumes++;
+}
+
+/* Control packets (RESUME_TX, DEL_CLIENT) are not lost when GLINK is out of intents: kept and sent first next time. */
+#define QRTR_CTL_QUEUE 32u
+struct qrtr_ctl_msg {
+	struct qrtr_hdr_v1 hdr;
+	struct qrtr_ctrl_pkt ctrl;
+} __attribute__((packed));
+static struct qrtr_ctl_msg g_qrtr_ctlq[QRTR_CTL_QUEUE];
+static uint32_t g_qrtr_ctl_head, g_qrtr_ctl_count, g_qrtr_ctl_lost;
+
+static bool
+qrtr_ctl_pump(void)
+{
+	while (g_qrtr_ctl_count != 0 && g_tftp_ch != NULL) {
+		struct qrtr_ctl_msg *m = &g_qrtr_ctlq[g_qrtr_ctl_head];
+
+		if (!sweet_glink_send_vec(&g_glink, g_tftp_ch, &m->hdr, sizeof(m->hdr), &m->ctrl, sizeof(m->ctrl))) {
+			return false;
+		}
+		g_qrtr_ctl_head = (g_qrtr_ctl_head + 1) % QRTR_CTL_QUEUE;
+		g_qrtr_ctl_count--;
+	}
+	return true;
+}
+
+static void
+qrtr_ctl_send(const struct qrtr_ctl_msg *m)
+{
+	if (qrtr_ctl_pump() && g_tftp_ch != NULL &&
+	    sweet_glink_send_vec(&g_glink, g_tftp_ch, &m->hdr, sizeof(m->hdr), &m->ctrl, sizeof(m->ctrl))) {
+		return;
+	}
+	if (g_qrtr_ctl_count == QRTR_CTL_QUEUE) {
+		g_qrtr_ctl_lost++;
+		return;
+	}
+	g_qrtr_ctlq[(g_qrtr_ctl_head + g_qrtr_ctl_count++) % QRTR_CTL_QUEUE] = *m;
+}
+
+/*
+ * 1 sent; 0 GLINK can't take it now (no receive intent at the modem, FIFO full); -1 its destination has
+ * QRTR_TX_FLOW_HIGH packets outstanding. The bridge keeps what wasn't sent, in order per destination, and sends it again.
+ * With no receive intent big enough one is asked for, as sweet_wlfw_pump does.
  */
 static int
 bb_qrtr_send(uint32_t local_port, uint32_t node, uint32_t port, const void *data, uint32_t length)
 {
 	static uint32_t waits;
+	struct qrtr_hdr_v1 h;
+	struct qrtr_flow *f;
 
-	if (tftp_send_to(node, port, local_port, (const uint8_t *)data, length)) {
-		return 1;
-	}
 	if (g_tftp_ch == NULL) {
 		return 1;       /* no channel: nothing will take it */
+	}
+	f = qrtr_flow_find(node, port, true);
+	if (f != NULL && f->pending >= QRTR_TX_FLOW_HIGH) {
+		if ((++g_qrtr_holds & (g_qrtr_holds - 1)) == 0) {
+			hakios_say("mpss: baseband: QRTR %u:%u (service %u) has %u packets unconfirmed: held (%u holds, %u RESUME_TX in)\n",
+			    node, port, qrtr_service_at(node, port), f->pending, g_qrtr_holds, g_qrtr_resumes);
+		}
+		return -1;
+	}
+	if (!qrtr_ctl_pump()) {
+		return 0;
+	}
+	memset(&h, 0, sizeof(h));
+	h.version = 1;
+	h.type = QRTR_TYPE_DATA;
+	h.src_node_id = 1;
+	h.src_port_id = local_port;
+	h.confirm_rx = f != NULL && f->pending + 1 == QRTR_TX_FLOW_LOW;
+	h.size = length;
+	h.dst_node_id = node;
+	h.dst_port_id = port;
+	if (sweet_glink_send_vec(&g_glink, g_tftp_ch, &h, sizeof(h), data, length)) {
+		if (f != NULL) {
+			f->pending++;
+		}
+		return 1;
 	}
 	if (g_send_failure == 1 && g_pump_clock - g_last_req_clock > 8) {
 		struct glink_msg req = { .cmd = GLINK_CMD_RX_INTENT_REQ, .param1 = g_tftp_ch->lcid, .param2 = length + 32 };
@@ -2213,9 +2342,9 @@ bb_qrtr_send(uint32_t local_port, uint32_t node, uint32_t port, const void *data
 			}
 		}
 		hakios_say("mpss: baseband: QMI from port %#x (%u bytes) waits for the modem (%s; %u times; %u intents, %u in use, "
-		    "largest free %u; %u offered, %u RX_DONE, %u matched none)\n", local_port, length,
+		    "largest free %u; %u offered, %u RX_DONE, %u matched none; %u RESUME_TX, %u holds)\n", local_port, length,
 		    g_send_failure == 1 ? "no receive intent" : "FIFO full", waits, g_tftp_ch->num_intents, busy, largest_free,
-		    g_intents_offered, g_rx_done, g_rx_done_lost);
+		    g_intents_offered, g_rx_done, g_rx_done_lost, g_qrtr_resumes, g_qrtr_holds);
 	}
 	return 0;
 }
@@ -2243,7 +2372,7 @@ bb_qrtr_del_client(uint32_t local_port)
 	m.ctrl.cmd = QRTR_TYPE_DEL_CLIENT;
 	m.ctrl.client.node = 1;
 	m.ctrl.client.port = local_port;
-	(void)sweet_glink_send_data(&g_glink, g_tftp_ch, &m, sizeof(m));
+	qrtr_ctl_send((const struct qrtr_ctl_msg *)&m);
 }
 
 /* The data path behind the bridge's pdp_ip interfaces (QMAP mux 1-4 over the IPA): not here yet. */
@@ -2284,11 +2413,14 @@ sweet_qrtr_resume_tx(struct sweet_glink_channel *ch, const struct qrtr_hdr_v1 *q
 	c.cmd = QRTR_TYPE_RESUME_TX;
 	c.client.node = qh->dst_node_id;
 	c.client.port = qh->dst_port_id;
-	if (sweet_glink_send_vec(&g_glink, ch, &h, sizeof(h), &c, sizeof(c))) {
+	if (ch == g_tftp_ch) {
+		struct qrtr_ctl_msg m = { h, c };
+
+		qrtr_ctl_send(&m);     /* kept if GLINK is out of intents: a lost RESUME_TX stops the modem's sender for good */
 		if (++sent <= 10) {
-			ev("QRTR RESUME_TX sent for port %u (to %u:%u)", qh->dst_port_id, qh->src_node_id, qh->src_port_id);
+			ev("QRTR RESUME_TX for port %u (to %u:%u)", qh->dst_port_id, qh->src_node_id, qh->src_port_id);
 		}
-	} else {
+	} else if (!sweet_glink_send_vec(&g_glink, ch, &h, sizeof(h), &c, sizeof(c))) {
 		ev("QRTR RESUME_TX could not be sent (reason %d)", g_send_failure);
 	}
 }
@@ -9190,9 +9322,11 @@ sweet_glink_poll(void)
 				uint32_t qtype = qhdr->type;
 				uint32_t *w = (uint32_t *)payload;
 				uint32_t nw = MIN(tdata.chunk_size / 4, 13);
-				hakios_say("SWEET QRTR: type %u (sz %u) words:", qtype, tdata.chunk_size);
-				for (uint32_t wi = 0; wi < nw; wi++) hakios_say(" %#x", w[wi]);
-				hakios_say("\n");
+				if (g_ev_dump) {       /* a line per packet: only with mpss_dump */
+					hakios_say("SWEET QRTR: type %u (sz %u) words:", qtype, tdata.chunk_size);
+					for (uint32_t wi = 0; wi < nw; wi++) hakios_say(" %#x", w[wi]);
+					hakios_say("\n");
+				}
 
 				if (qtype == QRTR_TYPE_HELLO) {
 					hakios_say("SWEET QRTR: received HELLO from node %u! Replying with HELLO (src 1)\n", qhdr->src_node_id);
@@ -9244,9 +9378,24 @@ sweet_glink_poll(void)
 						sweet_dms_server(cp->server.node, cp->server.port);
 					}
 					ipa_server(cp->server.service, cp->server.instance, cp->server.node, cp->server.port);
+					for (uint32_t i = 0; i < 64; i++) {
+						if (!g_qrtr_servers[i].service || (g_qrtr_servers[i].node == cp->server.node &&
+						    g_qrtr_servers[i].port == cp->server.port)) {
+							g_qrtr_servers[i].node = cp->server.node;
+							g_qrtr_servers[i].port = cp->server.port;
+							g_qrtr_servers[i].service = cp->server.service;
+							break;
+						}
+					}
 					coachz_baseband_new_server(cp->server.service, cp->server.instance, cp->server.node, cp->server.port);
+				} else if (qtype == QRTR_TYPE_RESUME_TX) {
+					struct qrtr_ctrl_pkt *cp = (struct qrtr_ctrl_pkt *)(payload + sizeof(*qhdr));
+
+					qrtr_flow_resume(cp->client.node, cp->client.port);
 				} else if (qtype == QRTR_TYPE_DEL_SERVER) {
 					struct qrtr_ctrl_pkt *cp = (struct qrtr_ctrl_pkt *)(payload + sizeof(*qhdr));
+
+					qrtr_flow_resume(cp->server.node, cp->server.port);
 
 					coachz_baseband_del_server(cp->server.service, cp->server.node, cp->server.port);
 				} else if (qtype == QRTR_TYPE_DATA) {
@@ -9468,6 +9617,7 @@ mpss_run(void)
 					sweet_glink_poll();
 				}
 
+				(void)qrtr_ctl_pump();          /* RESUME_TX / DEL_CLIENT GLINK couldn't take earlier */
 				coachz_baseband_poll();         /* the bridge's QMI requests and released clients (baseband=1) */
 
 				/* 4. Check crash log (item 421 in Part 9) */

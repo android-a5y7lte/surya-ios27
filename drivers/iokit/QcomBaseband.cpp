@@ -1364,16 +1364,28 @@ extern "C" void coachz_baseband_poll(void)
   while (r < 16 && (port = cbq_next_release(&bb_qmux))) released[r++] = port;
   IOLockUnlock(bb_lock);
   // HakiOS: a message the transport can't take now goes back to the front, in order, for the next poll. Dropping it left
-  // CommCenter's request unanswered (ATCS_TIMEOUT) and ABM reset the baseband.
-  uint32_t sent = 0;
-  while (sent < n && bb_send(batch[sent].local_port, batch[sent].node, batch[sent].port, batch[sent].data, batch[sent].len)) {
-    IOFreeData(batch[sent].data, batch[sent].len);
-    sent++;
+  // CommCenter's request unanswered (ATCS_TIMEOUT) and ABM reset the baseband. bb_send: 1 sent, 0 the transport is busy
+  // (nothing more this time), -1 that destination is flow-controlled (QRTR RESUME_TX pending): its later messages wait
+  // too, in order, and the others go.
+  bb_tx keep[16];
+  uint32_t kept = 0, held_node[16], held_port[16], held = 0;
+  bool busy = false;
+  for (uint32_t i = 0; i < n; i++) {
+    bool wait = busy;
+    for (uint32_t h = 0; !wait && h < held; h++) wait = held_node[h] == batch[i].node && held_port[h] == batch[i].port;
+    int sent = 0;
+    if (!wait) {
+      sent = bb_send(batch[i].local_port, batch[i].node, batch[i].port, batch[i].data, batch[i].len);
+      if (sent == 0) busy = true;
+      if (sent < 0 && held < 16) { held_node[held] = batch[i].node; held_port[held++] = batch[i].port; }
+    }
+    if (sent > 0) IOFreeData(batch[i].data, batch[i].len);
+    else keep[kept++] = batch[i];
   }
-  if (sent < n) {
+  if (kept) {
     IOLockLock(bb_lock);
-    for (uint32_t i = n; i > sent; i--) {
-      bb_tx *m = &batch[i - 1];
+    for (uint32_t i = kept; i > 0; i--) {
+      bb_tx *m = &keep[i - 1];
       if (bb_tx_count == BB_TX) {   // full meanwhile: the newest queued message makes room
         bb_tx *last = &bb_txq[(bb_tx_head + bb_tx_count - 1) % BB_TX];
         IOFreeData(last->data, last->len);
@@ -1384,7 +1396,7 @@ extern "C" void coachz_baseband_poll(void)
       bb_txq[bb_tx_head] = *m;
       bb_tx_count++;
     }
-    bb_tx_waits++;
+    if (busy) bb_tx_waits++;
     IOLockUnlock(bb_lock);
   }
   for (uint32_t i = 0; i < r; i++)

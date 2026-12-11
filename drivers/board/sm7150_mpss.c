@@ -1590,15 +1590,30 @@ rmtfs_overlay_apply(const char *name, off_t offset, uint8_t *buffer, uint32_t le
 	}
 }
 
+/*
+ * A test aid for modem config changes (boot-arg rmtfs_saved=1): the EFS as the modem left it (the files under
+ * RMTFS_DIRECTORY with this session's writes over them), saved by kern.sweet_rmtfs_save=1 to RMTFS_SAVED_DIRECTORY on
+ * the data volume, is what the next boot's modem reads. Still nothing is written to a partition.
+ */
+#define RMTFS_SAVED_DIRECTORY   "/private/var/hakios/rmtfs-saved/"
+static int g_rmtfs_saved = -1;
+
 static int
 rmtfs_read_partition_file(const char *name, off_t offset, void *buffer, int length)
 {
 	vfs_context_t context = vfs_context_kernel();
-	char path[64];
+	char path[80];
 	vnode_t vnode = NULLVP;
 	int resid = 0, error;
 
-	snprintf(path, sizeof(path), RMTFS_DIRECTORY "%s", name);
+	if (g_rmtfs_saved < 0) {
+		g_rmtfs_saved = 0;
+		PE_parse_boot_argn("rmtfs_saved", &g_rmtfs_saved, sizeof(g_rmtfs_saved));
+		if (g_rmtfs_saved) {
+			hakios_say("SWEET RMTFS: serving the saved EFS from " RMTFS_SAVED_DIRECTORY " (rmtfs_saved=1)\n");
+		}
+	}
+	snprintf(path, sizeof(path), "%s%s", g_rmtfs_saved ? RMTFS_SAVED_DIRECTORY : RMTFS_DIRECTORY, name);
 	error = vnode_open(path, FREAD, 0, 0, &vnode, context);
 	if (error != 0) {
 		hakios_say("SWEET RMTFS: cannot open '%s' (error %d)\n", path, error);
@@ -9783,6 +9798,50 @@ sweet_mpss_request_restart(void)
 		g_modem_crashed = true;
 	}
 }
+
+/* kern.sweet_rmtfs_save=1 (root): each file the modem wrote this session, with its writes, to RMTFS_SAVED_DIRECTORY */
+static int
+sysctl_rmtfs_save SYSCTL_HANDLER_ARGS
+{
+#pragma unused(oidp, arg1, arg2)
+	int value = 0, error = sysctl_handle_int(oidp, &value, 0, req);
+	vfs_context_t context = vfs_context_kernel();
+	static uint8_t chunk[16384];
+
+	if (error || req->newptr == USER_ADDR_NULL || value != 1) {
+		return error;
+	}
+	for (int o = 0; o < RMTFS_OVERLAY_FILES; o++) {
+		char path[80];
+		vnode_t vnode = NULLVP;
+		int failed = 0;
+
+		if (g_rmtfs_overlay[o].data == NULL) {
+			continue;
+		}
+		snprintf(path, sizeof(path), RMTFS_SAVED_DIRECTORY "%s", g_rmtfs_overlay[o].name);
+		error = vnode_open(path, O_CREAT | O_TRUNC | FWRITE, 0644, 0, &vnode, context);
+		if (error != 0) {
+			hakios_say("SWEET RMTFS: cannot create '%s' (error %d)\n", path, error);
+			return error;
+		}
+		for (off_t at = 0; at < RMTFS_OVERLAY_MAX && !failed; at += sizeof(chunk)) {
+			int resid = 0;
+
+			if (rmtfs_read_partition_file(g_rmtfs_overlay[o].name, at, chunk, sizeof(chunk)) != 0) {
+				break;          /* the file's end (fsc is 128 KB) */
+			}
+			rmtfs_overlay_apply(g_rmtfs_overlay[o].name, at, chunk, sizeof(chunk));
+			failed = vn_rdwr(UIO_WRITE, vnode, (caddr_t)chunk, sizeof(chunk), at, UIO_SYSSPACE, 0,
+			    vfs_context_ucred(context), &resid, vfs_context_proc(context)) || resid;
+		}
+		vnode_close(vnode, FWRITE, context);
+		hakios_say("SWEET RMTFS: %s saved to %s: %s\n", g_rmtfs_overlay[o].name, path, failed ? "FAILED" : "ok");
+	}
+	return 0;
+}
+SYSCTL_PROC(_kern, OID_AUTO, sweet_rmtfs_save, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_LOCKED, 0, 0, sysctl_rmtfs_save, "I",
+    "1: save the modem's EFS as written this session (for boot-arg rmtfs_saved=1)");
 
 /* kern.sweet_mpss_restart=1 (root): restart the modem as after a crash -- to test the restart path without crashing it */
 static int

@@ -515,12 +515,17 @@ static void bb_pdc_answer(const uint8_t *sdu, uint32_t size)
     const uint32_t error = res && len >= 2 ? cbd_rd16(res) : 0xffff;
     char line[160];
     snprintf(line, sizeof line, "COACHZ pdc: DSDS hardware config selected: error 0x%x%s\n", error,
-             error ? "" : bb_pdc_mode == 3 ? "; restarting the modem (no activation)" : "; activating");
+             error ? "" : bb_pdc_mode == 4 ? "; nothing more (saved EFS test)" :
+             bb_pdc_mode == 3 ? "; restarting the modem (no activation)" : "; activating");
     bb_pdc_keep(line);
     const struct cbq_server *server = cbq_server_find(&bb_qmux, 0x24);
     // baseband_pdc=3: no Activate (whose self-crash the modem doesn't come back from); the AP restarts it instead
     if (!error && bb_pdc_mode == 3) {
       sweet_mpss_request_restart();
+      return;
+    }
+    // baseband_pdc=4: selected only; kern.sweet_rmtfs_save=1 then keeps the EFS for a cold boot with rmtfs_saved=1
+    if (bb_pdc_mode == 4) {
       return;
     }
     if (!error && server) {

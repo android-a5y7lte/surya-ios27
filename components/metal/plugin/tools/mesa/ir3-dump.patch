@@ -412,7 +412,7 @@ SPDX-License-Identifier: MIT
 +      if (p->bindless || p->tex_id >= 32 || sampler_of[p->tex_id] == 0xfe)
 +         continue;
 +      if (sampler_of[p->tex_id] == 0xff)
-+         return false;
++         continue;
 +      p->samp_id = sampler_of[p->tex_id];
 +   }
 +   return true;

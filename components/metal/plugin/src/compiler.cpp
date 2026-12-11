@@ -841,7 +841,8 @@ bool widenHalfVarying(nir_builder* b, nir_intrinsic_instr* intr, void*) {
 // always one index, is the same number; Metal binds textures and samplers apart, and QuartzCore's home_affordance_base
 // samples [[texture(3)]] through the constexpr sampler at 0 -- its prefetch named sampler 3, which nothing was bound
 // at. The pairs are read off the NIR before ir3's variant lowering (it works on a clone); a texture sampled through two
-// different samplers cannot be told apart here and is refused. The fixture writer runs the same correction.
+// different samplers is left as ir3 named it, which since tools/mesa/ir3-prefetch-sampler.patch is the sampler's own
+// index (cameracaptured's DenoiseChroma_frag was refused before). The fixture writer runs the same correction.
 bool fixPrefetchSamplers(nir_shader* nir, ir3_shader_variant* v, std::string* name, std::string* why) {
     uint8_t samplerOf[32];
     memset(samplerOf, 0xfe, sizeof samplerOf);   // 0xfe: not sampled; 0xff: through more than one sampler
@@ -859,9 +860,8 @@ bool fixPrefetchSamplers(nir_shader* nir, ir3_shader_variant* v, std::string* na
     for (unsigned i = 0; i < v->num_sampler_prefetch; i++) {
         ir3_sampler_prefetch& p = v->sampler_prefetch[i];
         if (p.bindless || p.tex_id >= 32 || samplerOf[p.tex_id] == 0xfe) continue;
-        if (samplerOf[p.tex_id] == 0xff) {
-            return refuse(why, *name + " prefetches texture " + std::to_string(p.tex_id) + ", which it samples through more than one sampler");
-        }
+        // through two samplers: ir3's own (tools/mesa/ir3-prefetch-sampler.patch: the sampler's index since 2026-12-11)
+        if (samplerOf[p.tex_id] == 0xff) continue;
         p.samp_id = samplerOf[p.tex_id];
     }
     return true;

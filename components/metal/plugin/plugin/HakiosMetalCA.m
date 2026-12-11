@@ -106,6 +106,8 @@
 #include <string.h>
 #include <unistd.h>
 
+#include <os/log.h>
+
 #include "hakios-metal/hakios_metal.h"
 #include "ca_paths.h"
 
@@ -140,18 +142,24 @@ hm_print(const char *fmt, ...)
 	{
 		int fd = hm_print_fd;
 
-		if (fd < 0) {
+		if (fd == -1) {
 			struct stat err, null;
 
 			fd = 2;
 			if (fstat(2, &err) == 0 && stat("/dev/null", &null) == 0 && S_ISCHR(err.st_mode) && err.st_rdev == null.st_rdev) {
 				int console = open("/dev/console", O_WRONLY | O_NOCTTY);
 
-				if (console >= 0) fd = console;
+				/* (-2: neither, the unified log -- an Apple daemon's stderr is /dev/null and its sandbox may refuse the
+				 * console: cameracaptured said nothing anywhere, 11.12; hakios-oslog -p NAME reads it) */
+				fd = console >= 0 ? console : -2;
 			}
 		}
 		hm_print_fd = fd;
-		(void)!write(fd, line, strlen(line));
+		if (fd == -2) {
+			os_log_error(OS_LOG_DEFAULT, "%{public}s", line);
+		} else {
+			(void)!write(fd, line, strlen(line));
+		}
 	}
 }
 
@@ -603,6 +611,7 @@ _Static_assert(sizeof(struct MTLTargetDeviceArch) == 24 && __builtin_offsetof(st
 - (void)hakiosSetIOSurface:(IOSurfaceRef)surface plane:(NSUInteger)plane;
 - (void)hakiosShadow:(IOSurfaceRef)surface;
 - (BOOL)hakiosIsShadow;
+- (IOSurfaceRef)hakiosWrittenSurface;   /* the surface whose own rows the GPU writes through this texture (NULL: none, or a copy) */
 - (BOOL)hakiosIsTurned;
 - (void)hakiosTurnInto:(hakios_metal_cb *)cb;
 - (void)hakiosSetTurned:(hakios_metal_texture *)surface rotation:(unsigned)rotation;
@@ -2083,6 +2092,7 @@ HM_REFUSES_OUT_LOUD
 	NSMutableArray *_signals, *_waits;       /* { HakiosMetalEvent, value }: applied at completion / met before the GPU sees it */
 	dispatch_semaphore_t _sent;              /* a held commit: signalled once it has reached the GPU */
 	NSMutableArray *_turned;                 /* HakiosMetalTexture: turned framebuffers drawn here, copied into their surfaces at commit */
+	NSMutableArray *_wroteSurfaces;          /* IOSurface: surfaces the GPU writes in place here, their seeds moved at completion */
 	NSMutableArray *_arenas;                 /* HakiosMetalBuffer: the arenas its encoders' small bytes are in (hm_arena_*) */
 	NSUInteger _arenaUsed;                   /* ...of the last of them */
 	struct hm_canary *_canary;               /* metal_canary: the draws' buffer bytes, fingerprinted at commit (hm_canary_*) */
@@ -2094,6 +2104,7 @@ HM_REFUSES_OUT_LOUD
 - (void)hakiosCanaryNote:(id)buffer offset:(uint64_t)offset stage:(unsigned)stage index:(unsigned)index;
 - (HakiosMetalBuffer *)hakiosArenaBytes:(const void *)bytes length:(NSUInteger)length offset:(NSUInteger *)offset;
 - (void)hakiosTurnAtCommit:(id)texture;
+- (void)hakiosWroteSurface:(IOSurfaceRef)surface;
 - (void)hakiosLeaveQueue;                    /* (its completion) no longer its queue's last committed */
 - (hakios_metal_cb *)hakiosCommandBuffer;
 - (double)hakiosCreatedAt;
@@ -6101,6 +6112,11 @@ HM_REFUSES_OUT_LOUD
  * write, at the moment the texture is bound for a draw -- so a draw sees the surface as it was when the draw was encoded,
  * which is what a sample of a surface another program is still writing could show anyway. */
 - (BOOL)hakiosIsShadow { return _shadow; }
+- (IOSurfaceRef)hakiosWrittenSurface
+{
+	if (_parent != nil) return [_parent hakiosWrittenSurface];
+	return _shadow ? NULL : _iosurface;   /* (a copy's rows go back through -hakiosWriteBackShadow, which locks: the seed moves there) */
+}
 - (BOOL)hakiosIsTurned { return _turnedSurface != NULL; }
 
 - (void)hakiosSetTurned:(hakios_metal_texture *)surface rotation:(unsigned)rotation
@@ -7328,6 +7344,7 @@ HM_REFUSES_OUT_LOUD
 	[_completed release];
 	[_signals release];
 	[_turned release];
+	[_wroteSurfaces release];
 	[_waits release];
 	if (_sent != NULL) {
 		dispatch_release(_sent);
@@ -7703,6 +7720,9 @@ hm_shadow_target(id t, id<MTLCommandBuffer> cb)
 	if (t != nil && [t isKindOfClass:[HakiosMetalTexture class]] && [(HakiosMetalTexture *)t hakiosIsTurned]) {
 		[(HakiosMetalCommandBuffer *)cb hakiosTurnAtCommit:t];
 		return;
+	}
+	if (t != nil && [t isKindOfClass:[HakiosMetalTexture class]]) {
+		[(HakiosMetalCommandBuffer *)cb hakiosWroteSurface:[(HakiosMetalTexture *)t hakiosWrittenSurface]];
 	}
 	if (t == nil || ![t isKindOfClass:[HakiosMetalTexture class]] || ![(HakiosMetalTexture *)t hakiosIsShadow]) {
 		return;
@@ -8840,6 +8860,22 @@ hm_completed(hakios_metal_cb *cb, void *context)
 	if (![_turned containsObject:texture]) [_turned addObject:texture];
 }
 
+/*
+ * A surface the GPU writes where it lies (a render target, a kernel's or a blit's destination over its rows): its seed
+ * moves when the work is done, as Apple's GPU driver moves it. A reader that keeps a copy of a surface goes by the seed
+ * -- this plug-in's own -hakiosShadowYCbCr: in the window server -- and only a processor's lock moved it here, so what
+ * the GPU wrote was never seen again: Camera.app's preview, written by VideoToolbox's Metal scaler in cameracaptured
+ * into a pool of '420f' surfaces, showed each pool surface's first picture over and over (11.12).
+ */
+- (void)hakiosWroteSurface:(IOSurfaceRef)surface
+{
+	if (surface == NULL) return;
+	@synchronized (self) {
+		if (_wroteSurfaces == nil) _wroteSurfaces = [[NSMutableArray alloc] init];
+		if (![_wroteSurfaces containsObject:(id)surface]) [_wroteSurfaces addObject:(id)surface];
+	}
+}
+
 - (void)commit
 {
 	BOOL met = YES;
@@ -9111,6 +9147,22 @@ hm_completed(hakios_metal_cb *cb, void *context)
 	if (_canaryCount != 0) [self hakiosCanaryCheck];
 
 	[self error];   /* built now, on the completing thread, so that a handler reading -error gets the sentence */
+	/* the surfaces written in place: their seeds moved (a write lock and its unlock, not waiting for the GPU: it is
+	 * done), before the handlers, which may hand the surfaces on */
+	{
+		NSArray *wrote;
+
+		@synchronized (self) {
+			wrote = _wroteSurfaces;
+			_wroteSurfaces = nil;
+		}
+		for (id surface in wrote) {
+			if (IOSurfaceLock((IOSurfaceRef)surface, kIOSurfaceLockAvoidSync, NULL) == kIOReturnSuccess) {
+				IOSurfaceUnlock((IOSurfaceRef)surface, kIOSurfaceLockAvoidSync, NULL);
+			}
+		}
+		[wrote release];
+	}
 	/* the events this buffer signals, now that its work is done: before its handlers, which may read them */
 	for (NSArray *sg in _signals) {
 		[[sg objectAtIndex:0] hakiosSignal:[[sg objectAtIndex:1] unsignedLongLongValue]];
@@ -9404,9 +9456,13 @@ hm_buffer_of(id self, id object, const char *what)
 - (void)updateFence:(id)fence  { (void)fence; }
 - (void)waitForFence:(id)fence { (void)fence; }
 
-/* a texture of this device, or a refusal by name (the command buffer ends in error) */
+/* a texture of this device, or a refusal by name (the command buffer ends in error). A surface read through a copy of
+ * its rows (-hakiosShadow:, -hakiosShadowYCbCr:) is refreshed as the compute and render encoders' setTexture: refresh
+ * it, and one WRITTEN gets its rows back into the surface when the command buffer is done (hm_shadow_target). Without
+ * that a blit read each pool surface's copy as it was first made: cameracaptured's preview, copied out of the camera's
+ * '420f' pool, showed the first five or so frames over and over (11.12). */
 static hakios_metal_texture *
-hm_blit_texture(hakios_metal_cb *cb, id object, const char *what)
+hm_blit_texture(hakios_metal_cb *cb, id<MTLCommandBuffer> commandBuffer, id object, const char *what, BOOL written)
 {
 	if (object == nil || ![object isKindOfClass:[HakiosMetalTexture class]]) {
 		char why[160];
@@ -9416,6 +9472,11 @@ hm_blit_texture(hakios_metal_cb *cb, id object, const char *what)
 		hm_print("refused: %s\n", why);
 		hakios_metal_cb_refuse(cb, why);
 		return NULL;
+	}
+	if (written) {
+		hm_shadow_target(object, commandBuffer);
+	} else {
+		[(HakiosMetalTexture *)object hakiosRefreshShadow];
 	}
 	return [(HakiosMetalTexture *)object hakiosTexture];
 }
@@ -9428,8 +9489,8 @@ hm_blit_texture(hakios_metal_cb *cb, id object, const char *what)
       destinationOrigin:(MTLOrigin)destinationOrigin
 {
 	hakios_metal_cb *cb = [_commandBuffer hakiosCommandBuffer];
-	hakios_metal_texture *from = hm_blit_texture(cb, sourceTexture, "source");
-	hakios_metal_texture *to = from != NULL ? hm_blit_texture(cb, destinationTexture, "destination") : NULL;
+	hakios_metal_texture *from = hm_blit_texture(cb, _commandBuffer, sourceTexture, "source", NO);
+	hakios_metal_texture *to = from != NULL ? hm_blit_texture(cb, _commandBuffer, destinationTexture, "destination", YES) : NULL;
 
 	if (to == NULL) {
 		return;
@@ -9524,7 +9585,7 @@ hm_blit_texture(hakios_metal_cb *cb, id object, const char *what)
 - (void)generateMipmapsForTexture:(id)texture
 {
 	hakios_metal_cb *cb = [_commandBuffer hakiosCommandBuffer];
-	hakios_metal_texture *t = hm_blit_texture(cb, texture, "texture");
+	hakios_metal_texture *t = hm_blit_texture(cb, _commandBuffer, texture, "texture", YES);
 
 	if (t != NULL && hakios_metal_cb_generate_mipmaps(cb, t) != 0) {
 		hm_print("refused: generateMipmaps of a %lux%lu texture of %lu levels: %s\n", (unsigned long)[texture width],
@@ -9586,7 +9647,7 @@ hm_rows_texture(HakiosMetalBlitCommandEncoder *self, hakios_metal_cb *cb, hakios
 {
 	hakios_metal_cb *cb = [_commandBuffer hakiosCommandBuffer];
 	hakios_metal_buffer *from = hm_buffer_of(self, sourceBuffer, "source");
-	hakios_metal_texture *to = from != NULL ? hm_blit_texture(cb, destinationTexture, "destination") : NULL;
+	hakios_metal_texture *to = from != NULL ? hm_blit_texture(cb, _commandBuffer, destinationTexture, "destination", YES) : NULL;
 	hakios_metal_buffer *staging;
 	hakios_metal_texture *rows;
 	uint64_t pitch;
@@ -9703,7 +9764,7 @@ hm_rows_texture(HakiosMetalBlitCommandEncoder *self, hakios_metal_cb *cb, hakios
     destinationBytesPerImage:(NSUInteger)destinationBytesPerImage
 {
 	hakios_metal_cb *cb = [_commandBuffer hakiosCommandBuffer];
-	hakios_metal_texture *from = hm_blit_texture(cb, sourceTexture, "source");
+	hakios_metal_texture *from = hm_blit_texture(cb, _commandBuffer, sourceTexture, "source", NO);
 	hakios_metal_buffer *to = from != NULL ? hm_buffer_of(self, destinationBuffer, "destination") : NULL;
 	hakios_metal_buffer *staging;
 	hakios_metal_texture *rows;
@@ -9942,6 +10003,10 @@ hm_rows_texture(HakiosMetalBlitCommandEncoder *self, hakios_metal_cb *cb, hakios
 	/* a surface read through a copy: the copy as the surface is now, and what a kernel writes back into the surface
 	 * once the command buffer is done */
 	[(HakiosMetalTexture *)texture hakiosRefreshShadow];
+	if (texture != nil && ([(HakiosMetalTexture *)texture usage] & MTLTextureUsageShaderWrite) != 0) {
+		/* (a kernel may write it: its surface's seed moves at completion, -hakiosWroteSurface:) */
+		[_commandBuffer hakiosWroteSurface:[(HakiosMetalTexture *)texture hakiosWrittenSurface]];
+	}
 	if ([(HakiosMetalTexture *)texture hakiosIsShadow] && ([(HakiosMetalTexture *)texture usage] & MTLTextureUsageShaderWrite) != 0) {
 		HakiosMetalTexture *written = [(HakiosMetalTexture *)texture retain];
 		[_commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> cb) {

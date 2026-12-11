@@ -1,0 +1,28 @@
+ir3: a sampler prefetch names the sampler's index, not the texture's.
+
+get_tex_samp_tex_src() records, for a texture and sampler given as plain
+indices, info.samp_idx = tex->texture_index: in GL the two are bound at one
+index, so it never matters. Metal binds textures and samplers apart. A
+fragment shader whose first sample is prefetched (sam->prefetch.samp) then
+read the sampler at the texture's index: QuartzCore's home_affordance_base
+samples [[texture(3)]] through the constexpr sampler at 0 and its prefetch
+named sampler 3, which nothing was bound at. The plug-in rewrote the index
+afterwards from the NIR, but could not when one texture is sampled through
+two samplers (cameracaptured's DenoiseChroma_frag), and refused the shader.
+The Mesa 26 build (components/metal/tools/mesa26/darwin.patch) has the same
+change.
+
+--- a/src/freedreno/ir3/ir3_compiler_nir.c
++++ b/src/freedreno/ir3/ir3_compiler_nir.c
+@@ -3612,7 +3612,10 @@
+          sampler = ir3_COV(b, sampler, TYPE_U32, TYPE_U16);
+       } else {
+          sampler = create_immed_typed(b, tex->sampler_index, TYPE_U16);
+-         info.samp_idx = tex->texture_index;
++         /* the sampler's own index, not the texture's: GL binds the two at one index and so
++          * never sees the difference, Metal does not -- a fragment shader's prefetched sample
++          * (sam->prefetch.samp) of texture 3 with sampler 0 read sampler 3 */
++         info.samp_idx = tex->sampler_index;
+       }
+ 
+       info.samp_tex = ir3_collect(b, texture, sampler);

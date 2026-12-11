@@ -40,6 +40,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <mach/mach_time.h>
+#include <os/log.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -66,7 +67,10 @@ hakios_camera_say(const char *format, ...)
 		n = sizeof(line) - 2;
 	}
 	line[n++] = '\n';
+	/* (cameracaptured's stderr is /dev/null: the unified log as well, where hakios-oslog -p cameracaptured reads it --
+	 * a crash in a photograph's job had no line of ours to go by, 11.12. Error paths and one-time lines only.) */
 	write(2, line, (size_t)n);
+	os_log(OS_LOG_DEFAULT, "%{public}.*s", n - 1, line);
 }
 #define say hakios_camera_say
 
@@ -1210,7 +1214,19 @@ deliver(struct stream *s, struct output *out, const struct isp *isp, const struc
 		say("%s: %ux%u made of every pixel in %.0f ms", out->name, width, height,
 		    (double)(mach_absolute_time() - began) * tb.numer / tb.denom / 1e6);
 	}
-	CVPixelBufferUnlockBaseAddress(pb, 0);
+	{
+		/* (once: whether the write moved the surface's seed -- what a GPU copy of the surface goes by to be made again) */
+		static bool told_seed;
+		IOSurfaceRef surface = CVPixelBufferGetIOSurface(pb);
+		uint32_t before = surface != NULL ? IOSurfaceGetSeed(surface) : 0;
+
+		CVPixelBufferUnlockBaseAddress(pb, 0);
+		if (!told_seed && surface != NULL && !job.still) {
+			told_seed = true;
+			say("%s: IOSurface %u seed %u -> %u over a frame's write (lock and unlock)", out->name, IOSurfaceGetID(surface), before,
+			    IOSurfaceGetSeed(surface));
+		}
+	}
 	CVBufferSetAttachment(pb, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCVAttachmentMode_ShouldPropagate);
 	CVBufferSetAttachment(pb, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
 	CVBufferSetAttachment(pb, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2,
@@ -1265,6 +1281,7 @@ deliver(struct stream *s, struct output *out, const struct isp *isp, const struc
  * at user-initiated (the photograph in 0.45-0.9 s rather than 1-2.9) it was 12 and 24; the stream's stop waits for it.
  */
 struct still_job {
+	CMBaseObjectRef o;              /* the stream's object, kept alive until the photograph is given (see still_queue) */
 	struct stream *s;
 	struct output *out;
 	struct isp isp;
@@ -1285,12 +1302,13 @@ still_work(void *context)
 		CFRelease(j->metadata);
 	}
 	__atomic_sub_fetch(&j->s->stills_pending, 1, __ATOMIC_RELEASE);
+	CFRelease(j->o);
 	free(j);
 }
 
 /* (the frame's thread, holding the stream's lock: false if it could not be queued -- then made here, as before) */
 static bool
-still_queue(struct stream *s, struct output *out, const struct isp *isp, const struct hakios_camera_frame *f, const uint8_t *raw,
+still_queue(CMBaseObjectRef o, struct stream *s, struct output *out, const struct isp *isp, const struct hakios_camera_frame *f, const uint8_t *raw,
     CFDictionaryRef metadata)
 {
 	static dispatch_queue_t q;
@@ -1306,6 +1324,14 @@ still_queue(struct stream *s, struct output *out, const struct isp *isp, const s
 		return false;
 	}
 	memcpy(j->raw, raw, bytes);
+	/*
+	 * The job keeps the stream's object: a stop waits at most a second for it (stream_stop_locked: longer could hold up
+	 * the graph that is stopping it), and a photograph at this QoS took up to 3 s, more with the GPU busy. Camera.app
+	 * switching cameras with one queued then freed the stream under it, and still_work jumped through the freed
+	 * handler (cameracaptured, SIGBUS executing a read-write page, 11.12). After the stop deliver gives nothing
+	 * (graph_running is false), and the stream goes when the job lets go of it.
+	 */
+	j->o = (CMBaseObjectRef)CFRetain(o);
 	j->s = s;
 	j->out = out;
 	j->isp = *isp;
@@ -1793,7 +1819,7 @@ worker(void *context)
 				continue;
 			}
 			uint64_t d0 = mach_absolute_time();
-			if (still && still_queue(s, out, &isp, f, raw, metadata)) {
+			if (still && still_queue(o, s, out, &isp, f, raw, metadata)) {
 				say("a photograph queued");
 			} else if (still) {
 				/* (a photograph is given only when it went: one asked for and dropped -- no buffer free -- is asked for still) */

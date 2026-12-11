@@ -652,6 +652,11 @@ static void bb_host_write(uint32_t channel, const uint8_t *data, uint32_t len)
       struct cbq_result shared = r;
       const uint32_t n = cbq_share_request(&bb_qmux, &shared, data + CBQ_HDR, bb_share, sizeof bb_share);
       if (n != CBQ_JOINED) bb_to_modem(shared, n ? bb_share : data + CBQ_HDR);
+      // HakiOS: which modem transaction a shared request went out as (NAS 0x73 went unanswered: the bridge or the modem?)
+      if (bb_trace_on() && n != 0 && r.service == 3u && r.len >= 5u && (uint32_t)(data[CBQ_HDR + 3] | data[CBQ_HDR + 4] << 8) == 0x73u)
+        printf("COACHZ qmi: shared NAS 0x73 cid %u txn %u -> %s modem txn %u t %u\n", r.cid,
+               (uint32_t)(data[CBQ_HDR + 1] | data[CBQ_HDR + 2] << 8), n == CBQ_JOINED ? "joined" : "sent as",
+               n == CBQ_JOINED ? 0u : (uint32_t)(bb_share[1] | bb_share[2] << 8), bb_now_ms());
     }
     break;
   case CBQ_PRIVATE: {
@@ -1361,6 +1366,13 @@ extern "C" int coachz_baseband_qrtr(uint32_t dst_port, uint32_t src_node, uint32
     uint8_t slots[CBQ_MAX_CLIENTS];
     uint16_t txns[CBQ_MAX_CLIENTS];
     const uint32_t n = cbq_shared_targets(&bb_qmux, dst_port, static_cast<const uint8_t *>(body), size, slots, txns, CBQ_MAX_CLIENTS);
+    // HakiOS: a modem answer on a shared port that no waiting request takes is lost to ABM (an ATCS timeout and a reset
+    // ~10 s later): said with baseband_trace (an error path).
+    if (n == 0 && bb_trace_on() && size >= 7u && static_cast<const uint8_t *>(body)[0] == CBQ_QMI_RESPONSE) {
+      const uint8_t *b = static_cast<const uint8_t *>(body);
+      printf("COACHZ qmi: shared port %u: answer msg 0x%x txn %u matches no request (%u lost so far) t %u\n", dst_port,
+             (uint32_t)(b[3] | b[4] << 8), (uint32_t)(b[1] | b[2] << 8), bb_qmux.txn_lost, bb_now_ms());
+    }
     for (uint32_t i = 0; i < n; i++) {
       memcpy(bb_share, body, size);
       cbq_wr16(bb_share + 1, txns[i]);

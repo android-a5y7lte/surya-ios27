@@ -679,6 +679,7 @@ mpss_google_board_info(void)
 }
 
 static uint32_t g_mpss_restarts;  /* modem restarts after crashes this boot */
+static volatile char *g_sfr;       /* SMEM 421, the modem's failure reason */
 
 static bool
 mpss_start(void)
@@ -822,6 +823,9 @@ skip_shutdown:
 		return false;
 	}
 	note("[first word before %#llx]", mpss_first_word());
+	if (g_mpss_restarts) {
+		hakios_say("mpss: restart %u: first word before loading %#llx\n", g_mpss_restarts, mpss_first_word());
+	}
 	for (uint32_t i = 0; i < segments; i++) {
 		char name[24];
 		off_t size = 0, done = 0;
@@ -1089,12 +1093,19 @@ sweet_smp2p_setup_outbound(struct smem_partition_header *phdr, uint32_t part_siz
 	sweet_apcs_kick(14);
 }
 
+static volatile struct smp2p_smem_item *g_smp_in, *g_smp_out;   /* for the restart lines */
+
 static void
 sweet_smp2p_poll_inbound(struct smem_partition_header *phdr, uint32_t part_size, int tick)
 {
 	uint32_t ssz = 0;
 	struct smp2p_smem_item *smp = (struct smp2p_smem_item *)sweet_smem_get_entry(phdr, part_size, 435, &ssz);
 	if (!smp) return;
+	g_smp_in = smp;
+	{
+		uint32_t osz0 = 0;
+		g_smp_out = (struct smp2p_smem_item *)sweet_smem_get_entry(phdr, part_size, 428, &osz0);
+	}
 
 	/*
 	 * SSR ack (smp2p.c qcom_smp2p_check_ssr / do_ssr_ack): when the modem restarts it toggles RESTART_DONE (flags bit 0) in its
@@ -1148,6 +1159,7 @@ sweet_smem_check_crash(struct smem_partition_header *phdr, uint32_t part_size)
 {
 	uint32_t csz = 0;
 	char *cmsg = (char *)sweet_smem_get_entry(phdr, part_size, 421, &csz);
+	g_sfr = cmsg;
 	if (cmsg && cmsg[0]) {
 		if (strncmp(g_last_crash, cmsg, sizeof(g_last_crash) - 1) != 0) {
 			strncpy(g_last_crash, cmsg, sizeof(g_last_crash) - 1);
@@ -9597,7 +9609,17 @@ mpss_run(void)
 				}
 
 				if (g_modem_crashed || g_wlan_crashed) {
-					if (g_wlan_probe >= 8 && ++crash_ticks >= 40) {
+					/* two seconds after a WLAN-domain crash; ten after the modem's own (its crash handler still runs: after the
+					 * MCFG-activation crash a restart at 2 s never got the new run going, 12-11), as Linux takes seconds there */
+					if (g_wlan_probe >= 8 && ++crash_ticks >= (g_modem_crashed ? 200 : 40)) {
+						/* the failure reason was read: cleared (as msm-4.14's subsystem_restart does) so the new run's own text
+						 * shows; here, while SMEM is still mapped -- the pointers die with the window below */
+						if (g_sfr) {
+							g_sfr[0] = 0;
+							__asm__ volatile ("dsb sy" ::: "memory");
+						}
+						g_sfr = NULL;
+						g_smp_in = g_smp_out = NULL;
 						break;                          /* two seconds for the service thread to notice; then the modem is restarted */
 					}
 					if (g_modem_crashed) {
@@ -9634,6 +9656,17 @@ mpss_run(void)
 					int sec = tick / 20;
 					if (sec <= 30 || sec % 10 == 0) {
 						hakios_say("mpss: alive %d s: %s\n", sec, report);
+					}
+					/* after a restart (rare; once every 10 s): how far the new modem got */
+					if (g_mpss_restarts && (sec <= 30 || sec % 10 == 0)) {
+						volatile struct smp2p_smem_item *in = g_smp_in, *out = g_smp_out;
+						hakios_say("mpss: restart %u, %d s: GLINK %s descs %u/%u/%u/%u, irq %llu; SMP2P in flags %#x valid %u "
+						    "[%#x %#x %#x], out flags %#x, watchdog irq %llu, SFR \"%.40s\"\n", g_mpss_restarts, sec, g_glink.ready ? "mapped" : "not mapped",
+						    g_glink.descs ? g_glink.descs[0] : 0, g_glink.descs ? g_glink.descs[1] : 0,
+						    g_glink.descs ? g_glink.descs[2] : 0, g_glink.descs ? g_glink.descs[3] : 0,
+						    gic_v3_spi_count(GLINK_MODEM_INTID), in ? in->flags : 0, in ? in->valid_entries : 0,
+						    in ? in->entries[0].value : 0, in ? in->entries[1].value : 0, in ? in->entries[2].value : 0,
+						    out ? out->flags : 0, gic_v3_spi_count(266), g_sfr ? (const char *)g_sfr : "");
 					}
 					if (sec == 90) {
 						sweet_dms_send();
@@ -9696,6 +9729,9 @@ mpss_restart_cleanup(void)
 	for (unsigned t = 0; t < 8000 && g_wlan_thread_running; t += 10) {
 		sleep_ms(10);
 	}
+	/* Linux's q6v5_pas stop (qcom_q6v5_unprepare): the AOP is told the image is off, so the next "on" powers it up again */
+	hakios_say("mpss: AOP told the modem's image is off: %s\n",
+	    aop_send("{class: image, res: load_state, name: modem, val: off}") ? "acknowledged" : "NOT acknowledged");
 	memset(&g_glink, 0, sizeof(g_glink));
 	g_tftp_ch = NULL;
 	memset(g_rmtfs_callers, 0, sizeof(g_rmtfs_callers));
@@ -9720,6 +9756,36 @@ mpss_restart_cleanup(void)
 }
 
 static uint32_t g_mpss_restarts_done;
+
+/* a restart asked for by the baseband bridge (QcomBaseband.cpp, baseband_pdc=3): as after a crash */
+void sweet_mpss_request_restart(void);
+void
+sweet_mpss_request_restart(void)
+{
+	if (g_glink.ready && !g_modem_crashed) {
+		hakios_say("mpss: restart asked for (baseband)\n");
+		g_modem_crashed = true;
+	}
+}
+
+/* kern.sweet_mpss_restart=1 (root): restart the modem as after a crash -- to test the restart path without crashing it */
+static int
+sysctl_mpss_restart SYSCTL_HANDLER_ARGS
+{
+#pragma unused(oidp, arg1, arg2)
+	int value = 0, error = sysctl_handle_int(oidp, &value, 0, req);
+
+	if (error || req->newptr == USER_ADDR_NULL) {
+		return error;
+	}
+	if (value == 1 && g_glink.ready && !g_modem_crashed) {
+		hakios_say("mpss: restart asked for (sysctl)\n");
+		g_modem_crashed = true;
+	}
+	return 0;
+}
+SYSCTL_PROC(_kern, OID_AUTO, sweet_mpss_restart, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_LOCKED, 0, 0, sysctl_mpss_restart, "I",
+    "1: restart the modem as after a crash");
 
 static void
 mpss_thread(void *arg, wait_result_t result)

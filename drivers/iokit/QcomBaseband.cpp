@@ -133,9 +133,13 @@ static uint32_t bb_pdc_kept, bb_pdc_reports;
 static uint32_t bb_pdc_mode;              // baseband_pdc value: 1 ask, 2 also select + activate the DSDS hardware config
 static uint8_t bb_pdc_hw_id[4][41];       // listed hardware config IDs: [0] = length
 static uint32_t bb_pdc_dsds_done;
+static int bb_pdc_dsds_index = -1;        // the DSDS hardware config's list index, once its info came back
+extern "C" void loader_log_line(const char *line);
+extern "C" void sweet_mpss_request_restart(void);
 static void bb_pdc_keep(const char *line)
 {
   printf("%s", line);
+  loader_log_line(line);   // the loader's log too: readable after a boot that lost its network (a modem restart takes Wi-Fi)
   if (bb_pdc_kept < 40) strlcpy(bb_pdc_lines[bb_pdc_kept++], line, sizeof bb_pdc_lines[0]);
 }
 static bb_tx bb_uim_held[BB_TX];
@@ -386,8 +390,25 @@ static void bb_pdc_send(uint16_t txn, uint16_t message, const uint8_t *tlvs, uin
   bb_queue_tx(CBQ_PORT_BASE + (uint32_t)bb_pdc_slot, server->node, server->port, sdu, 7u + tlv_len);
 }
 
+static void bb_pdc_select(void)
+{
+  if (bb_pdc_dsds_index < 0 || bb_pdc_dsds_done || bb_tx_count > BB_TX / 2) return;
+  const struct cbq_server *server = cbq_server_find(&bb_qmux, 0x24);
+  if (!server) return;
+  bb_pdc_dsds_done = 1;
+  uint8_t t[64];
+  const uint32_t id_len = bb_pdc_hw_id[bb_pdc_dsds_index][0], type = 0, tok = 0x300;
+  t[0] = 0x01; t[1] = (uint8_t)(5 + id_len); t[2] = 0;
+  memcpy(t + 3, &type, 4); t[7] = (uint8_t)id_len; memcpy(t + 8, &bb_pdc_hw_id[bb_pdc_dsds_index][1], id_len);
+  uint32_t n = 8 + id_len;
+  n += bb_pdc_tlv(t + n, 0x10, &tok, 4);
+  bb_pdc_send(0x60, 0x23, t, n, server);                                                   // Set Selected Config
+  bb_pdc_keep("COACHZ pdc: selecting the DSDS hardware config\n");
+}
+
 static void bb_pdc_step(void)
 {
+  if (bb_pdc_state == 1 && bb_pdc_mode >= 2) bb_pdc_select();
   if (bb_pdc_state) return;
   uint32_t on = 0;
   if (!PE_parse_boot_argn("baseband_pdc", &on, sizeof on) || !on) { bb_pdc_state = 2; return; }
@@ -484,18 +505,8 @@ static void bb_pdc_answer(const uint8_t *sdu, uint32_t size)
     // iOS binds clients to both subscriptions (a dual-SIM iPhone); with no hardware config the modem is single-SIM and
     // never answers the second one's requests (ABM then resets it). The 4a has a DSDS config for pSIM + eSIM: use it.
     const uint32_t index = token & 0xff;
-    if (bb_pdc_mode >= 2 && !(token >> 8) && index < 4 && bb_pdc_hw_id[index][0] && bb_pdc_has_dsds(desc) && !bb_pdc_dsds_done++) {
-      const struct cbq_server *server = cbq_server_find(&bb_qmux, 0x24);
-      if (!server) return;
-      uint8_t t[64];
-      const uint32_t id_len = bb_pdc_hw_id[index][0], type = 0, tok = 0x300;
-      t[0] = 0x01; t[1] = (uint8_t)(5 + id_len); t[2] = 0;
-      memcpy(t + 3, &type, 4); t[7] = (uint8_t)id_len; memcpy(t + 8, &bb_pdc_hw_id[index][1], id_len);
-      uint32_t n = 8 + id_len;
-      n += bb_pdc_tlv(t + n, 0x10, &tok, 4);
-      bb_pdc_send(0x60, 0x23, t, n, server);                                               // Set Selected Config
-      bb_pdc_keep("COACHZ pdc: selecting the DSDS hardware config\n");
-    }
+    if (bb_pdc_mode >= 2 && !(token >> 8) && index < 4 && bb_pdc_hw_id[index][0] && bb_pdc_has_dsds(desc))
+      bb_pdc_dsds_index = (int)index;   // sent from bb_pdc_step once the send queue has room (27 info requests just filled it)
     return;
   }
   if (sdu[0] == 4 && message == 0x23 && bb_pdc_mode >= 2) {
@@ -503,9 +514,15 @@ static void bb_pdc_answer(const uint8_t *sdu, uint32_t size)
     const uint8_t *res = cbd_find(sdu, size, 0x01, &len);
     const uint32_t error = res && len >= 2 ? cbd_rd16(res) : 0xffff;
     char line[160];
-    snprintf(line, sizeof line, "COACHZ pdc: DSDS hardware config selected: error 0x%x%s\n", error, error ? "" : "; activating");
+    snprintf(line, sizeof line, "COACHZ pdc: DSDS hardware config selected: error 0x%x%s\n", error,
+             error ? "" : bb_pdc_mode == 3 ? "; restarting the modem (no activation)" : "; activating");
     bb_pdc_keep(line);
     const struct cbq_server *server = cbq_server_find(&bb_qmux, 0x24);
+    // baseband_pdc=3: no Activate (whose self-crash the modem doesn't come back from); the AP restarts it instead
+    if (!error && bb_pdc_mode == 3) {
+      sweet_mpss_request_restart();
+      return;
+    }
     if (!error && server) {
       uint8_t t[32];
       const uint32_t type = 0, tok = 0x301;
@@ -1519,6 +1536,14 @@ extern "C" void coachz_baseband_del_server(uint32_t service, uint32_t node, uint
   if (!bb_lock) return;
   IOLockLock(bb_lock);
   cbq_server_del(&bb_qmux, service, node, port);
+  // the modem restarted (PDC gone): ask again once it is back, to see what it runs now (the selection is not repeated)
+  if (service == 0x24 && bb_pdc_state == 1) {
+    bb_pdc_state = 0;
+    bb_pdc_slot = -1;
+    bb_pdc_said = 0;
+    bb_pdc_dsds_index = -1;
+    bzero(bb_pdc_hw_id, sizeof bb_pdc_hw_id);
+  }
   if (service == CBD_SVC_WDS) bzero(bb_pdp_clients, sizeof bb_pdp_clients);
   IOLockUnlock(bb_lock);
 }
@@ -1692,6 +1717,12 @@ extern "C" void coachz_baseband_report(unsigned second)
   printf("COACHZ baseband: %u s: %u QMI services, %u clients, dropped %u/%u, %u waits for the modem; sahara state %u, %u executes, %u requests; board calls %u (%u unsupported); data port step %u, %u endpoints named, %u activations\n",
          second, servers, clients, bb_qmux.dropped, bb_tx_dropped, bb_tx_waits, bb_sahara.state, bb_sahara.executes, bb_sahara.requests, bb_control.calls, bb_control.unsupported,
          bb_data.step, bb_endpoint_fixes, bb_activations);
+  if (bb_pdc_mode) {   // baseband_pdc: the same summary in the loader's log (a modem restart takes Wi-Fi, so dmesg can't be read)
+    char line[200];
+    snprintf(line, sizeof line, "COACHZ baseband: %u s: %u services, %u clients, sahara state %u, data port step %u, pdc %u\n",
+             second, servers, clients, bb_sahara.state, bb_data.step, bb_pdc_state);
+    loader_log_line(line);
+  }
   printf("COACHZ qmi: %u s: %u trace lines, %u held back by the budget\n", second, bb_trace_lines, bb_trace_held);
   for (uint32_t c = 0; c < CBH_PUBLISHED; c++) {
     const bb_channel *ch = &bb_ch[c];

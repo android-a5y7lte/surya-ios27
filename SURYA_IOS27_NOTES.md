@@ -62,6 +62,33 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-16 (night) — v2 PASSED: /sbin/launchd runs, XNU halts cleanly
+
+Phone test T-v2 (`logs/stage2-v2-static-launchd-20261216-220332/`):
+
+- `/sbin/launchd` **loaded, no BAD_MACHO panic.** The cctools-ld64
+  `-static` MH_STATIC_EXE fix is confirmed on real hardware.
+- XNU hands control to launchd; stage0dsu runs for ~5 s and exits
+  cleanly (no USB host feeding it blocks, no md1).
+- XNU performs a clean shutdown: `Kext loading now disabled →
+  vfs_unmountall → CPU halted → PMRD: PowerOff total 1 ms`.
+- `oem run` returned 22778/0; loader_return_after=10 fired as asked.
+- Phone returns to xnuloader fastboot; no recovery needed.
+- Remaining harmless warnings: `low swap: failed to create swapfile`
+  (ramdisk is read-only), `board: not one of the 2 this kernel knows`
+  (surya board.dts added in `ad989a87`; kernel rebuild needed — T-v4).
+
+Full log: `/media/jimmy/OS/surya-ios27/logs/stage2-v2-static-launchd-20261216-220332/xnu-log.bin`.
+
+**Next action when the session resumes.** Make stage0dsu useful:
+either (A) set `root_darwin=1` and give the ramdisk a fake darwin
+partition so XNU picks up a real root, or (B) use the prebuilt
+HakiOS `stage0` with `md1=dsuboot-v2.apfs` so XNU's /dev/md1 route
+takes over. Also: rebuild the kernel so it knows `surya` as a
+`/chosen/darwin-board`, which unlocks all the phone drivers.
+
+---
+
 ### 2026-12-16 (evening, autonomous session) — XNU runs to init exec; v2 payload ready
 
 **One-screen summary for the next agent.**

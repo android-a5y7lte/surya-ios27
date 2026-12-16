@@ -62,6 +62,40 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-16 (night, 22:12) — v3 PASSED: stage0hold lets loader_return_after do its job
+
+Phone test T-v3 (`logs/stage2-v3-hold-20261216-221252/`): built a
+stage0hold `/sbin/launchd` (`init/stage0hold.c`) that tries the same
+`/dev/ufs_dsu` mount as stage0dsu but, on failure, loops in `usleep`
+instead of `reboot(RB_HALT)`. Full chain seen in the kernel log:
+
+```
+=== stage0hold: bring-up launchd, holds on failure ===
+stage0hold: would mount /dev/ufs_dsu on /flash (same as stage0dsu)
+stage0hold: /dev/ufs_dsu not available after 1 s: No such file or directory
+stage0hold: holding; loader_return_after is expected to end the run
+--- loader_return_after expired ---
+```
+
+Phone's final state: `xnuloader fastboot`. **No cold-boot, no
+Power+VolDown.** The autonomous-session blocker from the v2 writeup
+is gone — we can chain phone tests without Jimmy present. v3 artifacts:
+
+- `/media/jimmy/OS/surya-ios27/ios27/out/kernel-ramdisk-v3.bin` sha
+  `022f6d62dd187199e7c8263ccfcc6f1415c37fa3a301b9c94b75d096980bb09a`.
+- `/media/jimmy/OS/surya-ios27/ios27/dsuboot-v3.apfs` sha
+  `37c2fac2bd5369e710e5666a273c9871b29d81085e3f2e99fd31563480e7d525`.
+
+Reusable run command:
+`tools/test_stage2.sh /media/jimmy/OS/surya-ios27/ios27/out/kernel-ramdisk-v3.bin v3-hold`.
+
+Next real step is T-v4: rebuild the kernel so `arch/arm64/boot/dts/surya/board.dts`
+is in-tree, letting XNU pick `surya` as `/chosen/darwin-board` and
+load the backlight / buttons / rtc / thermal / cpufreq pieces that
+the dts enables.
+
+---
+
 ### 2026-12-16 (night) — v2 PASSED: /sbin/launchd runs, XNU halts cleanly
 
 Phone test T-v2 (`logs/stage2-v2-static-launchd-20261216-220332/`):

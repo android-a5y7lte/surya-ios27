@@ -62,6 +62,52 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-16 (night, 22:58) — v5d PASSED: surya is surya now
+
+Path B landed. Phone test T-v5d (`logs/stage2-v5d-stockdtb-20261216-225859/`)
+shows the new log line we were after:
+
+```
+board: surya (Xiaomi POCO X3 NFC, sm7150): display-scan battery-pm6150 gpu-a618
+```
+
+Loader.efi rebuilt from this tree with surya's own `loader { }` +
+`boot { }` sections in `arch/arm64/boot/dts/surya/board.dts`.
+Sunfish's `loader { }` was commented out locally (gitignored per
+project policy) so only `platform_surya` lands in `platforms[]`
+and fb_base 0x9c000000 maps there. Loader also has surya's name
+in `arch/arm64/boot/loader.c` banner.
+
+**The pack trap.** First attempts (v5, v5b, v5c) failed — SoC reset
+back to ABL fastboot. Diagnosis: `pack-surya.py` defaults to using
+the *mainline* `sm7150-xiaomi-surya.dtb` (51 KB) as the boot image's
+DTB section, but U-Boot needs the **downstream vendor DTB** (398 KB,
+from `sm7150-u-boot/build-surya-stockdtb/u-boot.dtb`) to probe its
+own peripherals. The old working `boot26-payload-explicit.img` also
+carried the stock DTB. Fixed by repacking with that DTB, cmdline
+`console=null` (per the old image), SHA1 recomputed:
+
+```
+IMG=/media/jimmy/OS/surya-ios27/boot26-payload-surya-v5d.img \
+    tools/test_stage2.sh \
+    /media/jimmy/OS/surya-ios27/ios27/out/kernel-ramdisk-v4.bin v5d-stockdtb
+```
+
+**Feature state on surya now.** Only what surya/board.dts lists is
+on — three features so far (display-scan, battery-pm6150, gpu-a618).
+T-v4 proved on sunfish-impersonation that cpufreq-epss, buttons-pmic,
+rtc, thermal, bluetooth-wcn-uart, haptic-drv2624 also run on this
+hardware; safe to add them to surya/board.dts `features = ` next.
+Live sensor 34.1 °C, panel scan 60 Hz confirmed as surya.
+
+**pack-surya.py caveat.** The script still defaults to whatever
+`--dtb` is passed and offers no `--cmdline`. For now: pass
+`--dtb .../build-surya-stockdtb/u-boot.dtb` explicitly, and patch
+the cmdline bytes + SHA1 in-place. A future change can bake this
+in.
+
+---
+
 ### 2026-12-16 (night, 22:41) — v4 PASSED: kernel built, sunfish drivers run on surya
 
 Phone test T-v4 (`logs/stage2-v4-surya-board-20261216-224129/`): rebuilt

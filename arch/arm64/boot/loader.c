@@ -102,6 +102,7 @@ efi_main(efi_handle image, efi_system_table *st)
 		/* the phone's own name, for the screen (the banner above is printed before the board is known) */
 		static const struct { const char *board, *device; } names[] = {
 			{ "sunfish", "Google Pixel 4a" }, { "redwood", "POCO X5 Pro" }, { "sweet", "Redmi Note 10 Pro" },
+			{ "surya", "Xiaomi POCO X3 NFC" },
 		};
 		for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
 			const char *a = PLAT->name, *b = names[i].board;

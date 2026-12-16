@@ -97,4 +97,29 @@
 	//	last-lba     = <LAST>;
 	//	write-first  = <2042368>;
 	// };
+
+	// The loader under this phone's U-Boot (uefi/profile/xiaomi/surya):
+	// identifies the board by the framebuffer U-Boot reports. The
+	// Android bootloader on surya writes its splash at 0x9c000000 (same
+	// as sunfish on this SoC family); XNU-27 was observed reading it at
+	// that address in T-v4 (framebuffer "display 1125x2436 on panel
+	// 1080x2400" at 0x9C000000, 2026-12-16). Shares the PM6150's
+	// SOFT_RB_SPARE and the SoC's IMEM restart cookie with sunfish.
+	loader {
+		fb-base = <0x9C000000>;
+		log-other-cpu;
+		reboot-reason = <0x0088f 4>;
+		reboot-cookie = <0x146aa65c 0x77665500>;
+	};
+
+	// First Darwin 26/27 runs on surya: same cores + timer PPI as
+	// sunfish (shared SM7150), cmdline mirrors T-v3/v4 — the drivers
+	// we've seen come up on surya hardware, off for the rest.
+	boot {
+		fastboot-product = "surya";
+		cpus = <8>;
+		bootargs = "bootcpu=7", "vtimer_intid=19", "panel_autorefresh=1", "gpu=0", "metal=0", "wifi=0",
+		           "adsp=0", "sound=0", "cam=0", "touchscreen=0", "buttons=1", "battery=0",
+		           "launchd_unsecure_cache=1", "loader_return_after=0", "bt=0";
+	};
 };

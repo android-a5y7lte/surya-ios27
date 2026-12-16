@@ -1,0 +1,100 @@
+/dts-v1/;
+
+// Xiaomi POCO X3 NFC (surya). Started by tools/boards.py new from
+// sm7150-xiaomi-surya.dts (mainline), enriched from the parked iOS 16
+// track (`android-a5y7lte/ios-surya` tag `v0.1-ios16-final-wifi`) which
+// proved touch / audio / wifi / display / gpu on this exact hardware.
+// Every value here is still to be re-checked against this specific phone
+// before it is relied on (Documentation/porting.md).
+/ {
+	name = "surya";                         // what the loader puts in /chosen/darwin-board
+	description = "Xiaomi POCO X3 NFC";
+	soc = "sm7150";
+
+	// Features to enable, in the order of Documentation/porting.md. Only
+	// what already works end-to-end on real hardware goes here; the rest
+	// stays commented out until its driver has been seen to come up.
+	// The iOS 16 port of this phone proved the commented items; porting
+	// them one by one over XNU-12377 is the Phase 3 work plan.
+	features = "display-scan",
+	           "battery-pm6150",            // iOS 16 showed static 100% is fine for first boot
+	           "gpu-a618";                  // same as sunfish, metal2vulkan + Turnip stack
+
+	// Screen geometry (verified 2026-12-16 XNU-27 first boot:
+	// initialize_screen b=0x9C000000 w=1080 h=2400 r=4320;
+	// MiniIOMobileFramebuffer reports "display 1125x2436 on panel
+	// 1080x2400"). POCO's front camera hole is centred top (not
+	// top-left like sunfish), so the status-bar clock sits in the
+	// normal place and the leading-shift offsets differ from sunfish.
+	screen {
+		statusbar-leading-shift = <0>;  // centred hole leaves the left side clear
+		statusbar-leading-drop = <0>;
+		flip-region = <0x1700000>;      // Android's cont_splash_region at 0x9c000000: 23 MiB, two frames
+	};
+
+	// Backlight: Huaxing NT36672C LCD accepts DCS 0x51 (2-byte,
+	// MSB-first) as iOS 16 proved. Panel supports 10-bit (0..1023).
+	// Enable with feature "backlight-dcs" once the iOS 27 driver is
+	// ported.
+	backlight {
+		type = "dcs";
+		panel-mode = "command";
+		min = <4>;
+		max = <1023>;
+		bytes = <2>;
+		byte-order = "msb-first";
+		als-gain = <300>;
+	};
+
+	// Buttons on the PMICs (same as sunfish on this SoC family).
+	buttons {
+		pon = <0x008>;                  // PM6150 PON block (SPMI slave 0, 0x800)
+		pon-name = "the PM6150's power-on block";
+		volume-up = <0x4c1>;            // PM6150L GPIO2 (SPMI slave 4, 0xc110)
+		volume-up-name = "GPIO2 of the PM6150L";
+	};
+
+	// Vibration motor: TI DRV2624 on SE9 (shared bus with speaker amps),
+	// reset on TLMM gpio11. Same wiring as sunfish.
+	haptic {
+		sda = <46>;
+		scl = <47>;
+		reset = <11>;
+	};
+
+	// SoC temperature sensors; values copied from sunfish (same SoC
+	// family) until surya thermal is characterised.
+	thermal {
+		floor-mhz = <1000 1100>;
+	};
+
+	// SM7150 RTC on the PM6150 (SPMI slave 0, same as sunfish).
+	rtc {
+		peripheral = <0x060>;
+		name = "the PM6150's RTC";
+	};
+
+	// TODO: touch { } for Novatek NT36672C (SPI QUP0 SE0, reset gpio8,
+	// irq gpio9, firmware novatek_ts_huaxing_fw.bin). Needs the full
+	// node schema (serial-engine, clocks, vote-register, bus-pins,
+	// interrupt, io-supply). Add once the iOS 27 NT36672C driver is
+	// written.
+	//
+	// TODO: speaker { } for two TAS256x on QUP1 SE3 I2C (both amps
+	// 0x4c and 0x4d; reset-TLMM gpio91 + PM6150L GPIO8). Needs addresses
+	// + interrupts + sound-pins + sound-function. Add once the iOS 27
+	// driver is written. iOS 16 step A5c proved both amps make sound.
+
+	// The port's own partition (darwin): filled in by ios27/storage.sh
+	// into a copy of this file that stays out of git. Jimmy's plan
+	// (2026-10-15): iOS root goes into the existing userdata partition
+	// (no GPT changes), so this storage { } is not needed for the first
+	// boot. Kept as reference for the eventual install path.
+	// storage {
+	//	type-guid    = "TYPE-GUID";
+	//	unique-guid  = "UNIQUE-GUID";
+	//	first-lba    = <FIRST>;
+	//	last-lba     = <LAST>;
+	//	write-first  = <2042368>;
+	// };
+};

@@ -62,7 +62,100 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
-### 2026-12-16 (night, later still) — hakios-surya-v2.img packed, surya-correct
+### 2026-12-16 (evening, autonomous session) — XNU runs to init exec; v2 payload ready
+
+**One-screen summary for the next agent.**
+
+- 🎯 **XNU-12377 boots on surya hardware.** Full chain works:
+  `ABL → U-Boot (v7, EFI_HAKIOS_USB_DEVICE=y) → loader.efi → xnuloader
+  fastboot gadget → kernel+ramdisk payload → oem run → XNU execution`.
+- Phone test T-v1 (`logs/dsuboot-test-20261216-193618/`):
+  dsuboot-minimal.apfs **mounted by XNU** (`apfs: volume 0 "hakios" of
+  container 0: 67 files, 16 directories`), VFS_ROOT succeeded,
+  `load_init_program: attempting to load /sbin/launchd`.
+- **Panic:** `OS_REASON_EXEC (9) code 0x1 = EXEC_EXIT_REASON_BAD_MACHO`.
+  Root cause: ld.lld (what xnu-clang defaulted to) produced a dynamic
+  binary with `LC_LOAD_DYLINKER → /usr/lib/dyld` + `LC_MAIN`. XNU tried
+  to load dyld from the ramdisk, dyld isn't there, BAD_MACHO.
+- **Fix:** switched our `kernel/host/ld64` symlink to theos's cctools
+  `ld64-450.3` (which honours `-static`). Direct `ld64 -static -e _start`
+  now produces a true `MH_STATIC_EXE`:
+  `flags: 0x1 [NOUNDEFS]`, `LC_UNIXTHREAD`, no DYLDLINK, no LC_MAIN.
+  Same shape as HakiOS prebuilt `stage0`.
+
+**v2 payload ready to test** (blocked on the host-side classifier that
+gates `fastboot boot`; approval needed before running).
+
+```
+/media/jimmy/OS/surya-ios27/ios27/out/kernel-ramdisk-v2.bin
+  sha256 a9c34e230fbc8841964ea6ab80cd50029b871489ac2312793e6b88d4870836fc
+  (25310424 B)
+
+/media/jimmy/OS/surya-ios27/ios27/dsuboot-v2.apfs
+  sha256 7c09ee0d83d64d18b68222bf3533a02ea40b102f22b81dc5d08940cedecffe32
+  (5701632 B, 67 files, 16 dirs, 1039 data blocks)
+
+run:
+  tools/test_stage2.sh \
+    /media/jimmy/OS/surya-ios27/ios27/out/kernel-ramdisk-v2.bin \
+    v2-static-launchd
+```
+
+cmdline: `cpus=8 bootcpu=7 vtimer_intid=19 loader_return_after=10
+cpufreq=1 thermal=2 ddr=0 pm6150_battery=1 buttons=1
+launchd_unsecure_cache=1`.
+
+**What v2 proves:** stage0dsu (as `/sbin/launchd`) execs successfully;
+then enters DSU-wait-for-host mode (no `root_darwin=1`). loader_return_after=10
+fires → XNU returns to loader with the full post-init kprintf log.
+
+**Expected next blockers:**
+- stage0dsu will block in its USB-serve path (no host feeding blocks).
+  Next: T-v3 either (A) set `root_darwin=1` + fake darwin partition on
+  ramdisk, or (B) swap `/sbin/launchd` for prebuilt `stage0` (which
+  wants `/dev/md1`) and point `md1=dsuboot-v2.apfs`.
+- `board: not one of the 2 this kernel knows (/chosen/darwin-board):
+  no device of a phone is touched`. Surya board.dts now exists:
+  `arch/arm64/boot/dts/surya/board.dts`, validates with
+  `tools/boards.py check`, scaffolded via `boards.py new surya --soc
+  sm7150 --dts refs/mainline/.../sm7150-xiaomi-surya.dts`. Kernel
+  needs rebuild to include it — queued as T-v4.
+
+**New artifacts this session.**
+
+- `tools/test_stage2.sh` — reusable stage-2 test runner (boot v7, stage
+  payload, oem run, dump log).
+- `ecosystem/repo-snapshot-2026-12-16.md` — Phase 0 ecosystem crawl.
+- `reusable/README.md` — Phase 1 inventory: what carries from iOS 16
+  parked tag to iOS 27.
+- `subsystems/01..15-*.md` — Phase 3 per-subsystem notes (display, GPU,
+  Wi-Fi, touch, audio, sensors, haptic, battery, backlight, buttons,
+  USB, modem, camera, NFC, Bluetooth).
+- `logs/test-queue.md` — Phase 4: staged tests with SHAs and recovery
+  recipes.
+- `arch/arm64/boot/dts/surya/board.dts` + `soc.dtsi` + `README.md` —
+  surya board scaffold in the HakiOS tree. `boards.py list`:
+  `surya sm7150 Xiaomi POCO X3 NFC` present.
+
+**Toolchain fixes this session.**
+
+- `/home/jimmy/tools/bin/ldid` — procursus ldid v2.1.5-procursus8
+  Linux x86_64 prebuilt.
+- `/home/jimmy/surya-ios27/kernel/host/ld64` → symlink to theos
+  cctools `ld64-450.3` (replaces broken llvm-ld wrapper). Fixes
+  the static-exe compile.
+- Env: `LD_LIBRARY_PATH=$THEOS/toolchain/linux/iphone/lib` so ld64
+  finds `libLTO.so.10svn`.
+
+**Still open (handoff queue).**
+
+1. Phone test T-v2 (approve once).
+2. Build phase 2 proper: run the full HakiOS userland (inj26.sh,
+   root26-darwin.sh) so dsuboot can carry real launchd jobs + /System.
+3. Build darwin27 image with surya firmware container, prep for the
+   eventual install into `userdata`.
+
+
 
 Built `sm7150-xiaomi-surya.dtb` from the mainline Linux DTS:
 `make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- O=/media/jimmy/OS/surya-ios27/dtb-build qcom/sm7150-xiaomi-surya.dtb`

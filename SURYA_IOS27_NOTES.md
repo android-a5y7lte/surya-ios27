@@ -62,6 +62,47 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-16 (night, 22:15) — xnuloader has a 180 s dead-man; keep-alive added
+
+**Correction to the T-v3 writeup below.** T-v3 passed on the launchd
+side, but xnuloader is not a forever-alive state: after some minutes
+of silence it drifts back to POCO/Android. Source confirms it is by
+design, in `arch/arm64/boot/src/othercore.c`:
+
+```
+#define HOST_SILENCE_SECONDS    180
+// (fb_command, commands.c line 51, sets host_last_cmd on every command)
+// (wdt_pet, watchdog.c line 42: only feed the hypervisor watchdog while
+//  now - host_last_cmd < 180 * freq)
+```
+
+So: xnuloader feeds the hypervisor's "Haven" watchdog only while
+the host has spoken within the last 180 s. If the host stays silent
+for three minutes, the watchdog bites, the SoC resets, ABL runs, and
+Android starts. This is a safety feature: if the loader or its USB
+wedges, the phone recovers to a usable state on its own.
+
+**Mitigation (host-side only — don't rebuild loader.efi).** Any
+fastboot command resets the clock, including `fastboot getvar product`
+(which xnuloader answers "xnuloader"). The chain window after a test
+completes is a full 3 minutes from the last command, which is wide
+for scripted tests. For longer idle:
+
+```
+[ON PC] tools/xnuloader-keepalive.sh                # foreground, Ctrl-C to stop
+# or in the background:
+[ON PC] nohup tools/xnuloader-keepalive.sh >/tmp/xnuloader-keepalive.log 2>&1 &
+[ON PC] echo $! > /tmp/xnuloader-keepalive.pid
+# and later:
+[ON PC] kill $(cat /tmp/xnuloader-keepalive.pid)
+```
+
+Defaults: 60 s interval, caps at 170 s. Each tick: one `fastboot
+getvar product`, 1-2 ms on the phone. Benign when another test is
+running (ping fails, logs the miss, keeps trying).
+
+---
+
 ### 2026-12-16 (night, 22:12) — v3 PASSED: stage0hold lets loader_return_after do its job
 
 Phone test T-v3 (`logs/stage2-v3-hold-20261216-221252/`): built a

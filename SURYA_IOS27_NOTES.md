@@ -62,6 +62,75 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-16 (night, 22:41) — v4 PASSED: kernel built, sunfish drivers run on surya
+
+Phone test T-v4 (`logs/stage2-v4-surya-board-20261216-224129/`): rebuilt
+the kernel in-tree with `arch/arm64/boot/dts/surya/` so
+`tools/boards.py gen` wrote **4 boards (qemu-virt, redmi-note-10-je,
+sunfish, surya)** into `board_table.h`. v4 payload:
+
+- `/media/jimmy/OS/surya-ios27/ios27/out/kernel-ramdisk-v4.bin`
+  sha `c5bcd514962d526c63123f0f2ca15868f48f6ea1e144d3d090f6a041b90281b3`
+- new kernel `/home/jimmy/xnu-12377-hakios/BUILD/obj/mach.development.bcm2837`
+  sha `cd9b4d3964f7a1c28c5997202168402f97588ab0e3c1fb08c22e02f9a3c817d5`
+  (20626512 B).
+
+**Toolchain fixes for the build** (Ubuntu 24.04):
+
+- `/usr/bin/clang` is 18.1.3; xnu-12377 needs clang 19+ for
+  `__builtin_ctzg` / `__builtin_clzg`. Created
+  `kernel/host/clang20-bin/` with `clang → clang-20`, `clang++ →
+  clang++-20`; set `XNU_CLANG_DIR` env + patched
+  `kernel/deps/host/bin/xnu-clang` to honour it.
+- `kernel/deps/host/bin/ld64` was a dash `#!/bin/sh` wrapper that
+  fork-bombed on `VAR=val \<nl> exec cmd`. Rewrote as `#!/bin/bash`
+  with `export` + `exec`, pointing at theos's cctools `ld64-450.3`
+  with `LD_LIBRARY_PATH` set. (The file is outside the repo; the
+  recipe is in this NOTES block.)
+
+**Big surprise in the log** — kernel identified as `sunfish`, not
+`surya`:
+
+```
+board: sunfish (Google Pixel 4a, sm7150): cpufreq-epss buttons-pmic
+       display-scan bluetooth-wcn-uart touch-ftm5 battery-pm6150
+       wifi-wcn3990 gpu-a618 torch-pm6150l haptic-drv2624 camera-sm7150
+```
+
+The loader.efi in `boot26-payload-explicit.img` was built with
+`PLAT = &platform_sunfish`; surya's `board.dts` has no `loader { }`
+section yet (porting.md step 3), so there's no `platform_surya`
+struct to point at. **loader.efi passes `/chosen/darwin-board=sunfish`,
+so the kernel runs the sunfish driver set — on surya hardware.**
+
+A LOT of it works out of the box because sm7150 + PM6150 + PM6150L +
+Adreno 618 are the same silicon:
+
+- cpufreq-epss: 14-row table 300 → 2304 MHz, groups 0 (5 small, parked)
+  + 1 (2 big at 2304 MHz).
+- buttons-pmic: all 5 steps passed; power/vol-down/vol-up mapped and
+  watcher started (16 ms tick).
+- rtc: PM6150 clock read 96680362 s; calendar got 1797452635 s.
+- thermal: live sensor **36.9 °C**; trip 70, clear 62, critical 95.
+- MiniIOMobileFramebuffer: 1080×2400 panel scan at 60 Hz confirmed.
+- adreno: a618 probe started, mapped gcc/dispcc/intf1.
+
+**Next steps (two paths).**
+
+- **Path A — "we are sunfish" mode.** Keep loader.efi as is; carry
+  the surya-specific overlays (Huaxing panel, Novatek touch, TAS256x
+  audio, DCS backlight) as driver-level switches. Low-touch.
+- **Path B — give surya its own `loader { }`.** Fill the section from
+  the Android device tree (fb_base, io_base, GIC, UART, cores,
+  small_cores, GPT / partition offsets), rebuild loader.efi with
+  `PLAT = &platform_surya`, repack the surya U-Boot image.
+  Then `/chosen/darwin-board=surya` and surya's own driver set fires.
+
+Jimmy's call. Logs are quiet (no panic, clean loader_return at +10 s),
+phone's safe in fastboot (3-minute window).
+
+---
+
 ### 2026-12-16 (night, 22:15) — xnuloader has a 180 s dead-man; keep-alive added
 
 **Correction to the T-v3 writeup below.** T-v3 passed on the launchd

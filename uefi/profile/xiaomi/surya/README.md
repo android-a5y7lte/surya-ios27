@@ -4,14 +4,17 @@ Xiaomi POCO X3 NFC (`surya`), Qualcomm SM7150-AC (Snapdragon 732G).
 
 ## Status
 
-**Draft, not yet buildable end-to-end.** The defconfig is the vanilla
-`qcom_defconfig + qcom-phone.config` merge from U-Boot v2026.07; it does not
-yet include the HakiOS Kconfig knobs (`CMD_HAKIOS`, `EFI_HAKIOS_USB_DEVICE`,
-`ENV_DEFAULT_ENV_TEXT_FILE="board/hakios.env"`). Adding those is the next
-step.
+**U-Boot builds clean.** `hakios-uefi/u-boot/build.sh xiaomi/surya`
+produced `build/u-boot-surya/u-boot.bin` (1,543,864 B) at commit
+`ae085ebf` + the defconfig edits that follow it. `cmd/hakios.o`,
+`cmd/hakios_sum.o`, and `lib/efi_loader/efi_hakios_usb.o` are linked in;
+`.config` has `CMD_HAKIOS=y`, `EFI_HAKIOS_USB_DEVICE=y`, and
+`ENV_DEFAULT_ENV_TEXT_FILE="board/hakios.env"`.
 
-Build pipeline (hakios-uefi `apply.sh` + `build.sh`) has not been run yet
-against this profile.
+**Not yet packed into a RAM-boot image.** `pack.py` needs the surya DTB
+(`sm7150-xiaomi-surya.dtb` from mainline) and the EFI loader
+(`arch/arm64/boot/loader.efi`, already built). No on-device test until
+user ack.
 
 ## Hardware ground truth
 

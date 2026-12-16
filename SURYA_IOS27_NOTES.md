@@ -62,6 +62,42 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-16 (night, later) — first surya U-Boot builds clean
+
+Added the three hakios knobs to `xiaomi_surya_defconfig`
+(`CONFIG_CMD_HAKIOS=y`, `CONFIG_EFI_HAKIOS_USB_DEVICE=y`, env text file
+switched from `board/qualcomm/qcom-phone.env` to `board/hakios.env`) and
+ran `HAKIOS_PROFILE_ROOT=~/surya-ios27/uefi/profile bash hakios-uefi/u-boot/build.sh xiaomi/surya`.
+`apply.sh` cloned U-Boot v2026.07 at commit `ece349ad`, applied
+`patches/hakios.patch`, laid the profile files over the tree. `build.sh`
+built clean on the first try:
+
+- `build/u-boot-surya/u-boot.bin` — 1,543,864 bytes, AArch64 Image header.
+- `cmd/hakios.o` 59 KB + `cmd/hakios_sum.o` 35 KB + `lib/efi_loader/efi_hakios_usb.o` 126 KB linked in.
+- `.config`: `CMD_HAKIOS=y`, `EFI_HAKIOS_USB_DEVICE=y`, `ENV_DEFAULT_ENV_TEXT_FILE="board/hakios.env"`, `CMD_BOOTEFI_{BINARY,BOOTMGR}=y`.
+- Hakios runtime strings in the ELF: `[oosexgang] hakios: payload of %lu bytes at %#lx` and friends. Hakios command wired in.
+
+Full log: `/media/jimmy/OS/surya-ios27/logs/uboot-surya-build.log`.
+
+**What's still needed before `fastboot boot`:**
+
+1. **Surya DTB**: build `sm7150-xiaomi-surya.dtb` from the mainline DTS at
+   `refs/mainline/sm7150-mainline-linux/arch/arm64/boot/dts/qcom/sm7150-xiaomi-surya.dts`
+   (needs `sm7150.dtsi`, `pm6150.dtsi`, `pm8150l.dtsi` includes). Place
+   at `hakios-uefi/local-firmware/surya/uefi/sm7150-xiaomi-surya.dtb`
+   (gitignored). `pack.py` references this path per `profile.env`'s
+   `PROFILE_DTB`. Build with `dtc` or (cleaner) a `make dtbs` in the
+   mainline tree.
+2. **Pack the boot image**: `python3 hakios-uefi/u-boot/pack.py --u-boot
+   build/u-boot-surya/u-boot.bin --loader ~/surya-ios27/arch/arm64/boot/loader.efi
+   --dtb .../sm7150-xiaomi-surya.dtb -o build/hakios-surya.img`.
+3. **User ack** before any `fastboot boot build/hakios-surya.img`.
+
+**Open: our current `profile.env` `PROFILE_DTB=uefi/sm7150-xiaomi-surya.dtb`
+and `FIRMWARE_DIR=surya`.** `pack.py` won't run until that DTB is on disk.
+
+---
+
 ### 2026-12-16 (night) — pmOS/Lineage pivot: U-Boot path cleared, profile draftable
 
 **Pivot rationale.** The lopro104 issue (device repo #1) stays open as free

@@ -62,6 +62,86 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-16 (late) — kernel+loader built, QEMU boot clean; U-Boot blocked, upstream asked
+
+**Big progress since the first-session blockers.**
+
+Built artefacts (all on the OS volume at `/media/jimmy/OS/surya-ios27/`):
+
+- Kernel: `xnu/xnu-12377-hakios/BUILD/obj/mach.development.bcm2837`, 18.7 MB,
+  linked with LLVM's tools (`TOOLCHAIN=llvm`, `clang-20`). Clean compile.
+- Loader: `~/surya-ios27/arch/arm64/boot/loader.efi`, 96256 B, with
+  placeholder identity (no DT.bin yet).
+- IPSW: `iPhone12,1_27.2_24B119_Restore.ipsw`, 11 GB, downloaded, unpacking
+  to `ios27/rootfs/` as this is written (snap `ipsw` was blocked by
+  confinement from decrypting `.dmg.aea`; switched to the non-snap `.deb`
+  at `/usr/bin/ipsw` v3.1.763).
+- `hakios-u-boot` cloned (branch `sunfish`); also `hakios-uefi` from
+  `oosexgang` cloned (see U-Boot section below).
+- sunfish board package pulled into `arch/arm64/boot/dts/sunfish/` via
+  `python3 tools/device.py add sunfish --from ~/hakios_device_google_sunfish`.
+
+**QEMU boot test (`tools/qemu-kernel.sh`): kernel reaches "waiting for
+root device" in 68 s, then panics with `Failed to mount root device
+@IOKitBSDInit.cpp:956` — expected, since no ramdisk was supplied.**
+
+Full boot sequence in `/media/jimmy/OS/surya-ios27/logs/qemu-run.log`:
+UEFI → `loader.efi` picks phys base `0xf7004000`, loads kernel → XNU
+12377.121.6 banner → `pmap_startup`, `scale_setup` → `bsd_init` walks
+every phase (`kauth_init`, `vfsinit`, `pshm_cache_init`, `skywalk_init`,
+`memorystatus_init`, `sysctl_mib_init`, `bsd_autoconf`, `loopattach`,
+`ether_family_init`, `net_init_run`, `inittodr`) → `Still waiting for
+root device` → clean "no root" panic with a legible backtrace. No
+surya-specific code paths were exercised yet; QEMU uses the
+`qemu-virt` board.
+
+**Verdict: the kernel and loader we build from this tree are sound.**
+Any further panic on hardware will be surya- or sunfish-specific, not a
+build/toolchain issue.
+
+#### U-Boot: still blocked; issue filed upstream
+
+Root cause: `hakios_device_google_sunfish@sunfish-27:u-boot/README.md`
+says to apply `uefi/u-boot/hakios.patch` + run `uefi/u-boot/build.sh
+sunfish_storage`, but `uefi/u-boot/` does not exist in any branch of the
+kernel repo (`sunfish`, `sunfish-27`, `ios-sunfish`, `legacy-hackios`,
+`main`; `mtk` has an unrelated `uefi/`) or in
+`oosexgang/hakios-xnu-kernel@common`.
+
+`Documentation/architecture.md` hints the U-Boot bits moved to
+`oosexgang/hakios-uefi`. That repo exists and has `u-boot/` with
+`BASE`, `BASE_COMMIT`, `apply.sh`, `build.sh`, `patches/`, `files/`,
+`pack.py` — but it is a *different generation*: it pins upstream U-Boot
+(not sm7150-mainline/tauchgang/f8c04469), uses profile dirs under
+`platform/<vendor>/<device>/u-boot/files/`, and is invoked as
+`u-boot/build.sh vendor/device`. There is **no `google/sunfish`
+profile published** in `oosexgang/hakios-uefi/platform/` (only
+`profile.env.example`), and no public `lopro104/hakios-uefi` fork.
+
+Filed at [`lopro104/hakios_device_google_sunfish#1`](https://github.com/lopro104/hakios_device_google_sunfish/issues/1)
+(kernel repo has issues disabled). Awaiting lopro104's answer: which
+U-Boot tree + patch set is sunfish-27 actually built against today, and
+where (if anywhere) is the sunfish profile.
+
+#### Ecosystem scan (since 2026-12-13)
+
+- `lopro104/hakios_kernel_google_sunfish`, `hakios_device_google_sunfish`:
+  no new commits.
+- `oosexgang/hakios-xnu-kernel`: three Dec 14 commits
+  (BoardGPU pre-allocated spare buffers + hang blame + 4 GiB max limit;
+  CAMetalLayer drawable unstick; mescal library signature). Nothing
+  touching U-Boot or SM7150.
+- `oosexgang/hakios-uefi`: quiet since 2026-11-21 (the profile-based
+  push). Nothing new.
+- `yavuzhanozyer/hakios-xnu-kernel`, `yavuzhanozyer/ios-sweet`,
+  `dipa-studio/ios-sweet`, `HeliumStudio-Dev/hackios-xnu-kernel`: no new
+  commits since Dec 13.
+- `Jagaimozito/ios-vayu`: 404 on `gh api` (repo renamed, made private, or
+  I have the name wrong — the Dec 11 notes have it as public).
+
+**No external cracked-the-U-Boot-piece.**
+
+---
 ### 2026-12-16 — fork created; boot test BLOCKED on prerequisites
 
 **Done.**

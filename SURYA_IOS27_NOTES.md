@@ -62,6 +62,111 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-16 (night, 23:30) — end-of-session park. Loader rebuild regression is the last open blocker.
+
+**Where we stand.**
+
+- The v5e kernel + full surya feature list (cpufreq-epss, buttons-pmic,
+  display-scan, battery-pm6150, gpu-a618) runs cleanly on this phone,
+  proven via **D2**: v4-era loader (sunfish identity) + v5e XNUP payload
+  → kernel exits via `loader_return_after` with full driver init:
+  cpufreq 14-row 300-2304 MHz tables alive, buttons steps 1-5, panel
+  60 Hz, rtc/thermal/adreno. Log at
+  `/media/jimmy/OS/surya-ios27/logs/stage2-d2-v5e-on-v4loader-20261216-232015/`.
+  Note: the kernel saw `board: sunfish` because that loader hard-codes
+  the darwin-board string; it still ran all the newly-added surya
+  features because sunfish's list is a superset of surya's.
+- Our freshly-built surya loader.efi (`arch/arm64/boot/loader.efi`,
+  sha `17e1fc29e0c8b98e789f8da52313202feaa2d33b7a1c9e528efa83f5c385184b`)
+  **works on cold boot once (T-v5d), fails on repeat.** Symptom is
+  dark screen the whole time after `fastboot boot` — the HakiOS
+  banner never appears, u-boot/loader chain falls over before the
+  first `print()`. Phone stays in ABL between tries; same boot image
+  file (byte-identical, SHA1 validated in-place after my cmdline
+  patch) that passed first time is what fails later.
+- The v4-era known-good boot image `boot26-payload-explicit.img`
+  (sunfish identity loader) boots cleanly on repeat (D1, confirmed
+  twice in one session), so **the phone and the boot pipeline are
+  fine.** The regression is in our rebuilt loader binary.
+
+**Current theory (two branches).**
+
+Option A — **toolchain-path regression** in the fresh loader build
+(we switched XNU to clang-20 + a bash ld64 wrapper; the loader build
+may have picked those up and produced a binary that misbehaves on
+repeat power-up).
+
+Option B — **name-string-handling**: changing `PLAT->name` from
+"sunfish" to "surya" triggers something downstream (persisted
+cookie, panic log region, or a static-store assumption).
+
+**D3 is staged, ready to run first thing next session.** It picks
+option B apart by using the known-good old-sunfish loader binary with
+exactly 8 bytes patched: `sunfish\0` → `surya\0\0\0` at offset
+0x11bf0 (compiler deduped — one occurrence patches both the
+`platform_sunfish.name` field and the `names[]` lookup entry). Boot
+image already packed:
+
+- `/media/jimmy/OS/surya-ios27/boot26-payload-surya-v5h.img`
+- u-boot: `sm7150-u-boot/build-surya-explicit/u-boot.bin`
+- loader.efi: `/tmp/claude-1000/s/167434234675/scratchpad/loader-old-patched-surya.efi`
+  sha `738bf99d6dbc087584680999050f647384a782dd584425108b718e0e0fc611bc`
+  (= old sunfish loader with 8 bytes patched)
+- DTB: `sm7150-u-boot/build-surya-stockdtb/u-boot.dtb` (vendor 398 KB)
+- cmdline: `console=null`, SHA1 recomputed
+
+Note the scratchpad path for the patched loader — it goes away on
+reboot. First step next session before D3 is to regenerate it; the
+recipe fits in one Python line:
+`open(dst,'wb').write(open(src,'rb').read().replace(b'sunfish\0', b'surya\0\0\0', 1))`
+where `src` is the loader section carved out of
+`boot26-payload-explicit.img` (HKUB entry "loader", offset 0x19000,
+96256 bytes).
+
+**Interpretation.** If D3 boots clean on repeat:
+- → option B is wrong. The old loader binary is good regardless of
+  which name it passes to the kernel. Our rebuild must differ in
+  something subtler than string contents — rebuild the surya loader
+  under the same toolchain path as the v4-era binary (git log shows
+  commit `d0cfb2bf` for the extracted one; see what clang/ld
+  combination it used, likely clang-18 on the LLVM target) and diff
+  the result against the current build.
+- If D3 also fails on repeat (dark screen second time):
+  → option A is wrong too, something else is at play. Look at NVRAM/
+  panic-log region writes — see `src/logstore.c` (writes to a
+  partition across runs) and `src/nvram.c`. One of them may be
+  scribbling on something the next boot depends on.
+
+**Known-working artifacts (keep).**
+
+- `/media/jimmy/OS/surya-ios27/boot26-payload-explicit.img` — v4-era
+  pack with sunfish loader. Boots cleanly on repeat.
+- `/media/jimmy/OS/surya-ios27/ios27/out/kernel-ramdisk-v5e.bin` —
+  surya kernel with 5 features (sha `f70fc49b9fe2c462ed2406c0c2aed74cdeab2ab771f98d1dbc0d5d66ddf8bb59`),
+  runs on the v4-era loader (D2 log above).
+
+**Known-broken artifacts.**
+
+- `/home/jimmy/surya-ios27/arch/arm64/boot/loader.efi` — fresh surya
+  build. Boots once, dark-screen on repeat.
+- `/media/jimmy/OS/surya-ios27/boot26-payload-surya-v5d.img` and
+  `-v5e/.../-v5f/.../-v5g.img` — all wrap the broken loader.
+
+**Next-session checklist.**
+
+1. Jimmy plugs phone, Power+VolDown to ABL fastboot, says "ready".
+2. Regenerate the patched old-loader (one-liner above) if the
+   scratchpad is gone.
+3. Repack v5h if missing (recipe in this block).
+4. Run D3:
+   `IMG=/media/jimmy/OS/surya-ios27/boot26-payload-surya-v5h.img tools/test_stage2.sh /media/jimmy/OS/surya-ios27/ios27/out/kernel-ramdisk-v5e.bin d3-v5h`
+5. Repeat D3 once more from clean ABL fastboot — the test is
+   "does it boot CLEAN on the SECOND attempt". If yes → option A
+   confirmed; if no → dig into NVRAM / logstore writes per the
+   interpretation above.
+
+---
+
 ### 2026-12-16 (night, 22:58) — v5d PASSED: surya is surya now
 
 Path B landed. Phone test T-v5d (`logs/stage2-v5d-stockdtb-20261216-225859/`)

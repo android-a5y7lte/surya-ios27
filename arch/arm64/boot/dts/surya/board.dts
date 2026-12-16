@@ -16,7 +16,18 @@
 	// stays commented out until its driver has been seen to come up.
 	// The iOS 16 port of this phone proved the commented items; porting
 	// them one by one over XNU-12377 is the Phase 3 work plan.
-	features = "display-scan",
+	//
+	// These five are proven at the kernel-feature level: D2 (2026-12-16)
+	// ran the surya-built kernel through the v4-era (sunfish-identity)
+	// loader and all five came up — cpufreq-epss 14-row 300-2304 MHz
+	// tables alive on groups 0 (5 A55) and 1 (2 A76), buttons-pmic
+	// steps 1-5 passed, panel scan 60 Hz, rtc/thermal live, adreno
+	// gcc/dispcc/intf1 mapped. Still blocked on getting these to run
+	// under a surya-identity loader (loader repeat-boot regression);
+	// see SURYA_IOS27_NOTES.md "D3 staged".
+	features = "cpufreq-epss",              // OSM table, groups 0 (5 A55) + 1 (2 A76)
+	           "buttons-pmic",              // PM6150 pwr+voldn + PM6150L voldn (gpio2)
+	           "display-scan",              // panel-scan 16662us/frame = 60 Hz
 	           "battery-pm6150",            // iOS 16 showed static 100% is fine for first boot
 	           "gpu-a618";                  // same as sunfish, metal2vulkan + Turnip stack
 

@@ -11,10 +11,15 @@ produced `build/u-boot-surya/u-boot.bin` (1,543,864 B) at commit
 `.config` has `CMD_HAKIOS=y`, `EFI_HAKIOS_USB_DEVICE=y`, and
 `ENV_DEFAULT_ENV_TEXT_FILE="board/hakios.env"`.
 
-**Not yet packed into a RAM-boot image.** `pack.py` needs the surya DTB
-(`sm7150-xiaomi-surya.dtb` from mainline) and the EFI loader
-(`arch/arm64/boot/loader.efi`, already built). No on-device test until
-user ack.
+**Packed into a surya-correct boot image.** `pack-surya.py` in this
+directory produced `/media/jimmy/OS/surya-ios27/hakios-surya-v2.img`
+(737,280 B, SHA256 `1cf9df...`) with header v2, page 4096,
+base `0x00000000`, DTB in its own section. hakios-uefi's own `pack.py`
+was tried first but hardcodes sunfish values (`PAGE=2048`,
+`BASE=0x10000000`), so `pack-surya.py` reuses its `hkub()` + gzip logic
+byte-identically but applies surya's Lineage/pmOS header constants.
+
+No on-device test until user ack.
 
 ## Hardware ground truth
 

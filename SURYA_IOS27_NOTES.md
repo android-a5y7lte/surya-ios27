@@ -62,6 +62,66 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-16 (night, later still) — hakios-surya-v2.img packed, surya-correct
+
+Built `sm7150-xiaomi-surya.dtb` from the mainline Linux DTS:
+`make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- O=/media/jimmy/OS/surya-ios27/dtb-build qcom/sm7150-xiaomi-surya.dtb`
+in `refs/mainline/sm7150-mainline-linux`. 51,379 bytes, magic
+`0xd00dfeed`, v17, no warnings. All three includes resolved:
+`qcom,sm7150` 26 nodes, `pm6150` 4, `pm8150l` 5, `dwc3` 2, `wcn3990` 2.
+Staged at `hakios-uefi/local-firmware/surya/uefi/sm7150-xiaomi-surya.dtb`
+(gitignored per porting-a-board §2).
+
+Ran `hakios-uefi/u-boot/pack.py` — **exited 0, but the image used sunfish
+defaults** (`PAGE=2048`, `BASE=0x10000000`, header_version=1). Decoded
+header showed `kernel_addr=0x10008000`, `ramdisk_addr=0x11000000`,
+`tags=0x10000100`, `page_size=2048` — all wrong for surya's ABL
+(expects `0x00008000`, `0x01000000`, `0x00000100`, 4096, header v2 per
+Lineage BoardConfig + pmOS deviceinfo).
+
+Wrote `uefi/profile/xiaomi/surya/pack-surya.py` (~130 lines): reuses
+pack.py's `hkub()` + gzip-and-pack logic byte-identically, but packs an
+Android boot image v2 with surya's constants and the DTB in its own
+section (what surya's `BOARD_INCLUDE_DTB_IN_BOOTIMG=true` +
+`--header_version 2` expects). Ran against the same inputs; produced
+**`/media/jimmy/OS/surya-ios27/hakios-surya-v2.img`**, 737,280 bytes,
+SHA256 `1cf9df8744f44645d5b0c4b729027409876834fece46c04fb37d1a4eb6557bf7`.
+
+Decoded v2 header — every field matches:
+
+| field | image | surya expects |
+| --- | --- | --- |
+| magic | `ANDROID!` | `ANDROID!` |
+| kernel_addr | `0x00008000` | `0x00008000` |
+| ramdisk_addr | `0x01000000` | `0x01000000` |
+| tags_addr | `0x00000100` | `0x00000100` |
+| page_size | 4096 | 4096 |
+| header_version | 2 | 2 |
+| header_size | 1660 (`0x67c`) | 1660 |
+| dtb_size | 51,379 | 51,379 |
+| dtb_addr | `0x01f00000` | mkbootimg default |
+
+Composition: u-boot 1,543,864 raw → gzip 574,272 (= "kernel"); HKUB with
+loader.efi (96,256) → "ramdisk" 102,400; DTB 51,379 → own section;
+**no XNUP payload** (first-boot sanity check only — we want to see
+U-Boot start and get logs out, not launch the XNU loader yet).
+
+Full log: `/media/jimmy/OS/surya-ios27/logs/pack-surya-v2.log`.
+
+**Standing block: no `fastboot boot` without owner ack.** Phone still
+in fastboot, iOS 16 track bootable at `v0.1-ios16-final-wifi`.
+
+What the first on-device test would check (when approved):
+- Device stays connected after `fastboot boot hakios-surya-v2.img` —
+  means ABL accepted the image.
+- `fastboot oem run reset_cpu` returns a reset — proves U-Boot is
+  executing early code.
+- `fastboot oem log` dumps the U-Boot console-record buffer (we have
+  `CONFIG_CONSOLE_RECORD=y`, `CONFIG_CONSOLE_RECORD_OUT_SIZE=0x6000`) —
+  the first signal about SMMU/pinctrl/clock driver bind status.
+
+---
+
 ### 2026-12-16 (night, later) — first surya U-Boot builds clean
 
 Added the three hakios knobs to `xiaomi_surya_defconfig`

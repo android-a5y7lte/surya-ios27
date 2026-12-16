@@ -62,6 +62,123 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-16 (night) — pmOS/Lineage pivot: U-Boot path cleared, profile draftable
+
+**Pivot rationale.** The lopro104 issue (device repo #1) stays open as free
+intel, but we stopped waiting on it. Switched to postmarketOS-mainline U-Boot
++ LineageOS surya refs as the active build base.
+
+**What landed on disk** (all under `/media/jimmy/OS/surya-ios27/`):
+
+| Path | What | Role |
+| --- | --- | --- |
+| `u-boot-upstream/` | Das U-Boot v2026.07 upstream, commit `ece349ad` (the exact `BASE_COMMIT` hakios-uefi pins) | Active build base |
+| `hakios-uefi/` | `oosexgang/hakios-uefi` clone | Patch + profile system |
+| `pmos-surya-uboot/pmaports/` | `postmarketOS/pmaports` shallow | surya deviceinfo, SM7150 aports |
+| `lineage-surya-ref/android_device_xiaomi_surya/` | Lineage device tree | Boot image header, partitions |
+| `lineage-surya-ref/android_device_xiaomi_sm7150-common/` | Lineage SM7150 common | Downstream SoC conventions |
+| `lineage-surya-ref/proprietary_vendor_xiaomi_surya/` | TheMuppets vendor | Firmware blobs (read-only, 810 MB) |
+| `lineage-surya-ref/android_kernel_xiaomi_sm7150/` | Lineage downstream kernel | surya DTS (downstream), driver refs |
+| `refs/mainline/sm7150-mainline-linux/` | `sm7150-mainline/linux` shallow | **Authoritative surya mainline DTS** |
+| `refs/hakios/{hakios-xnu-kernel, hackios-xnu-kernel, ios-sweet, ios-redfin}/` | Upstream HakiOS family | Read-only reference |
+| `refs/open-mapple/{xnu_kernel_qcom_sm7150, xnu_kernel_qcom_common, xnu_device_xiaomi_sweet, xnu_device_google_sunfish, mapple_gpu_adreno, mapple_loader, mapple_build}/` | Open Mapple project | Read-only reference |
+| `refs/family/{hakios-xnu-kernel-yavuzhanozyer, ios-sweet-yavuzhanozyer}/` | Yavuzhanozyer surya/sweet | TAS2562, iOS-16 surya reference |
+
+Private kernel repo (`android-a5y7lte/ios-surya`, iOS 16 track) stays at
+`/home/jimmy/ios-surya` — it's the parked predecessor.
+
+**Key U-Boot discovery.** U-Boot v2026.07 has **native SM7150 support**:
+
+- `drivers/clk/qcom/clock-sm7150.c` ✓
+- `drivers/pinctrl/qcom/pinctrl-sm7150.c` ✓
+- `configs/qcom_defconfig` — universal qcom entry point
+- `board/qualcomm/qcom-phone.config` + `qcom-phone.env` — phone-specific
+  fragment (panic-on-hang, bootmenu, USB console gadget, fastboot)
+- `doc/board/qualcomm/phones.rst` — official phone-bringup guide; it names
+  surya's exact failure modes (SMMU, pinctrl, ABL-bogus memory nodes) and
+  gives a bisection procedure using `fastboot oem run reset_cpu`.
+
+So the surya U-Boot binary is almost one line:
+
+```
+make CROSS_COMPILE=aarch64-linux-gnu- O=.output qcom_defconfig qcom-phone.config
+make CROSS_COMPILE=aarch64-linux-gnu- O=.output -j$(nproc)
+```
+
+**Hakios profile build pipeline is single-defconfig** (studied `hakios-uefi/
+u-boot/{apply,build}.sh`): `apply.sh` clones upstream at pin, runs
+`patches/hakios.patch`, lays profile files over the source; `build.sh` runs
+`make $UBOOT_DEFCONFIG` once (no config-merge). So the surya profile needs a
+**single self-contained `xiaomi_surya_defconfig`** that already merges
+`qcom_defconfig` + `qcom-phone.config` + hakios knobs
+(`CMD_HAKIOS`, `EFI_HAKIOS_USB_DEVICE`, `ENV_DEFAULT_ENV_TEXT_FILE=
+"board/hakios.env"`, USB ACM).
+
+**surya mainline DTS** —
+`refs/mainline/sm7150-mainline-linux/arch/arm64/boot/dts/qcom/sm7150-xiaomi-surya.dts`.
+Reserved memory map (combining `sm7150.dtsi` + `sm7150-xiaomi-surya.dts`,
+RAM base 0x80000000):
+
+- hyp..sec_cdsp  : `0x85700000 – 0x9fa00000`  (~ 260 MiB, OS-reserved)
+- framebuffer    : `0x9c000000 – 0x9d800000`
+- ramoops        : `0x9d800000 – 0x9dc00000`
+- qseecom        : `0x9e400000 – 0x9f800000`
+- **free hole**  : `0x9fa00000 – 0xfde01000`  (~ 1.57 GiB)
+- rmtfs_mem      : `0xfde01000 – 0xfe401000`
+
+**HakiOS `PAYLOAD_BASE=0xF0000000`, 64 MiB payload window
+(`0xF0000000..0xF4000000`) sits inside the free hole** — no conflict with
+any surya reservation. We can keep the hakios default. USB controller is
+`usb_1_dwc3` on SM7150 (supports the EFI_HAKIOS_USB_DEVICE gadget path).
+
+Lineage boot image shape (`lineage-surya-ref/android_device_xiaomi_surya/
+BoardConfig.mk`): `BOARD_KERNEL_BASE=0x00000000`,
+`BOARD_KERNEL_PAGESIZE=4096`, `BOARD_INCLUDE_DTB_IN_BOOTIMG=true`,
+`BOARD_MKBOOTIMG_ARGS=--header_version 2`. pmOS deviceinfo matches
+(`qcom/sm7150-xiaomi-surya` DTB, `append_dtb=true`, offsets k=0x00008000,
+r=0x01000000, t=0x00000100). Those are the fastboot-image header values
+`hakios-uefi/u-boot/pack.py` will need for the surya target.
+
+**Open questions still to resolve before building:**
+
+1. `qcom_defconfig+qcom-phone.config+hakios knobs` merged via
+   `make savedefconfig` — what does the diff look like, and does
+   `CONFIG_ENV_DEFAULT_ENV_TEXT_FILE` need a board-specific override?
+2. `qcom-phone.env` vs `hakios.env` — can we concatenate them, or do we
+   need to fold the phone-boot menu into a hakios-aware wrapper?
+3. DTB source — U-Boot's qcom target reads ABL-provided DTB at runtime
+   (we don't need to bake surya DTS into U-Boot), but `pack.py` wants a
+   `$PROFILE_DTB` to put next to the boot image. Use
+   `sm7150-xiaomi-surya.dtb` built from mainline Linux? Or extract
+   surya's ABL DTB with `pack --unpack` on a stock Android boot image?
+
+**Next concrete action** (next session):
+
+1. Generate a draft `configs/xiaomi_surya_defconfig` with
+   `make O=/tmp/surya qcom_defconfig qcom-phone.config savedefconfig`
+   in the U-Boot upstream clone; diff the plain `qcom_defconfig` to
+   see what the phone fragment adds.
+2. Write `platform/xiaomi/surya/profile.env` (this repo's
+   `uefi/profile/xiaomi/surya/profile.env`, so it is source-controlled
+   under surya-ios27) with
+   `UBOOT_DEFCONFIG=xiaomi_surya_defconfig`,
+   `FIRMWARE_DIR=surya`,
+   `PROFILE_DTB=uefi/sm7150-xiaomi-surya.dtb`.
+3. Add the hakios config knobs to the defconfig, `savedefconfig` again.
+4. Run `u-boot/build.sh xiaomi/surya` with
+   `HAKIOS_PROFILE_ROOT=$PWD/uefi/profile`. Expected: a plain
+   U-Boot build at `build/u-boot-surya/u-boot.bin`, no board-specific
+   code added yet. Capture logs; this is where the first breakage comes
+   (drivers probe during board_init_f on the actual hardware, but we're
+   just verifying the build succeeds).
+5. **Do not `fastboot boot` yet.** Build pipeline first, then user ack
+   before trying on-device.
+
+Phone status: still in fastboot. iOS 16 track parked at
+`android-a5y7lte/ios-surya` tag `v0.1-ios16-final-wifi`, bootable any time.
+
+---
+
 ### 2026-12-16 (late) — kernel+loader built, QEMU boot clean; U-Boot blocked, upstream asked
 
 **Big progress since the first-session blockers.**

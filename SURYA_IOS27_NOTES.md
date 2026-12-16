@@ -70,15 +70,42 @@ Phone test T-v2 (`logs/stage2-v2-static-launchd-20261216-220332/`):
   `-static` MH_STATIC_EXE fix is confirmed on real hardware.
 - XNU hands control to launchd; stage0dsu runs for ~5 s and exits
   cleanly (no USB host feeding it blocks, no md1).
-- XNU performs a clean shutdown: `Kext loading now disabled →
+- XNU performs its shutdown path: `Kext loading now disabled →
   vfs_unmountall → CPU halted → PMRD: PowerOff total 1 ms`.
-- `oem run` returned 22778/0; loader_return_after=10 fired as asked.
-- Phone returns to xnuloader fastboot; no recovery needed.
+- `oem run` returned 22778/0 inside the phone's USB endpoint — i.e.
+  XNU did bounce back into xnuloader in RAM — but the PMRD PowerOff
+  that followed is a **real SoC power-cut**. The chip is off.
+- Phone then cold-boots the normal way: ABL runs → Android boot
+  images are selected → POCO logo. **Jimmy had to force-recover with
+  Power+VolDown (~10 s) to get back to fastboot.**
 - Remaining harmless warnings: `low swap: failed to create swapfile`
   (ramdisk is read-only), `board: not one of the 2 this kernel knows`
   (surya board.dts added in `ad989a87`; kernel rebuild needed — T-v4).
 
 Full log: `/media/jimmy/OS/surya-ios27/logs/stage2-v2-static-launchd-20261216-220332/xnu-log.bin`.
+
+**⚠️ Operational consequence for autonomous sessions.** With the
+current cmdline (`loader_return_after=10 launchd_unsecure_cache=1`,
+stage0dsu that exits), every T-v2-shaped test ends in a real
+SoC power-off → Android cold-boot → **physical recovery** (hold
+Power+VolDown ~10 s). CC cannot chain tests without Jimmy present.
+Mitigations to pick from before the next phone test:
+
+- **Priority A: keep userspace alive.** Give stage0dsu a real job so
+  it never exits: either `root_darwin=1` + fake darwin partition on
+  the ramdisk, or swap to the prebuilt HakiOS `stage0` with
+  `md1=dsuboot-v2.apfs` so /dev/md1 takes over. XNU stays up; no
+  shutdown path fires.
+- **Priority B: short-circuit the shutdown.** Strip
+  `loader_return_after` from the cmdline and add a wrapper that
+  spins in launchd (busy-loop `pause()` or similar) so XNU never
+  reaches `load_init_program` exit → `vfs_unmountall` → PowerOff.
+  Lower value as a lasting fix (hides real bugs), fine for a quick
+  log-grab session.
+- **Priority C: accept the loop.** Leave config as is; schedule
+  tests only when Jimmy can physically recover between them.
+
+Lean toward A — it is where the port goes next anyway.
 
 **Next action when the session resumes.** Make stage0dsu useful:
 either (A) set `root_darwin=1` and give the ramdisk a fake darwin

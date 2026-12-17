@@ -51,3 +51,4 @@ qemu-kernel.log
 
 # the board lock bench takes for a run (BOARD.lock at the top)
 /*.lock
+firmware/surya/fw/

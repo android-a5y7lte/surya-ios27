@@ -486,6 +486,23 @@ dcs_command(uint8_t command)
 	return dcs_words(words, 2, 8, "command", command);
 }
 
+/*
+ * A DCS command with one parameter (0x53 WRITE_CONTROL_DISPLAY, 0x55 WRITE_POWER_SAVE) as a long write
+ * of two bytes: the format Qualcomm's downstream and Linux's panel-huaxing-nt36672c.c use. ABL leaves
+ * the panel's 0x53 at 0x00 (brightness-control block off), so 0x51 is silently ignored until this is
+ * sent.
+ */
+static bool
+dcs_parameter(uint8_t command, uint8_t value)
+{
+	uint32_t words[2] = {
+		2u | (uint32_t)DSI_DT_DCS_LONG_WRITE << 16 | (uint32_t)(DSI_CMD_LAST | DSI_CMD_LONG) << 24,
+		(uint32_t)command | (uint32_t)value << 8 | 0xffu << 16 | 0xffu << 24,
+	};
+
+	return dcs_words(words, 2, 6, "parameter", (uint32_t)command << 8 | value);
+}
+
 /* ---- the light, followed ------------------------------------------------------------------------- */
 
 /* the light at `level': false when the panel could not be told (then it is to be tried again) */
@@ -856,6 +873,10 @@ hakios_backlight_init(void)
 		say("backlight: dcs: the panel's brightness is ours: %u to %u, %u byte%s%s, %s mode\n", profile.raw_min,
 		    profile.raw_max, profile.bytes, profile.bytes == 1 ? "" : "s", profile.bytes == 2 ?
 		    (profile.little_endian ? " LSB first" : " MSB first") : "", profile.video_mode ? "video" : "command");
+		/* WRITE_CONTROL_DISPLAY -> BCTRL|DD|BL on; WRITE_POWER_SAVE -> off. ABL leaves these at 0x00,
+		 * so 0x51 is ignored until they're set. Both are what Linux's NT36672C driver sends on init. */
+		(void)dcs_parameter(0x53, 0x2c);
+		(void)dcs_parameter(0x55, 0x00);
 	}
 	if (profile.backend == BL_NONE) {
 		return;

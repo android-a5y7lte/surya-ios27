@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+# ld64.lld wrapper: translates legacy ld64 flags (-iphoneos_version_min, -macos_version_min, ...)
+# to -platform_version, drops flags LLD rejects. For inj26.sh/root26-darwin.sh builds.
+import os, sys
+args = sys.argv[1:]
+out, had_platform, ios_min, macos_min = [], False, None, None
+i = 0
+while i < len(args):
+    a = args[i]
+    if a == "-iphoneos_version_min" and i + 1 < len(args):
+        ios_min = args[i + 1]; i += 2; continue
+    if a == "-ios_simulator_version_min" and i + 1 < len(args):
+        ios_min = args[i + 1]; i += 2; continue
+    if a == "-macos_version_min" and i + 1 < len(args):
+        macos_min = args[i + 1]; i += 2; continue
+    if a == "-platform_version":
+        had_platform = True
+    out.append(a); i += 1
+if not had_platform:
+    if ios_min is not None:
+        out = ["-platform_version", "ios", ios_min, ios_min] + out
+    elif macos_min is not None:
+        out = ["-platform_version", "macos", macos_min, macos_min] + out
+os.execvp("ld64.lld-20", ["ld64.lld-20"] + out)

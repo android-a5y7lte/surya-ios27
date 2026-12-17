@@ -18,6 +18,7 @@
 !/host/bin/sw_vers
 !/host/bin/xcrun
 !/host/bin/xnu-clang
+!/host/bin/ld64-lld-wrap
 !/build/
 /build/*
 !/build/pthread/

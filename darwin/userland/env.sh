@@ -48,7 +48,9 @@ if [ -x "$DARWIN_LD" ]; then
 else
 	echo "no ld64 at $DARWIN_LD (theos' toolchain, or DARWIN_LD=FILE): ours are linked by ld64.lld, as arm64" >&2
 	# (+pauth: for the assembler, the PAC instructions some of ours write by hand, which pacstrip then rewrites)
-	DYN="xnu-clang -arch arm64 -Xclang -target-feature -Xclang +pauth -isysroot $SDK -O1 -mios-version-min=16.0 -Wl,-fixup_chains"
+	# ld64-lld-wrap translates legacy -iphoneos_version_min to -platform_version so ld64.lld-20 accepts it
+	# (xnu-clang hardwires --ld-path to cctools ld64, which can't read iOS 16.5 SDK's tbd-version:4 files).
+	DYN="xnu-clang -arch arm64 -Xclang -target-feature -Xclang +pauth -isysroot $SDK -O1 -mios-version-min=16.0 -Wl,-fixup_chains --ld-path=$IOS_REPO/kernel/deps/host/bin/ld64-lld-wrap"
 	DARWIN_LLD=1
 fi
 export IOS OBJ BOARD LDID US SDK

@@ -62,6 +62,151 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-17 (evening, 21:00) — stage-2 toolchain works on Linux; backlight needs WLED driver; mkimage26 is next. **v0.2-ios27-stage2-toolchain**.
+
+Picked up from T-v5i-usb PASSED earlier the same day; rebuilt most of
+the stage-2 build chain and took the backlight story as far as it
+goes without a new driver.
+
+**End-to-end tested in this session.**
+
+- `darwin/tools/unpack.sh` extracts a modern iOS 27 IPSW on a stock
+  Ubuntu machine. 14 GB rootfs + 5.1 GB cryptex + 5 MB AppOS + the
+  DeviceTree all land in `$IOS/`. The filter now skips every
+  `errno=22 Invalid argument` name (two shapes: `*.icloud.com.json`
+  SharedWebCredentials globs, trailing-dot
+  `.framework/Metadata.generativefunctions/` Apple-Intelligence
+  caches). Nothing we build reads those.
+- `darwin/userland/inj26.sh` links on Linux with ld64.lld-20 via the
+  new `kernel/deps/host/bin/ld64-lld-wrap` (a 24-line Python flag
+  translator). It builds `$OBJ/libhakios.dylib` (132 KB), then falls
+  over on the arm64e `__ptrauth` keyword in
+  `components/video/video_decoder.c` — clang-20 on Linux does not
+  support `ptrauth_qualifier`. The video decoder and
+  `libhakios-*.dylib` targets after it did not build, but root26-
+  darwin.sh needs only `$OBJ/libhakios.dylib`. Not a near-term
+  blocker.
+- `darwin/userland/root26-darwin.sh` produces `root26-darwin.apfs`
+  (6.7 MB), with the 16 named daemons listed in its JOBS default
+  and 732 total jobs in the cache. Prereqs beyond the toolchain
+  fix: populate `firmware/surya/fw/` (gitignored, from
+  dsuboot-tree-v3 we had locally) and seed
+  `$IOS/image-tree/System/Library/xpc/` from the extracted
+  `$IOS/rootfs/System/Library/xpc/` (mkimage26.py would populate
+  this; it has not run yet).
+
+**Phone-side results (same v5k-usb boot image pattern as the
+morning's work).**
+
+- `pm6150_battery`: first on-device SPMI read of the night —
+  `about 72%, 4117 mV, 34 mA, port in use, charger state 3,
+  charging (1 reads, 0 failed)`. The driver is live under surya
+  identity.
+- `buttons`: 1256 bus reads 8 us each, 0 failed; power-on block
+  and PM6150L GPIO2 state read clean.
+- `backlight` with `backlight=1`: DSI controller at `0xae94000`
+  v2.3, ctrl `0x1f7` (on, video, command), status `0x2008`, dma
+  ctrl `0x14000000`, int `0x10000`. The surya/soc.dtsi display
+  block offsets and clock chain all read correctly on the first
+  shot.
+- `backlight` with `backlight=2 bl_level=1000 bl_log=1` plus the
+  0x53/0x55 preamble: `parameter 0x532c sent (7852 us)`,
+  `parameter 0x5500 sent (16613 us)`, `brightness 0x3ff sent
+  (16675 us)`, status `0x2008`, no controller error.
+- **The panel does not change brightness from any of that.**
+  Confirmed visually by the owner across LSB-first (`bl_le=1`) and
+  MSB-first (`bl_le=0`) and 1-byte/2-byte/12-bit variants — the
+  white U-Boot/xnuloader text stayed at exactly the same intensity
+  as the no-write shot.
+
+**What that tells us.** The POCO X3 NFC has an IPS LCD panel; its
+physical backlight is driven by the **PM6150L WLED** (Qualcomm
+WLED4, SPMI slave 5, `qcom,qpnp-wled`, peripheral around `0xd800`
+for `WLED_CTRL_BASE`), not by DSI 0x51. Linux's
+`panel-huaxing-nt36672c.c` calls `drm_panel_of_backlight()` which
+chains out to that external backlight device; its own
+`mipi_dsi_dcs_set_display_brightness(0x00c1)` on init is only a
+panel-internal content gamma nudge, not a physical-light command.
+Our in-kernel 0x53 → 0x2c preamble is a free correctness fix
+(what mainline does on every NT36672C init, LCD or OLED) and will
+drive OLED panels like sunfish's sofef01 correctly. For surya we
+need a WLED driver. The backlight.c `wled` backend does not exist
+yet.
+
+**v5l / v5m / v5n exploratory shots (not a regression, record for
+the next session).** Tried booting with `root26-darwin.apfs` as
+md0 and `init` / `stage0` / `stage0hold` renamed to `/sbin/launchd`
+— the kernel runs the binary, user space produces zero printf
+output in the kernel log, kernel halts via PMRD 5 ms later. Two
+likely contributing factors: the launchd variants that call
+`reboot(RB_HALT)` bypass loader_return_after's log capture, and
+init's `getpid() != 1` path returns silently in the kernel-exec
+case for reasons I did not confirm. Next session's approach is
+different — upload a real system image and let Apple's own
+launchd take over.
+
+**Next session's priorities.**
+
+**P1. Audit `arch/arm64/boot/loader.c` for an `oem ramdisk` USB
+command.** boot26.py's renoir-style flow uploads
+`system27-prune.apfs` after xnuloader is up via `oem ramdisk`
+then `fastboot stage`. If surya's loader.efi does not implement
+that path, add it — the renoir reference is in `darwin-renoir/`
+of the hakios-xnu-kernel sibling repo.
+
+**P2. Run `mkimage26.py --min` for system27-prune.apfs.** ~10-30 min
+build, takes 6 GB RAM for the prune mode, writes a 4+ GB apfs with
+dyld_shared_cache + enough rootfs for 16 daemons. Writes
+`$IOS/image-tree/` as a side effect, which root26-darwin.sh then
+reads for the real job cache (without the manual seed I did
+tonight).
+
+**P3. Wire mkimage26's output through the loader as md0 so real
+launchd runs real daemons.** The sequence we want to end up with:
+`fastboot boot v5k-usb.img` → xnuloader → `oem ramdisk` →
+`fastboot stage system27-prune.apfs` (that binds as md0) →
+`fastboot stage run26.bin` (kernel + root26-darwin.apfs + boot_args
+via payload.prepare, same packing boot26.py does) → `oem run` →
+kernel boots, stage0 inside system27-prune mounts md1 (root26) on
+/hakios, execs /hakios/sbin/init, init runs /etc/rc →
+`exec /sbin/launchd.darwin` → iOS's launchd runs the 732-job cache.
+That is what "launchd running services visible in oem log" looks
+like end-to-end.
+
+**P4 (parallel track). Write `drivers/board/wled_pm6150l.c`.**
+Add a new `wled` backend to `hakios_backlight` alongside
+`dcs` / `soft` / `none`. Pattern from `drivers/board/pm6150_battery.c`
+(the SPMI read example we already have working on surya). Linux
+reference: `drivers/leds/leds-qcom-wled.c`. Downstream Qualcomm
+DT has the exact `qcom,wled-string-cfg`, `qcom,fs-current-limit`,
+`qcom,enabled-strings` values for surya — grep the stock DTB at
+`sm7150-u-boot/build-surya-stockdtb/u-boot.dtb` with `dtc`. Once
+written, surya's board.dts would gain `backlight { type = "wled"; }`
+and the DCS block becomes vestigial on this board. First on-screen
+change in brightness is this driver's job.
+
+**What was ruled out tonight.** DSI 0x51 is a dead end for a
+physically visible backlight change on surya. The commits speak
+for themselves: a) controller is reachable, b) the preamble and
+the brightness command reach the panel without controller error,
+c) the panel ignores them. Don't go iterating byte order / size /
+bl_max next time — go write the WLED driver.
+
+**Keys.**
+
+- Tag: `v0.2-ios27-stage2-toolchain` (this commit set).
+- Boot image that still works end-to-end on surya:
+  `/media/jimmy/OS/surya-ios27/boot26-payload-surya-v5k-usb.img`
+  (sha256 `7c66e52e01fde8ddb77f0a3bec3d90e9f98742ad5a7b9e5798015872ba675f48`,
+  embeds v5k-usb payload with the 0x53 preamble kernel).
+- Kernel that works: sha256
+  `52d3614c2f26a043671e7c00852d7fc79beeb1f4e817cb46d23e5aa9598fb013`
+  at `$HAKIOS_BUILD/mach.development.bcm2837`.
+- Known-good sanity payload: `dsuboot-v3.apfs` as the ramdisk, any
+  kernel; prints `stage0hold: bring-up launchd, holds on failure`
+  and holds until loader_return_after. Run this first next session
+  to confirm no regression.
+
 ### 2026-12-17 (afternoon, 21:27) — T-v5i-usb PASSED. Surya identity + 5 features on three boots in a row.
 
 **Yesterday's blocker is solved.** Root cause was **stale DRAM at

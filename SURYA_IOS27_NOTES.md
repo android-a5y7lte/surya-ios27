@@ -62,6 +62,89 @@ revisit on iOS 27.
 
 ## Agent handoff / active work
 
+### 2026-12-17 (afternoon, 21:27) — T-v5i-usb PASSED. Surya identity + 5 features on three boots in a row.
+
+**Yesterday's blocker is solved.** Root cause was **stale DRAM at
+`PAYLOAD_BASE=0xF0000000`**, not a toolchain-rebuild regression and
+not name-string handling.
+
+Mechanism: our v5d/v5e/v5f packs embedded no XNUP payload in the
+HKUB (only a `loader` entry), so u-boot's `cmd/hakios.c:take_payload`
+never rewrote `PAYLOAD_BASE` on boot. Cold-boot cases worked because
+SoC power-cycle clears DRAM; warm `fastboot boot` after a previous
+run left the previous XNU image's bytes (with `XNUP` magic at the
+head) sitting at `0xF0000000`. `parse_payload()` found the stale
+magic and tried to boot it → silent hang or dark screen.
+
+The v4-era `boot26-payload-explicit.img` always worked because its
+HKUB embeds a 96-byte XNUP container holding `{loader.efi, usb=1}`
+— u-boot rewrites `PAYLOAD_BASE` on every boot; the loader sees
+`usb_mode=1` and enters the USB command loop instead of auto-
+booting. Clean every time.
+
+**Fix (pack recipe only, no code change).** Build an empty-kernel
+payload with `--usb` and embed it:
+
+```
+# step 1: payload that just carries the "stay in USB recovery" flag
+mkpayload.py --usb --cmdline "cpus=8 bootcpu=7 vtimer_intid=19 \
+    loader_return_after=10 cpufreq=1 thermal=2 ddr=0 \
+    pm6150_battery=1 buttons=1 launchd_unsecure_cache=1" \
+    -o out/kernel-ramdisk-v5e-usb.bin \
+    kernel=$HAKIOS_BUILD/mach.development.bcm2837 \
+    ramdisk=$IOS27/dsuboot-v3.apfs
+# (the kernel+ramdisk in the embedded payload is never actually run;
+#  the host stages a different one via "fastboot stage" anyway. The
+#  important bit is "--usb" → "usb=1" entry in the XNUP).
+
+# step 2: pack with the usb-marker payload embedded
+uefi/profile/xiaomi/surya/pack-surya.py \
+    --u-boot .../sm7150-u-boot/build-surya-explicit/u-boot.bin \
+    --loader arch/arm64/boot/loader.efi \
+    --dtb .../sm7150-u-boot/build-surya-stockdtb/u-boot.dtb \
+    --payload $IOS27/out/kernel-ramdisk-v5e-usb.bin \
+    -o /media/jimmy/OS/surya-ios27/boot26-payload-surya-v5i-usb.img
+# step 3: patch cmdline="console=null" + SHA1 in-place (same as v5d)
+```
+
+**Phone-side result.** Three test cycles back-to-back:
+
+- Shot 1 (cold ABL): `fastboot boot` OKAY, xnuloader at +0s, kernel
+  ran with all 5 features, `returned 31051 0`, phone stays in
+  xnuloader.
+- Shot 2 (warm from xnuloader): `fastboot boot` reported "unknown
+  command" from xnuloader (expected — xnuloader implements
+  fastboot but not the `boot` sub-command), xnuloader stays up,
+  stage + oem run cycle succeeds identically.
+- Shot 3 (warm): same as shot 2.
+
+Common log line across all three:
+
+```
+[109.340893]: board: surya (Xiaomi POCO X3 NFC, sm7150): cpufreq-epss buttons-pmic display-scan battery-pm6150 gpu-a618
+```
+
+Logs: `/media/jimmy/OS/surya-ios27/logs/stage2-d-v5i-usb-shot{1,2,3-warm}-20261217-*`.
+
+**Defensive loader fix (follow-up, not blocking).** Add to
+`efi_main` in `arch/arm64/boot/loader.c`, right after the
+watchdog-timer-off line:
+
+```c
+*((volatile uint32_t *)PAYLOAD_BASE) = 0;   /* clear any stale XNUP magic */
+```
+
+Then loader-only packs (no `--payload`) would also behave correctly
+across warm reboots. Not needed for our current workflow — just
+makes the loader more forgiving of future pack-script mistakes.
+
+**D3 is obsolete.** The patched-old-loader fallback is no longer
+needed. Keep
+`/media/jimmy/OS/surya-ios27/loader-old-patched-surya.efi` and
+`.../boot26-payload-surya-v5h.img` as curiosities only.
+
+---
+
 ### 2026-12-16 (night, 23:30) — end-of-session park. Loader rebuild regression is the last open blocker.
 
 **Where we stand.**

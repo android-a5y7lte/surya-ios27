@@ -126,10 +126,15 @@ unpack() { # unpack NAME PATH-IN-IPSW
 	[ "$1" = rootfs ] && var_skel "$image"
 	rm "$image"
 	if ! grep -q '^Everything is Ok' "$WORK/7z.log"; then
-		# what 7z calls errors here are the links above and the LZBITMAP files ("Unsupported Method", finished
-		# below); anything else stops the unpacking
-		if grep -E '^ERROR' "$WORK/7z.log" | grep -v -e 'link .*was ignored' -e 'Unsupported Method' | grep -q .; then
-			grep -E '^ERROR' "$WORK/7z.log" | grep -v -e 'link .*was ignored' -e 'Unsupported Method' | head >&2
+		# what 7z calls errors here are the links above, the LZBITMAP files ("Unsupported Method", finished
+		# below), and names the Linux filesystem rejects (errno=22 Invalid argument): iOS 18+ ships files
+		# whose names start with "*" (SharedWebCredentials/*.icloud.com.json) or end with "." (Apple
+		# Intelligence Metadata.generativefunctions caches), both of which 7z sanitises to invalid Unix
+		# paths. Those files are not read by anything we build. Anything else stops the unpacking.
+		if grep -E '^ERROR' "$WORK/7z.log" | grep -v -e 'link .*was ignored' -e 'Unsupported Method' \
+		    -e 'Cannot open output file : errno=22 : Invalid argument' | grep -q .; then
+			grep -E '^ERROR' "$WORK/7z.log" | grep -v -e 'link .*was ignored' -e 'Unsupported Method' \
+			    -e 'Cannot open output file : errno=22 : Invalid argument' | head >&2
 			echo "unpack.sh: $1: 7z failed (its log: $WORK/7z.log)" >&2
 			trap - EXIT
 			exit 1

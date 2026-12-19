@@ -1137,3 +1137,105 @@ iOS-27 base shrinks the problem:
   validity).
 - Shutdown handshake.
 - Power-button remap.
+
+## 2026-12-19 night session — v0.8.0 LXC block, Phase 2 edk2-msm built
+
+### What happened tonight
+
+- Tried HackiOS UEFI **v0.8.0** (`Darwin-OpenCore-TWRP.zip`, sha256
+  `3ae96a98…83bcbc4`) in RAM-booted TWRP 3.6.2_12-0-surya-26.06 on
+  surya. Both release assets were pulled and sha256-verified against
+  upstream's `SHA256SUMS`.
+- Installer identified `xiaomi POCO X3 NFC (surya)` correctly from
+  `/sys/firmware/fdt`, then **hung at step 2 "Building its EFI folder"
+  for 46 min** with no new log lines. Force-rebooted.
+- **Root cause (confirmed via `adb pull /proc/config.gz`):** v0.8.0
+  stages an Android rootfs inside LXC and runs the EFI-folder build
+  from it. The stock surya kernel `4.14.180-perf-gd3e8272ae7d0` lacks
+  `CONFIG_USER_NS`, `CONFIG_PID_NS`, `CONFIG_IPC_NS`, `CONFIG_CGROUP_PIDS`,
+  `CONFIG_CGROUP_DEVICE`, `CONFIG_POSIX_MQUEUE` — LXC cannot start.
+  v0.8.0's "no model list, works on any phone" promise has a hidden
+  kernel-capability dependency. Full forensics (incl. empty /sdcard/
+  after 46 min, LXC rootfs path, adbd starvation timeline) in
+  `REPORT.md` finding 0.
+- Also flagged: upstream SoC lookup table maps `qcom,sdmmagpie` →
+  "Snapdragon 675". surya's FDT reads msm-id `0x16d` = SM7150 family
+  (730/730G/732G). **Cosmetic bug** — not the cause of the hang
+  (REPORT.md finding 1; earlier hypothesis retracted).
+- **Pivot to Phase 2 — edk2-porting/edk2-msm.** Platform stub was
+  reported "stalled" upstream, but the tree is actually complete:
+  `Platform/Xiaomi/sm7150/surya.dsc`, `surya.fdf.inc` and a 439 KB
+  `AcpiTables/surya/DSDT.aml` (compiled by Intel iASL, OEM "QCOMM") all
+  present at HEAD `e195262`. Installed `nasm` and `acpica-tools`; clang
+  18.1 and aarch64-linux-gnu already there.
+- First build attempt failed in 2 s — my flag (`--skip-rootfs-gen`)
+  trips `SimpleInitRootFS.inf(23)` which hard-references
+  `build/rootfs.c`. Retried with the exact command specified
+  (`./build.sh --device surya`, no flags): **SUCCESS in 1 min 30 s**.
+
+### Artifacts (off-repo, on external drive)
+
+```
+/media/jimmy/OS/surya-ios27/upstream/edk2-msm-surya/ready/
+├── surya-edk2-e195262.img      6,866,944 B   Android boot.img magic
+│   sha256:  00eb3ca92079f3928dcc788048cb646d92d5eac8703e9453500cc418ac51963d
+└── SM7150_UEFI-e195262.fd      7,340,032 B   Raw UEFI FV (reference)
+    sha256:  0b115ae14340484cb733a408851e87200480b4e00818489d01e97f649e2a0386
+```
+
+Logs in `logs/`, kernel forensics in `firmware/surya/stock-kernel/`.
+
+Also prepped for Phase 3 (not started tonight per handoff):
+`oosexgang/hakios-xnu-kernel:darwin` shallow-cloned to
+`/home/jimmy/hakios-darwin/`, HEAD `4c336d7` from 2026-12-18. `firmware/`
+there holds only README stubs — the `firmware/surya/uefi/` slot is open.
+`build.config.darwin27` present at repo root. **Not modified.**
+
+### Tomorrow's first action — fastboot-boot the built UEFI
+
+1. Plug surya into PC.
+2. Reboot to fastboot (`adb reboot bootloader` from Android, or vol-down
+   + power from off).
+3. Confirm: `fastboot devices` → `c585ec4a fastboot`, `fastboot getvar
+   product` → `surya`.
+4. RAM-boot (no flash):
+
+```bash
+fastboot boot /media/jimmy/OS/surya-ios27/upstream/edk2-msm-surya/ready/surya-edk2-e195262.img
+```
+
+Expected: UEFI output on the NT36672C LCD at 1080×2400 — OpenCore picker,
+serial lines, logo, or at minimum display probe. Anything on-screen (even
+garbled) means the build is good and we can iterate from there.
+
+If it hangs with a black screen for >60 s: power-hold reboot (no harm
+done — nothing was written to flash), grab UART if you have the cable
+(rebuild with `--uart` for debug prints to the UART debug port), and we
+diagnose from the raw `SM7150_UEFI-e195262.fd` and the full build log.
+
+### REPORT.md → oosexgang (Telegram) — your call on wording
+
+Points worth including (pick what to say and how):
+
+- **Finding 0 (blocker):** stock surya kernel 4.14.180-perf (MIUI) is
+  missing the LXC namespaces v0.8.0 needs. List: `# not set` for
+  `USER_NS`, `PID_NS`, `IPC_NS` (not mentioned at all = n),
+  `CGROUP_PIDS`, `CGROUP_DEVICE`, `POSIX_MQUEUE`. Likely true for every
+  MIUI stock kernel.
+- **Suggested upstream fix:** fail loudly at step 1 if required
+  namespaces are missing, rather than hanging at step 2. Or swap LXC for
+  a chroot + bind-mount build (no namespace isolation needed).
+- **Finding 1 (cosmetic):** SoC lookup maps `qcom,sdmmagpie` →
+  "Snapdragon 675". Real msm-id `0x16d` = SM7150 family (730/730G/732G);
+  Snapdragon 675 is `0x163` (SM6150).
+- Attach from this repo if helpful:
+  `firmware/surya/stock-kernel/kernel-version.txt`,
+  `firmware/surya/stock-kernel/config.gz` (and `.config` decompressed),
+  `firmware/surya/stock-kernel/surya-stock.dtb`.
+
+### Phase 3 reminder
+
+Jimmy wants to review the Phase 2 build result (RAM-boot it on hardware
+first) before starting Phase 3. Phase 3 = drop UEFI image into
+`hakios-darwin/firmware/surya/uefi/` and add surya as a board target in
+`build.config.darwin27` or the equivalent config. **Not tonight.**

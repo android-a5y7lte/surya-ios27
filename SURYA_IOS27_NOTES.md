@@ -1239,3 +1239,80 @@ Jimmy wants to review the Phase 2 build result (RAM-boot it on hardware
 first) before starting Phase 3. Phase 3 = drop UEFI image into
 `hakios-darwin/firmware/surya/uefi/` and add surya as a board target in
 `build.config.darwin27` or the equivalent config. **Not tonight.**
+
+## 2026-12-20 evening — Phase 2 RAM-boot + SuryaCharDxe
+
+### What worked
+
+`fastboot boot surya-edk2-e195262.img` on surya brought up the edk2-msm
+**SimpleInit Boot Menu** at native 1080×2400 — panel on, backlight on,
+touch registered. First time a UEFI boot menu has shown on this device.
+Confirmed:
+
+- edk2-msm's "stalled" surya.dsc builds and boots cleanly.
+- NT36672C LCD driver + PMIC-WLED backlight path (what Dec-17 stage-2
+  couldn't light).
+- OpenCore chain is live under SimpleInit.
+- Two UFS LUNs visible from an auto-run `map` (VenHw
+  `D33F1985-…` with partitions 45/46/47+ = userdata LUN, VenHw
+  `4BA1D05F-…` with tiny partitions = bootloader LUN).
+
+### What didn't — Shell interactivity
+
+SimpleInit's on-screen keyboard appears once and then taps register as
+Enter only. USB-C OTG keyboard (wireless dongle) didn't enumerate in
+Shell context — `UsbConfigPortsQueryConnectionChange: Detach and Type-C`
+when the PC was unplugged, no corresponding `Attach` when the OTG +
+receiver were connected. Likely USB-C role/VBUS isn't flipped back to
+host once in Shell.
+
+### Pivot to Phase 2.1 — SuryaCharDxe
+
+Added a single purpose DXE
+(`Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/`) that dumps
+ver/map/dh/drivers/memmap/pci equivalents via direct UEFI protocol
+calls at `ReadyToBoot`, with `gBS->Stall(10s)` between sections and
+page-breaks every ~18 lines. No shell, no USB HID required.
+
+Build: 39 s. FVMAIN +40 KB uncompressed, FVMAIN_COMPACT +1.2 KB
+compressed (still 85 % of the 7 MiB flash window). Full diff on
+edk2-msm @ `e1952621f` lives at
+`patches/edk2-msm/0001-surya-add-char-dxe.patch`.
+
+Artifacts:
+
+```
+/media/jimmy/OS/surya-ios27/upstream/edk2-msm-surya/ready/
+  surya-edk2-e195262-chardxe.img     6,868,992 B
+    sha256 d1aa169c4628e0317d0bdf968d242b9646d20f0ab41e04e2bf022c27afe43e23
+  SM7150_UEFI-e195262-chardxe.fd     7,340,032 B
+    sha256 5b6b6d7f8b2f9254874a260bdec55a22f77a1dca756121128b806cedf4ce7e4a
+```
+
+### Next action — RAM-boot the char-dxe image and photograph each page
+
+```
+fastboot boot /media/jimmy/OS/surya-ios27/upstream/edk2-msm-surya/ready/surya-edk2-e195262-chardxe.img
+```
+
+Sequence to expect (banner → six sections → final 30 s hold):
+
+1. `========== VER ==========`  — 10 s pause
+2. `========== MAP (BlockIo handles) ==========`  — page break every
+   ~9 handles (lines), 10 s pause at section end
+3. `========== DRIVERS ==========`  — same page-break pattern
+4. `========== MEMMAP ==========`  — this one's long; multiple page
+   breaks
+5. `========== PCI ==========`  — probably empty / "no PciIo
+   handles" (surya's PCIe is modem-side and down in UEFI); 10 s
+   pause either way
+6. `========== DONE — menu in 30s ==========`  — SimpleInit menu
+   returns after 30 s
+
+Photograph every page break and every section header. We'll transcribe
+into `firmware/surya/uefi-characterization.md` after.
+
+### Phase 3 reminder
+
+Still deferred. Phase 3 = drop UEFI image into
+`hakios-darwin/firmware/surya/uefi/` + wire in `build.config.darwin27`.

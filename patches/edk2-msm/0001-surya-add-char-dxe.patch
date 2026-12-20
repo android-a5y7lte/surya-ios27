@@ -1,0 +1,517 @@
+# surya SuryaCharDxe patch
+# Apply against edk2-porting/edk2-msm @ e1952621f419f8db60ed28271264e1b5184c571d
+# Generated 2026-12-20T19:01:25+02:00
+#
+# Adds Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/{SuryaCharDxe.inf,c}
+# Wires it into Silicon/Qualcomm/QcomPkg/QcomCommonDsc.inc [Components.common]
+# Wires it into Platform/Qualcomm/sm7150/sm7150.fdf [FV.FvMain]
+#
+# Build: ./build.sh --device surya  (no flags)
+# DXE prints ver/map/dh/drivers/memmap/pci equivalents via direct UEFI
+# protocol calls at ReadyToBoot, paced with gBS->Stall() for photo capture.
+#
+# Apply: cd edk2-msm && git apply --directory=. <this file>
+#        or: patch -p1 < <this file>
+#
+# ---- diff ----
+diff --git a/Platform/Qualcomm/sm7150/sm7150.fdf b/Platform/Qualcomm/sm7150/sm7150.fdf
+index 7f27640..d596580 100644
+--- a/Platform/Qualcomm/sm7150/sm7150.fdf
++++ b/Platform/Qualcomm/sm7150/sm7150.fdf
+@@ -130,7 +130,10 @@ READ_LOCK_STATUS   = TRUE
+ # BSP drivers
+ !include Platform/Qualcomm/sm7150/dxe.fdf.inc
+ 
+-  INF Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
++  INF Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
++
++  # surya characterization dumper
++  INF Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/SuryaCharDxe.inf
+ 
+   #
+   # USB Host Support
+diff --git a/Silicon/Qualcomm/QcomPkg/QcomCommonDsc.inc b/Silicon/Qualcomm/QcomPkg/QcomCommonDsc.inc
+index fcf5187..e5c6847 100644
+--- a/Silicon/Qualcomm/QcomPkg/QcomCommonDsc.inc
++++ b/Silicon/Qualcomm/QcomPkg/QcomCommonDsc.inc
+@@ -494,6 +494,9 @@
+   # Simple framebuffer
+   Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
+ 
++  # surya characterization dumper (ver / map / drivers / memmap / pci at ReadyToBoot)
++  Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/SuryaCharDxe.inf
++
+   # ACPI
+   # We use pre-built ACPI tables, so only core components are loaded
+   MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
+
+# ---- new file: SuryaCharDxe.inf ----
+diff --git a/Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/SuryaCharDxe.inf b/Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/SuryaCharDxe.inf
+new file mode 100755
+index 0000000..1684428
+--- /dev/null
++++ b/Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/SuryaCharDxe.inf
+@@ -0,0 +1,46 @@
++## @file
++#  SuryaCharDxe.inf
++#
++#  surya (POCO X3 NFC / SM7150-AC) UEFI characterization dumper.
++#  Prints ver / BlockIo map / Drivers / MemoryMap / Pci to ConOut at
++#  ReadyToBoot, with ~10s stalls between sections so each is
++#  photographable from the phone screen. Used when no USB HID is
++#  available for interactive Shell commands.
++##
++
++[Defines]
++  INF_VERSION                    = 0x00010005
++  BASE_NAME                      = SuryaCharDxe
++  FILE_GUID                      = 9E47E649-9955-4574-BC6B-88923B129917
++  MODULE_TYPE                    = DXE_DRIVER
++  VERSION_STRING                 = 1.0
++  ENTRY_POINT                    = SuryaCharDxeEntry
++
++[Sources.common]
++  SuryaCharDxe.c
++
++[Packages]
++  MdePkg/MdePkg.dec
++  MdeModulePkg/MdeModulePkg.dec
++
++[LibraryClasses]
++  UefiDriverEntryPoint
++  UefiBootServicesTableLib
++  UefiLib
++  BaseLib
++  BaseMemoryLib
++  DebugLib
++  PrintLib
++  DevicePathLib
++  MemoryAllocationLib
++
++[Protocols]
++  gEfiBlockIoProtocolGuid              ## CONSUMES
++  gEfiDevicePathProtocolGuid           ## CONSUMES
++  gEfiDriverBindingProtocolGuid        ## CONSUMES
++  gEfiComponentName2ProtocolGuid       ## CONSUMES
++  gEfiPciIoProtocolGuid                ## CONSUMES
++  gEfiSimpleTextOutProtocolGuid        ## CONSUMES
++
++[Depex]
++  gEfiSimpleTextOutProtocolGuid
+
+# ---- new file: SuryaCharDxe.c ----
+diff --git a/Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/SuryaCharDxe.c b/Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/SuryaCharDxe.c
+new file mode 100755
+index 0000000..933fae5
+--- /dev/null
++++ b/Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/SuryaCharDxe.c
+@@ -0,0 +1,409 @@
++/** @file
++  SuryaCharDxe.c
++
++  surya (POCO X3 NFC / SM7150-AC) UEFI characterization dumper.
++
++  Emits the information we would have collected with the EDK2 Shell
++  commands ver / map -b / dh -v / drivers / memmap / pci, but entirely
++  through direct UEFI protocol calls — no shell, no USB HID required.
++
++  Pacing: each section pauses ~10 s at the end; long sections pause
++  every few handles so no screen scrolls off before the camera grabs
++  it. Final hold is 30 s before BDS falls through to the menu.
++**/
++
++#include <PiDxe.h>
++
++#include <Library/UefiLib.h>
++#include <Library/UefiBootServicesTableLib.h>
++#include <Library/DebugLib.h>
++#include <Library/PrintLib.h>
++#include <Library/DevicePathLib.h>
++#include <Library/MemoryAllocationLib.h>
++#include <Library/BaseLib.h>
++#include <Library/BaseMemoryLib.h>
++
++#include <Protocol/BlockIo.h>
++#include <Protocol/DevicePath.h>
++#include <Protocol/DriverBinding.h>
++#include <Protocol/ComponentName2.h>
++#include <Protocol/PciIo.h>
++
++#define SECTION_STALL_US   (10ULL * 1000 * 1000)   // 10 seconds
++#define PAGE_STALL_US      ( 8ULL * 1000 * 1000)   // 8 seconds
++#define FINAL_STALL_US     (30ULL * 1000 * 1000)   // 30 seconds
++#define PAGE_LINES         18                       // rough text-mode rows per page
++
++STATIC
++VOID
++Banner (
++  IN  CONST CHAR16  *Label
++  )
++{
++  Print (L"\n\n========== %s ==========\n", Label);
++}
++
++STATIC
++VOID
++Pause (
++  IN  UINT64  Us
++  )
++{
++  gBS->Stall ((UINTN)Us);
++}
++
++STATIC
++VOID
++PageBreak (
++  IN  UINTN  Done,
++  IN  UINTN  Total
++  )
++{
++  if (Done % PAGE_LINES == 0 && Done < Total) {
++    Print (L"--- more (%u/%u), pausing ---\n", (UINT32)Done, (UINT32)Total);
++    Pause (PAGE_STALL_US);
++  }
++}
++
++STATIC
++VOID
++DumpVer (
++  VOID
++  )
++{
++  UINT32  Rev = gST->Hdr.Revision;
++
++  Banner (L"VER");
++  Print (L"Firmware vendor  : %s\n",
++         gST->FirmwareVendor ? gST->FirmwareVendor : L"<null>");
++  Print (L"Firmware revision: 0x%08x\n", gST->FirmwareRevision);
++  Print (L"UEFI spec        : %u.%u\n",
++         (Rev >> 16) & 0xFFFF,
++         (Rev & 0xFFFF) / 10);
++  Print (L"gST->NumberOfTableEntries: %u\n", (UINT32)gST->NumberOfTableEntries);
++  Pause (SECTION_STALL_US);
++}
++
++STATIC
++VOID
++DumpBlockIoMap (
++  VOID
++  )
++{
++  EFI_STATUS                Status;
++  UINTN                     Count = 0;
++  EFI_HANDLE                *Handles = NULL;
++  UINTN                     i;
++
++  Banner (L"MAP (BlockIo handles)");
++
++  Status = gBS->LocateHandleBuffer (
++                  ByProtocol,
++                  &gEfiBlockIoProtocolGuid,
++                  NULL,
++                  &Count,
++                  &Handles
++                  );
++  if (EFI_ERROR (Status)) {
++    Print (L"LocateHandleBuffer(BlockIo): %r\n", Status);
++    Pause (SECTION_STALL_US);
++    return;
++  }
++
++  Print (L"  %u BlockIo handles\n\n", (UINT32)Count);
++
++  for (i = 0; i < Count; i++) {
++    EFI_BLOCK_IO_PROTOCOL     *BlockIo = NULL;
++    EFI_DEVICE_PATH_PROTOCOL  *DevPath = NULL;
++    CHAR16                    *Text    = NULL;
++    UINT64                    SizeBytes;
++
++    Status = gBS->HandleProtocol (
++                    Handles[i],
++                    &gEfiBlockIoProtocolGuid,
++                    (VOID **)&BlockIo
++                    );
++    if (EFI_ERROR (Status) || BlockIo == NULL || BlockIo->Media == NULL) {
++      continue;
++    }
++
++    SizeBytes = MultU64x32 (
++                  BlockIo->Media->LastBlock + 1,
++                  BlockIo->Media->BlockSize
++                  );
++
++    (VOID)gBS->HandleProtocol (
++                 Handles[i],
++                 &gEfiDevicePathProtocolGuid,
++                 (VOID **)&DevPath
++                 );
++    if (DevPath != NULL) {
++      Text = ConvertDevicePathToText (DevPath, FALSE, FALSE);
++    }
++
++    Print (L"BLK%-3u sz=0x%lx bs=%u %s %s\n",
++           (UINT32)i,
++           SizeBytes,
++           BlockIo->Media->BlockSize,
++           BlockIo->Media->LogicalPartition ? L"LP" : L"  ",
++           BlockIo->Media->RemovableMedia    ? L"RM" : L"  ");
++    if (Text != NULL) {
++      Print (L"       %s\n", Text);
++      FreePool (Text);
++    }
++
++    PageBreak ((i + 1) * 2, Count * 2);
++  }
++
++  if (Handles != NULL) {
++    FreePool (Handles);
++  }
++  Pause (SECTION_STALL_US);
++}
++
++STATIC
++VOID
++DumpDrivers (
++  VOID
++  )
++{
++  EFI_STATUS  Status;
++  UINTN       Count = 0;
++  EFI_HANDLE  *Handles = NULL;
++  UINTN       i;
++
++  Banner (L"DRIVERS");
++
++  Status = gBS->LocateHandleBuffer (
++                  ByProtocol,
++                  &gEfiDriverBindingProtocolGuid,
++                  NULL,
++                  &Count,
++                  &Handles
++                  );
++  if (EFI_ERROR (Status)) {
++    Print (L"LocateHandleBuffer(DriverBinding): %r\n", Status);
++    Pause (SECTION_STALL_US);
++    return;
++  }
++
++  Print (L"  %u driver bindings\n\n", (UINT32)Count);
++
++  for (i = 0; i < Count; i++) {
++    EFI_DRIVER_BINDING_PROTOCOL   *Drv   = NULL;
++    EFI_COMPONENT_NAME2_PROTOCOL  *Cn2   = NULL;
++    CHAR16                        *Name  = NULL;
++
++    Status = gBS->HandleProtocol (
++                    Handles[i],
++                    &gEfiDriverBindingProtocolGuid,
++                    (VOID **)&Drv
++                    );
++    if (EFI_ERROR (Status) || Drv == NULL) {
++      continue;
++    }
++
++    if (!EFI_ERROR (gBS->HandleProtocol (
++                           Handles[i],
++                           &gEfiComponentName2ProtocolGuid,
++                           (VOID **)&Cn2)) && Cn2 != NULL) {
++      (VOID)Cn2->GetDriverName (Cn2, "en", &Name);
++    }
++
++    Print (L"DRV%-3u ver=0x%08x img=%p  %s\n",
++           (UINT32)i,
++           Drv->Version,
++           Drv->ImageHandle,
++           Name ? Name : L"<no name>");
++
++    PageBreak (i + 1, Count);
++  }
++
++  if (Handles != NULL) {
++    FreePool (Handles);
++  }
++  Pause (SECTION_STALL_US);
++}
++
++STATIC
++CONST CHAR16 *
++MemTypeStr (
++  IN  UINT32  Type
++  )
++{
++  STATIC CONST CHAR16 *Names[] = {
++    L"Reserved",        L"LoaderCode",      L"LoaderData",     L"BsCode",
++    L"BsData",          L"RtCode",          L"RtData",         L"Conventional",
++    L"Unusable",        L"AcpiReclaim",     L"AcpiNVS",        L"MMIO",
++    L"MMIOPort",        L"PalCode",         L"Persistent"
++  };
++  if (Type < sizeof (Names) / sizeof (Names[0])) {
++    return Names[Type];
++  }
++  return L"???";
++}
++
++STATIC
++VOID
++DumpMemMap (
++  VOID
++  )
++{
++  EFI_STATUS             Status;
++  UINTN                  MapSize = 0;
++  UINTN                  MapKey;
++  UINTN                  DescSize = 0;
++  UINT32                 DescVer;
++  EFI_MEMORY_DESCRIPTOR  *Map = NULL;
++  EFI_MEMORY_DESCRIPTOR  *D;
++  UINTN                  Count;
++  UINTN                  i;
++
++  Banner (L"MEMMAP");
++
++  Status = gBS->GetMemoryMap (&MapSize, NULL, &MapKey, &DescSize, &DescVer);
++  if (Status != EFI_BUFFER_TOO_SMALL) {
++    Print (L"GetMemoryMap(size): %r\n", Status);
++    Pause (SECTION_STALL_US);
++    return;
++  }
++
++  MapSize += 4 * DescSize;
++  Map = AllocatePool (MapSize);
++  if (Map == NULL) {
++    Print (L"MemMap AllocatePool failed\n");
++    Pause (SECTION_STALL_US);
++    return;
++  }
++
++  Status = gBS->GetMemoryMap (&MapSize, Map, &MapKey, &DescSize, &DescVer);
++  if (EFI_ERROR (Status)) {
++    Print (L"GetMemoryMap: %r\n", Status);
++    FreePool (Map);
++    Pause (SECTION_STALL_US);
++    return;
++  }
++
++  Count = MapSize / DescSize;
++  Print (L"  %u entries, DescSize=%u\n\n", (UINT32)Count, (UINT32)DescSize);
++
++  for (i = 0, D = Map; i < Count; i++, D = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)D + DescSize)) {
++    UINT64 EndAddr = D->PhysicalStart + MultU64x32 (D->NumberOfPages, 4096) - 1;
++
++    Print (L"%-12s %012lx-%012lx %6ukB %s\n",
++           MemTypeStr (D->Type),
++           D->PhysicalStart,
++           EndAddr,
++           (UINT32)(D->NumberOfPages * 4),
++           (D->Attribute & EFI_MEMORY_RUNTIME) ? L"RT" : L"");
++
++    PageBreak (i + 1, Count);
++  }
++
++  FreePool (Map);
++  Pause (SECTION_STALL_US);
++}
++
++STATIC
++VOID
++DumpPci (
++  VOID
++  )
++{
++  EFI_STATUS  Status;
++  UINTN       Count = 0;
++  EFI_HANDLE  *Handles = NULL;
++  UINTN       i;
++
++  Banner (L"PCI");
++
++  Status = gBS->LocateHandleBuffer (
++                  ByProtocol,
++                  &gEfiPciIoProtocolGuid,
++                  NULL,
++                  &Count,
++                  &Handles
++                  );
++  if (EFI_ERROR (Status) || Count == 0) {
++    Print (L"No PciIo handles (status %r, count %u)\n", Status, (UINT32)Count);
++    if (Handles != NULL) {
++      FreePool (Handles);
++    }
++    Pause (SECTION_STALL_US);
++    return;
++  }
++
++  Print (L"  %u PciIo handles\n\n", (UINT32)Count);
++
++  for (i = 0; i < Count; i++) {
++    EFI_PCI_IO_PROTOCOL  *Pci = NULL;
++    UINT32               Id   = 0;
++    UINTN                Seg, Bus, Dev, Fun;
++
++    Status = gBS->HandleProtocol (
++                    Handles[i],
++                    &gEfiPciIoProtocolGuid,
++                    (VOID **)&Pci
++                    );
++    if (EFI_ERROR (Status) || Pci == NULL) {
++      continue;
++    }
++
++    (VOID)Pci->GetLocation (Pci, &Seg, &Bus, &Dev, &Fun);
++    (VOID)Pci->Pci.Read (Pci, EfiPciIoWidthUint32, 0, 1, &Id);
++
++    Print (L"%02x:%02x.%x  VID=%04x DID=%04x\n",
++           (UINT32)Bus, (UINT32)Dev, (UINT32)Fun,
++           Id & 0xFFFF, (Id >> 16) & 0xFFFF);
++
++    PageBreak (i + 1, Count);
++  }
++
++  FreePool (Handles);
++  Pause (SECTION_STALL_US);
++}
++
++STATIC
++VOID
++EFIAPI
++OnReadyToBoot (
++  IN  EFI_EVENT  Event,
++  IN  VOID       *Context
++  )
++{
++  gBS->CloseEvent (Event);
++
++  Print (L"\n\n################################################################\n");
++  Print (L"#   surya edk2-msm characterization (SuryaCharDxe)             #\n");
++  Print (L"#   each section pauses ~10s, pages pause ~8s                  #\n");
++  Print (L"#   have your camera ready                                     #\n");
++  Print (L"################################################################\n");
++  Pause (3ULL * 1000 * 1000);
++
++  DumpVer ();
++  DumpBlockIoMap ();
++  DumpDrivers ();
++  DumpMemMap ();
++  DumpPci ();
++
++  Print (L"\n========== DONE — menu in %us ==========\n",
++         (UINT32)(FINAL_STALL_US / (1000 * 1000)));
++  Pause (FINAL_STALL_US);
++}
++
++EFI_STATUS
++EFIAPI
++SuryaCharDxeEntry (
++  IN  EFI_HANDLE        ImageHandle,
++  IN  EFI_SYSTEM_TABLE  *SystemTable
++  )
++{
++  EFI_EVENT   ReadyToBootEvent;
++
++  return EfiCreateEventReadyToBootEx (
++           TPL_CALLBACK,
++           OnReadyToBoot,
++           NULL,
++           &ReadyToBootEvent
++           );
++}

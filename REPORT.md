@@ -131,3 +131,44 @@ Image magic verified: `41 4e 44 52 4f 49 44 21` ("ANDROID!").
 Full build log in `logs/phase2-edk2-build-20261219-232338.log`. The earlier parser-stage failure at `logs/phase2-edk2-build-FAIL-skip-rootfs-gen-20261219-232338.log` documents the `--skip-rootfs-gen` gotcha: `SimpleInitRootFS.inf(23)` hard-references `build/rootfs.c`, which only the (skipped) rootfs-gen step produces, so the build fails at parse time before reaching compilation.
 
 **Validation pending:** `fastboot boot` the image on real hardware (tomorrow). Expectation on first boot: UEFI serial/screen output and OpenCore picker on NT36672C at 1080×2400. No partition writes.
+
+## Phase 2.1 — SuryaCharDxe characterization build (2026-12-20)
+
+**Context:** the Dec-19 image booted cleanly into the SimpleInit menu at native 1080×2400, backlight on. Attempted interactive UEFI Shell was blocked — OSK one-shot, and OTG keyboard/VBUS didn't enumerate in Shell context (`UsbConfigPortsQueryConnectionChange` logged Detach on PC USB-C unplug, no Attach for the OTG+receiver pair). Rather than rebuild with an embedded `startup.nsh` (would need RamDiskDxe + a FV-backed FAT image + a loader DXE), added a single purpose DXE that gathers the equivalent information via direct UEFI protocol calls.
+
+**SuryaCharDxe** (`Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/`):
+
+- Entry point registers a `ReadyToBoot` event (`EfiCreateEventReadyToBootEx`) so it fires after all DXE drivers are dispatched and all handles are populated, but before BDS attempts to boot.
+- On fire, prints to `ConOut`:
+  - **VER** — `gST->FirmwareVendor`, `gST->FirmwareRevision`, UEFI spec version, config-table count.
+  - **MAP** — all `gEfiBlockIoProtocolGuid` handles with size, block size, LP/RM flags, and `ConvertDevicePathToText` of the DevicePath.
+  - **DRIVERS** — all `gEfiDriverBindingProtocolGuid` handles with version, image handle, and `ComponentName2` driver name.
+  - **MEMMAP** — full `gBS->GetMemoryMap()` dump with type-name decoding and RT flag.
+  - **PCI** — all `gEfiPciIoProtocolGuid` handles with bus/dev/fn and VID/DID.
+- Pacing: `gBS->Stall(10 s)` between sections; `gBS->Stall(8 s)` every 18-line page within a section. Final 30 s hold before SimpleInit menu takes over.
+
+**FV impact (fits comfortably):**
+
+| | before (e195262) | after (e195262-chardxe) | delta |
+|---|---|---|---|
+| FVMAIN size (uncompressed) | 31,399,040 B | 31,440,064 B | +41,024 B |
+| FVMAIN_COMPACT used | 6,277,192 / 7,340,032 B (85 %) | 6,278,384 / 7,340,032 B (85 %) | +1,192 B |
+| `boot-surya.img` | 6,866,944 B | 6,868,992 B | +2,048 B |
+
+**Artifacts (off-repo):**
+
+```
+/media/jimmy/OS/surya-ios27/upstream/edk2-msm-surya/ready/
+├── surya-edk2-e195262-chardxe.img         6,868,992 B   Android boot.img
+│   sha256:  d1aa169c4628e0317d0bdf968d242b9646d20f0ab41e04e2bf022c27afe43e23
+└── SM7150_UEFI-e195262-chardxe.fd         7,340,032 B   Raw FV (sidecar)
+    sha256:  5b6b6d7f8b2f9254874a260bdec55a22f77a1dca756121128b806cedf4ce7e4a
+```
+
+**Source (reproducible):** patch at `patches/edk2-msm/0001-surya-add-char-dxe.patch`. Applies against edk2-porting/edk2-msm @ `e1952621f419f8db60ed28271264e1b5184c571d`. Build log: `logs/phase2-edk2-build-chardxe-20261220-190012.log` (39 s, exit 0).
+
+**RAM-boot:**
+
+```
+fastboot boot /media/jimmy/OS/surya-ios27/upstream/edk2-msm-surya/ready/surya-edk2-e195262-chardxe.img
+```

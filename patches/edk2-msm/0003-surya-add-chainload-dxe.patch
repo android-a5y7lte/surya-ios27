@@ -1,0 +1,183 @@
+diff --git a/Platform/Qualcomm/sm7150/sm7150.fdf b/Platform/Qualcomm/sm7150/sm7150.fdf
+index 7f27640..a6a0145 100644
+--- a/Platform/Qualcomm/sm7150/sm7150.fdf
++++ b/Platform/Qualcomm/sm7150/sm7150.fdf
+@@ -130,7 +130,13 @@ READ_LOCK_STATUS   = TRUE
+ # BSP drivers
+ !include Platform/Qualcomm/sm7150/dxe.fdf.inc
+ 
+-  INF Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
++  INF Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
++
++  # surya characterization dumper (ver / map / drivers / memmap / pci at ReadyToBoot)
++  INF Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/SuryaCharDxe.inf
++
++  # surya chainloader: jump to hakios-darwin loader at 0xF0000000 at DXE entry
++  INF Silicon/Qualcomm/QcomPkg/Drivers/SuryaChainloadDxe/SuryaChainloadDxe.inf
+ 
+   #
+   # USB Host Support
+diff --git a/Silicon/Qualcomm/QcomPkg/QcomCommonDsc.inc b/Silicon/Qualcomm/QcomPkg/QcomCommonDsc.inc
+index fcf5187..a8f5e61 100644
+--- a/Silicon/Qualcomm/QcomPkg/QcomCommonDsc.inc
++++ b/Silicon/Qualcomm/QcomPkg/QcomCommonDsc.inc
+@@ -494,6 +494,12 @@
+   # Simple framebuffer
+   Silicon/Qualcomm/QcomPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
+ 
++  # surya characterization dumper (ver / map / drivers / memmap / pci at ReadyToBoot)
++  Silicon/Qualcomm/QcomPkg/Drivers/SuryaCharDxe/SuryaCharDxe.inf
++
++  # surya chainloader: jump to hakios-darwin loader at PAYLOAD_BASE (0xF0000000)
++  Silicon/Qualcomm/QcomPkg/Drivers/SuryaChainloadDxe/SuryaChainloadDxe.inf
++
+   # ACPI
+   # We use pre-built ACPI tables, so only core components are loaded
+   MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
+
+--- a/Silicon/Qualcomm/QcomPkg/Drivers/SuryaChainloadDxe/SuryaChainloadDxe.inf	(new file)
++++ b/Silicon/Qualcomm/QcomPkg/Drivers/SuryaChainloadDxe/SuryaChainloadDxe.inf
+index 0000000..6029aa0
+--- /dev/null
++++ Silicon/Qualcomm/QcomPkg/Drivers/SuryaChainloadDxe/SuryaChainloadDxe.inf
+@@ -0,0 +1,37 @@
++## @file
++#  SuryaChainloadDxe — load the hakios-darwin loader from RAM.
++#
++#  The boot shim copied the payload to PAYLOAD_BASE (0xF0000000). At
++#  ReadyToBoot we read the PE32+ image there, LoadImage/StartImage it,
++#  and let the loader take over. On failure the error is left on screen
++#  and the SimpleInit menu continues as normal.
++##
++
++[Defines]
++  INF_VERSION                    = 0x00010005
++  BASE_NAME                      = SuryaChainloadDxe
++  FILE_GUID                      = 2C7B6A4F-1D93-4E4B-B6E1-61B8C12A5F10
++  MODULE_TYPE                    = DXE_DRIVER
++  VERSION_STRING                 = 1.0
++  ENTRY_POINT                    = SuryaChainloadDxeEntry
++
++[Sources]
++  SuryaChainloadDxe.c
++
++[Packages]
++  MdePkg/MdePkg.dec
++
++[LibraryClasses]
++  UefiDriverEntryPoint
++  UefiBootServicesTableLib
++  UefiLib
++  BaseLib
++  BaseMemoryLib
++  PrintLib
++  DebugLib
++
++[Guids]
++  gEfiEventReadyToBootGuid
++
++[Depex]
++  gEfiSimpleTextOutProtocolGuid
+
+--- a/Silicon/Qualcomm/QcomPkg/Drivers/SuryaChainloadDxe/SuryaChainloadDxe.c	(new file)
++++ b/Silicon/Qualcomm/QcomPkg/Drivers/SuryaChainloadDxe/SuryaChainloadDxe.c
+index 0000000..282f8db
+--- /dev/null
++++ Silicon/Qualcomm/QcomPkg/Drivers/SuryaChainloadDxe/SuryaChainloadDxe.c
+@@ -0,0 +1,96 @@
++/** @file
++  SuryaChainloadDxe — at entry (after ConOut Depex), LoadImage + StartImage
++  the hakios-darwin loader from PAYLOAD_BASE (0xF0000000) where the boot shim
++  placed it. On any failure we stay visible for 15s so the error is readable,
++  then return to let the normal BDS flow continue.
++**/
++
++#include <Uefi.h>
++#include <Library/UefiBootServicesTableLib.h>
++#include <Library/UefiLib.h>
++#include <Library/BaseLib.h>
++#include <Library/BaseMemoryLib.h>
++#include <Library/PrintLib.h>
++#include <Library/DebugLib.h>
++
++#define PAYLOAD_BASE       0xF0000000ULL
++#define PAYLOAD_MAX_SIZE   0x04000000ULL   /* 64 MiB, matches BootShim.S */
++
++STATIC
++VOID
++Say (
++  IN CONST CHAR16 *Msg
++  )
++{
++  if (gST != NULL && gST->ConOut != NULL) {
++    gST->ConOut->OutputString (gST->ConOut, (CHAR16 *)Msg);
++  }
++}
++
++STATIC
++VOID
++SayF (
++  IN CONST CHAR16 *Fmt,
++  ...
++  )
++{
++  CHAR16   Buf[128];
++  VA_LIST  Ap;
++  VA_START (Ap, Fmt);
++  UnicodeVSPrint (Buf, sizeof (Buf), Fmt, Ap);
++  VA_END (Ap);
++  Say (Buf);
++}
++
++EFI_STATUS
++EFIAPI
++SuryaChainloadDxeEntry (
++  IN EFI_HANDLE        ImageHandle,
++  IN EFI_SYSTEM_TABLE  *SystemTable
++  )
++{
++  EFI_STATUS   Status;
++  UINT8        *Payload = (UINT8 *)(UINTN)PAYLOAD_BASE;
++  EFI_HANDLE   LoaderHandle = NULL;
++
++  Say (L"\r\n");
++  Say (L"=========================================\r\n");
++  Say (L"[ChainloadDxe] entry\r\n");
++  SayF (L"[ChainloadDxe] payload @ 0xF0000000: %02x %02x %02x %02x %02x %02x %02x %02x\r\n",
++        Payload[0], Payload[1], Payload[2], Payload[3],
++        Payload[4], Payload[5], Payload[6], Payload[7]);
++
++  if (Payload[0] != 'M' || Payload[1] != 'Z') {
++    Say (L"[ChainloadDxe] no MZ magic at 0xF0000000 — shim payload copy failed; staying in BDS\r\n");
++    Say (L"=========================================\r\n");
++    gBS->Stall (15 * 1000 * 1000);
++    return EFI_SUCCESS;
++  }
++  Say (L"[ChainloadDxe] MZ ok\r\n");
++
++  Say (L"[ChainloadDxe] gBS->LoadImage... ");
++  Status = gBS->LoadImage (
++                  FALSE,
++                  ImageHandle,
++                  NULL,
++                  (VOID *)(UINTN)PAYLOAD_BASE,
++                  (UINTN)PAYLOAD_MAX_SIZE,
++                  &LoaderHandle
++                  );
++  if (EFI_ERROR (Status)) {
++    SayF (L"failed: %r\r\n", Status);
++    Say (L"=========================================\r\n");
++    gBS->Stall (15 * 1000 * 1000);
++    return EFI_SUCCESS;
++  }
++  Say (L"ok\r\n");
++
++  Say (L"[ChainloadDxe] gBS->StartImage...\r\n");
++  Say (L"=========================================\r\n");
++  gBS->Stall (2 * 1000 * 1000);
++
++  Status = gBS->StartImage (LoaderHandle, NULL, NULL);
++  SayF (L"\r\n[ChainloadDxe] loader returned: %r\r\n", Status);
++  gBS->Stall (15 * 1000 * 1000);
++  return EFI_SUCCESS;
++}

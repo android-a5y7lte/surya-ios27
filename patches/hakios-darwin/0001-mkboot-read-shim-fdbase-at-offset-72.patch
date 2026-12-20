@@ -1,0 +1,17 @@
+diff --git a/arch/arm64/boot/mkboot.py b/arch/arm64/boot/mkboot.py
+index 21dd7a8..795cc1a 100755
+--- a/arch/arm64/boot/mkboot.py
++++ b/arch/arm64/boot/mkboot.py
+@@ -90,7 +90,11 @@ def pack(shim, image, dtb, payload, uefi):
+     # image_size): built for another memory map, it would copy this one where the phone's UEFI does not run.
+     if len(shim) < 64 or shim[56:60] != b'ARMd':
+         raise SystemExit('mkboot.py: the shim is not an arm64 image (no ARMd at 56)')
+-    at, size = struct.unpack_from('<QQ', shim, 8)
++    # edk2-msm's BootShim keeps bytes 8-23 as 0 (ARM64 Linux kernel header's
++    # text_offset and image_size, which some bootloaders consult) and places
++    # the real (fd_base, fd_size) at offset 72, right after the 'ARM64' magic
++    # and 'EDK2-MSM' tag. Read them from there.
++    at, size = struct.unpack_from('<QQ', shim, 72)
+     if (at, size) != (uefi['fd_base'], uefi['fd_size']):
+         raise SystemExit(f'mkboot.py: the shim puts the UEFI at {at:#x}, {size:#x} bytes; uefi {{ }} says '
+                          f'{uefi["fd_base"]:#x}, {uefi["fd_size"]:#x}')

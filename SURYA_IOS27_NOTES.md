@@ -1,5 +1,15 @@
 # surya-ios27 — iOS 27 port notes (POCO X3 NFC, `surya`)
 
+## Today in review (2026-12-20)
+
+- **Phase 2 characterization** — ✓ complete, data captured, committed as **v0.3.2-ios27-chardxe-captured**.
+- **Phase 3 skeleton** — ✓ committed as 88ae92ee (hakios-darwin surya package: `configs/devices/surya.conf`, `arch/arm64/boot/dts/surya/board.dts` + `soc.dtsi` with `io-base`/`io-size`/`gic`/`ufs` filled in, UEFI staged at `firmware/surya/uefi/`).
+- **Phase 3 first boot attempt** — tried today. Shim validation refused the pack (edk2-msm shim and hakios mkboot.py had mismatched header ABIs); patched the shim + mkboot.py. Second try: UEFI booted but SimpleInit dropped to the Shell — chainload DXE either didn't dispatch under the Shell path or its ReadyToBoot handler never fired. Refactored chainload to trigger at DXE **entry point** (not event) with visible per-stage logging. Not yet tested on hardware — the fresh build is staged at `/media/jimmy/OS/surya-ios27/upstream/edk2-msm-surya/ready/surya-edk2-e195262-chardxe-chainload-entry.img`.
+- **Tomorrow's first action** — force phone to fastboot (power+voldown ~10 s, then power+voldown to enter fastboot), then `cd /home/jimmy/hakios-darwin && fastboot devices && BENCH_BOARD=surya ./bench log`. Watch for the `[ChainloadDxe] entry` line + byte dump at `0xF0000000` — that one line distinguishes the four possible outcomes (see "Phase 3 first-boot attempt" section below).
+- **Still pending, parallel to first boot** — pull sm7150 clock offsets from Linux (`drivers/clk/qcom/gcc-sdmmagpie.c` + `dispcc-sdmmagpie.c`) for the three TO-FILL-IN clock keys in `soc.dtsi`. Blocks backlight / display-scan / GPU features but **not** a bare first boot.
+
+Tag for today's committed state: **v0.3.3-ios27-chardxe-chainload-entrypoint** (see below).
+
 ## What this is
 
 A fork of [`lopro104/hakios_kernel_google_sunfish`](https://github.com/lopro104/hakios_kernel_google_sunfish)
@@ -1643,3 +1653,187 @@ Overall: **"1 thing to do before the first boot"** — the `loader { fb-base }` 
   local-only): the actual working darwin tree where Phase 3 boots
   happen. Not pushed anywhere — the darwin branch is upstream's; our
   local modifications live in-tree + are archived into surya-ios27.
+
+## 2026-12-20 late evening — Phase 3 first-boot attempt: hakios BootShim ABI + SuryaChainloadDxe
+
+### What happened
+
+1. **First `./bench log` with the as-captured chardxe UEFI** refused the
+   pack:
+
+   ```
+   mkboot.py: the shim puts the UEFI at 0x0, 0x0 bytes; uefi { } says 0xce000000, 0x700000
+   ```
+
+   Diagnosed at `arch/arm64/boot/mkboot.py:93`:
+   `at, size = struct.unpack_from('<QQ', shim, 8)`. mkboot.py reads
+   `(fd_base, fd_size)` at **offset 8** of the shim. edk2-msm's
+   BootShim.S keeps bytes 8-23 as `.quad 0` (ARM64 Linux kernel header's
+   `text_offset` / `image_size` — explicitly `//has to be 0 on some
+   devices`) and places the real `_StackBase` / `_StackSize` at
+   **offset 72**, after the "ARM64" magic + "EDK2-MSM" tag.
+
+2. **Patched mkboot.py** locally in `/home/jimmy/hakios-darwin` to read
+   `(fd_base, fd_size)` at offset 72 — one-line edit, zero risk to the
+   ARM64 Linux kernel header on surya's Android boot v1 bootloader.
+   Patch archived at `patches/hakios-darwin/0001-mkboot-read-shim-fdbase-at-offset-72.patch`.
+
+3. **Patched BootShim.S** (edk2-msm, `tools/BootShim/BootShim.S`) to
+   add a second-phase payload-copy: after the existing UEFI relocation,
+   the shim now also copies 64 MiB from the data after the UEFI image to
+   `PAYLOAD_BASE` (`0xF0000000`), the address at which hakios-darwin's
+   loader expects to find itself (per `arch/arm64/boot/src/conventions.h`
+   and porting.md's "two changes every Mu-Silicium port carries"). The
+   Linux-header fields at bytes 8-23 are preserved unchanged. Shim grew
+   from 144 → 192 bytes. Patch at `patches/edk2-msm/0002-surya-bootshim-hakios-ABI.patch`.
+
+4. **Second `./bench log`** ran clean through mkboot.py but timed out:
+   `bench: the phone is not on USB`. On-screen, the phone showed the
+   stock SimpleInit menu, then auto-timed-out into the UEFI Shell
+   running `startup.nsh` — indicating the SimpleInit boot manager is
+   still the thing in control. Per porting.md this is the **second** of
+   the two Mu-Silicium changes: "the boot manager starts the loader
+   from [PAYLOAD_BASE] instead of showing a menu".
+
+5. **Added SuryaChainloadDxe** (new DXE at
+   `Silicon/Qualcomm/QcomPkg/Drivers/SuryaChainloadDxe/`) — first
+   revision fired at `ReadyToBoot` and called `gBS->LoadImage` +
+   `gBS->StartImage` on the PE32+ image at `0xF0000000`. Depex
+   `gEfiSimpleTextOutProtocolGuid` so `ConOut` is guaranteed available
+   when it prints. Patch at
+   `patches/edk2-msm/0003-surya-add-chainload-dxe.patch`.
+
+6. **Third `./bench log`** showed **no `[ChainloadDxe]` text at all** on
+   the phone screen. The DXE's GUID is in the uncompressed
+   `FVMAIN.Fv` (verified by byte-grep), so the module **is** placed
+   into the FV — but either it never dispatched (Depex blocked it under
+   the specific startup-nsh path SimpleInit took) or the ReadyToBoot
+   event was never signaled before the shell took over.
+
+7. **Refactored SuryaChainloadDxe** to run its logic at the **DXE
+   entry point itself**, not via a ReadyToBoot event. Depex keeps
+   `gEfiSimpleTextOutProtocolGuid` so the entry is still gated on
+   `ConOut` being ready. Added visible banners + a hex dump of the
+   first eight bytes at `0xF0000000` so the next run gives an
+   unambiguous outcome:
+
+   - **No `[ChainloadDxe]` text at all** → DXE still isn't dispatching
+     (would be very surprising — the module is in the FV and the Depex
+     is the same one the working SuryaCharDxe uses). Investigate FV
+     ordering, Apriori list, or try with no Depex at all.
+   - **`[ChainloadDxe] entry` + `payload @ 0xF0000000: 4d 5a ...`** →
+     shim delivered. Follow the `LoadImage` / `StartImage` lines to
+     see what comes next.
+   - **`[ChainloadDxe] entry` + `payload @ 0xF0000000: 00 00 ...` (or
+     anything non-MZ)** → shim's phase-2 copy didn't deliver. Debug
+     the shim's second `bl _CopyLoop`: wrong source register, Android
+     boot v1 split kernel into non-contiguous pages, or the max-copy
+     size walking off the loaded region.
+   - **`LoadImage... failed: <error>`** → PE32 parse / load issue;
+     error code tells us where.
+
+### Why entry-point-not-event
+
+**ReadyToBoot didn't fire reliably** in the SuryaChainloadDxe's build
+run. SuryaCharDxe's identical event-registration worked in its own
+build, but something in the SimpleInit → auto-shell path the third
+attempt took (stock SimpleInit auto-timing-out to the Shell) appears
+to skip the signal. Running at entry removes the dependency entirely:
+if the module dispatches and `ConOut` is ready, the code runs. A
+successful chainload transfers control to the hakios-darwin loader
+long before BDS ever starts, so SimpleInit's menu never gets a chance
+to display.
+
+### Staged images
+
+```
+/media/jimmy/OS/surya-ios27/upstream/edk2-msm-surya/ready/
+  BootShim-e195262-hakios.bin                            192 B  (new hakios ABI, bytes 8-23 preserved)
+  SM7150_UEFI-e195262-chardxe-chainload-entry.fd   7,340,032 B
+  surya-edk2-e195262-chardxe-chainload-entry.img   6,868,992 B
+```
+
+sha256 (from `.sha256` sidecars in that dir):
+
+```
+6c9f611846307618639ae4dc84fc4066d0d5bb4f3b2c5036023cfe4ae2a3e817  surya-edk2-e195262-chardxe-chainload-entry.img
+ed8d9f2c06e1899bca358317502c439b5ab964e0f9083f9ef1e8a11452222443  SM7150_UEFI-e195262-chardxe-chainload-entry.fd
+eccf4e2e3651b19917ce13cf697dc32c678cdf405f8ba6188c8d729ac5020418  BootShim-e195262-hakios.bin
+```
+
+Both DXEs built into this image (verified GUIDs in `FVMAIN.Fv`):
+- SuryaCharDxe (`9E47E649-9955-4574-BC6B-88923B129917`) — the
+  `ReadyToBoot` dumper from yesterday, re-enabled so the fail-visible
+  path includes the characterization banner for maximum debug
+  visibility.
+- SuryaChainloadDxe (`2C7B6A4F-1D93-4E4B-B6E1-61B8C12A5F10`) — the
+  new entry-point chainload.
+
+If chainload succeeds at DXE entry, StartImage transfers to the
+hakios-darwin loader and char output never happens (fine). If it fails,
+we see the chainload error + the full char dump afterwards.
+
+The same staged image is dropped into
+`/home/jimmy/hakios-darwin/firmware/surya/uefi/` as
+`SILICIUM_UEFI.fd` + `BootShim.bin` so `./bench` can find it:
+
+```
+eccf4e2e3651b19917ce13cf697dc32c678cdf405f8ba6188c8d729ac5020418  BootShim.bin
+c99da023c73dc4fee25f93081f66928be6115d615c740088a60cf4c9accecb0e  device-tree.dtb
+ed8d9f2c06e1899bca358317502c439b5ab964e0f9083f9ef1e8a11452222443  SILICIUM_UEFI.fd
+```
+
+### Tomorrow's first action (verbatim)
+
+```bash
+# [ON PHONE] exit the UEFI Shell from today's run & reboot to fastboot
+#   - power+vol-down ~10 s to force power off
+#   - power+vol-down together to enter fastboot
+#   (do not release vol-down too early)
+
+# [ON PC]
+cd /home/jimmy/hakios-darwin
+fastboot devices
+BENCH_BOARD=surya ./bench log
+```
+
+Then read the phone's screen. The first line of the chainload DXE's
+output selects one of the four branches above. Tap-copy the whole
+thing (including the byte dump) so we can diagnose precisely.
+
+### If chainload succeeds (loader starts)
+
+`bench log` returns with `logs/loader.log` populated. Per
+`Documentation/porting-checklist.md` step 5, look for:
+
+```
+display W x H at ADDRESS
+```
+
+That `ADDRESS` goes into `board.dts` as:
+
+```dts
+loader {
+    fb-base = <ADDRESS>;
+};
+```
+
+Likely value (based on the UEFI's `PcdMipiFrameBufferAddress`) is
+`0x9C000000`, but don't commit it until the log says so.
+
+Then `BENCH_BOARD=surya tools/boards.py doctor surya` should say
+`surya: nothing left to do before the first boot`, and the next step is
+`BENCH_DEFCONFIG=phone_first ./bench run` — the actual first boot.
+
+### Still open (parallel work)
+
+- **sm7150 clock offsets from Linux source**
+  (`drivers/clk/qcom/gcc-sdmmagpie.c`, `drivers/clk/qcom/dispcc-sdmmagpie.c`)
+  for the three TO-FILL-IN clock keys in `soc.dtsi` (`gcc-disp-ahb-cbcr`,
+  `dispcc-mdss-gdscr`, `dispcc-mdss-ahb-cbcr`). Blocks backlight /
+  display-scan / GPU features but not a bare first boot.
+- **WLED backlight driver** in the darwin tree — replace `type = "soft"`
+  in `board.dts` once the clocks are in and the panel is lit.
+- **cpufreq / ipc / adreno** sections — transfer from
+  `_template/soc.dtsi` + Linux source once the first boot proves the
+  path.

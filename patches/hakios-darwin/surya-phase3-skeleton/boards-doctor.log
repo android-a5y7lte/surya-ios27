@@ -1,0 +1,27 @@
+surya: Xiaomi POCO X3 NFC (sm7150), arch/arm64/boot/dts/surya/
+
+Step 1. The board and SoC files
+  ok     board.dts and soc.dtsi pass tools/boards.py check
+  to do  soc.dtsi, line 15: gcc-disp-ahb-cbcr is left to fill in (gcc_disp_ahb_clk: its .halt_reg)
+  to do  soc.dtsi, line 17: dispcc-mdss-gdscr is left to fill in (the display block's power switch (mdss_core_gdsc): its .gdscr)
+  to do  soc.dtsi, line 18: dispcc-mdss-ahb-cbcr is left to fill in (disp_cc_mdss_ahb_clk)
+  -      README.md is the template's form still: say in it what works once something does
+
+Step 2. The UEFI
+  ok     uefi { }: fd-base 0xce000000, fd-size 0x700000
+  ok     firmware/surya/uefi/ has the port's build
+
+Step 3. The loader
+  to do  no loader { } section: fb-base is the address the loader prints at its start, "display W x H at ADDRESS" (BENCH_BOARD=surya ./bench log)
+  ok     platform { }: 8 cores, io-base 0x400000
+
+Step 4. The first boot
+  ok     no feature listed: the first boot touches nothing of the phone (BENCH_DEFCONFIG=phone_first ./bench run)
+  -      start with one core (cpus=1), then all 8; a hang at the second is psci or core-shift in soc.dtsi
+  -      no boot { } section, which is optional: fastboot-product in it makes ./bench refuse another phone, cpus and bootargs are a plain run's
+
+Step 5. One piece at a time
+  -      can be listed next: buttons-pmic (buttons=1)
+  -      tools/boards.py status surya has every feature and what each still needs
+
+surya: 1 thing to do before the first boot (Documentation/porting.md)

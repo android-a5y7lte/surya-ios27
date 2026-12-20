@@ -1501,3 +1501,145 @@ Next task: start Phase 3 — drop
 clone at `firmware/surya/uefi/`, run the project's board-add tooling,
 wire up the memmap-derived `0xD0000000` load address, and transfer the
 Dec-17 backlight `0x53`/`0x55` preamble into `drivers/board/backlight.c`.
+
+## 2026-12-20 night — Phase 3 skeleton on hakios-darwin
+
+Jimmy's handoff after the SuryaCharDxe capture: start Phase 3. Done
+tonight, in /home/jimmy/hakios-darwin (shallow clone of
+oosexgang/hakios-xnu-kernel @ darwin branch, HEAD 4c336d7 from
+2026-12-18):
+
+### 1. UEFI staged in firmware/surya/uefi/ (git-ignored there)
+
+Files (filenames hardcoded in mkboot.py/image.py/boards.py:
+`UEFI_FILES = ('SILICIUM_UEFI.fd', 'BootShim.bin', 'device-tree.dtb')`
+— the "SILICIUM_" prefix is a project convention, not Mu-Silicium-
+specific content):
+
+```
+firmware/surya/uefi/
+├── SILICIUM_UEFI.fd   7,340,032 B   edk2-msm workspace/Build/.../SM7150_UEFI.fd
+│   sha256 5b6b6d7f8b2f9254874a260bdec55a22f77a1dca756121128b806cedf4ce7e4a
+├── BootShim.bin             144 B   edk2-msm tools/BootShim/BootShim.bin (SM7150, FD_BASE=0xCE000000)
+│   sha256 7f64231d4fc8b9611edadc1871338535675a761683d932d35c422b3092789a91
+└── device-tree.dtb    603,573 B   edk2-msm Platform/Xiaomi/sm7150/FdtBlob_compat/surya.dtb
+    sha256 c99da023c73dc4fee25f93081f66928be6115d615c740088a60cf4c9accecb0e
+```
+
+shas also archived at `patches/hakios-darwin/surya-phase3-skeleton/uefi-staging.sha256`.
+
+### 2. Board package via tools/boards.py new
+
+```
+tools/boards.py new surya \
+  --soc sm7150 \
+  --dts <dtc decomp of surya-stock.dtb> \
+  --panel qcom,mdss_dsi_nt36672c_huaxing_fhd_video \
+  --description "Xiaomi POCO X3 NFC"
+```
+
+First pass omitted `--panel` → tool took the first of 20+ candidates
+(generic simulator). Second pass with
+`qcom,mdss_dsi_nt36672c_huaxing_fhd_video` (the Huaxing NT36672C — the
+panel surya actually has) regenerated cleanly.
+
+Tool wrote three files; archived copies in
+`patches/hakios-darwin/surya-phase3-skeleton/`:
+
+- `arch/arm64/boot/dts/surya/board.dts` (with the edits below added
+  manually on top of the generated version)
+- `arch/arm64/boot/dts/surya/soc.dtsi`
+- `arch/arm64/boot/dts/surya/README.md` (template form)
+
+Auto-filled from the Android DTS: buttons (pon @ `0x408` = PM6150L PON,
+volume-up @ `0x4c1` = PM6150L GPIO2), RTC (PM6150 RTC_RW @ `0x060`),
+mic codec-reset GPIO 29, GIC regions, UFS host `0x01d84000`, TLMM
+`0x62b40000`, SPMI arbiter blocks, TSENS controllers, gcc/dispcc base
+addresses, PSCI "smc", 8 cores with core-shift 8.
+
+Noted by the tool:
+
+- **Backlight `type = "soft"`** (the panel's light is `bl_ctrl_wled`,
+  not DCS). Means last night's 0x53/0x55 DCS preamble work
+  (`497c89f32 drivers/board/backlight: send 0x53 and 0x55 before the
+  first 0x51`) does **not** apply to this path — WLED is PMIC-driven,
+  no panel DCS commands. Flagged in the Phase 3 skeleton commit; the
+  darwin-tree will need a WLED driver before brightness works for
+  real, software darkening is the stopgap.
+- Several panels in the tree; `--panel` picked the right one.
+- `ipc { }` left out (missing `ipcc` in the tree) — fill from
+  `_template/soc.dtsi` for ADSP / wifi-wcn6750 features.
+- `adreno { }` left out (missing `gpucc`, `rscc`, `smmu`, `qfprom`) —
+  fill from template for GPU feature.
+- `cpufreq { }` not in the tree.
+- `gcc-disp-ahb-cbcr`, `dispcc-mdss-gdscr`, `dispcc-mdss-ahb-cbcr`
+  are register offsets from Linux source (`gcc-sdmmagpie.c`,
+  `dispcc-sdmmagpie.c`), not any device tree.
+
+### 3. Manual additions on top of `new`
+
+- **`board.dts`** — added the `uefi { }` section with values from
+  edk2-msm:
+  ```
+  uefi {
+      fd-base = <0xCE000000>;      // sm7150.conf FD_BASE
+      fd-size = <0x700000>;        // sm7150.fdf  [FD.sm7150_UEFI] Size
+      header-version = <1>;        // configs/devices/surya.conf
+  };
+  ```
+- **`soc.dtsi`** — uncommented `io-base` and `io-size` under
+  `platform { }` with the 7-series convention per
+  `Documentation/porting.md`:
+  ```
+  io-base = <0x00400000>;
+  io-size = <0x3fc00000>;
+  ```
+
+### 4. `tools/boards.py doctor surya` after edits
+
+```
+Step 1. The board and SoC files
+  ok     board.dts and soc.dtsi pass tools/boards.py check
+  to do  soc.dtsi line 15: gcc-disp-ahb-cbcr      (gcc_disp_ahb_clk .halt_reg)
+  to do  soc.dtsi line 17: dispcc-mdss-gdscr      (mdss_core_gdsc .gdscr)
+  to do  soc.dtsi line 18: dispcc-mdss-ahb-cbcr   (disp_cc_mdss_ahb_clk)
+  -      README.md is template form; fill in once something works
+
+Step 2. The UEFI
+  ok     uefi { } fd-base 0xce000000 fd-size 0x700000
+  ok     firmware/surya/uefi/ has the port's build
+
+Step 3. The loader
+  to do  no loader { } section: fb-base from the first boot log line "display W x H at ADDRESS"
+  ok     platform { } 8 cores io-base 0x400000
+
+Step 4. The first boot — ok (no feature listed; a first-boot config touches nothing of the phone)
+
+Step 5. One piece at a time — buttons-pmic is the next feature to try
+```
+
+Overall: **"1 thing to do before the first boot"** — the `loader { fb-base }` value, which per porting.md comes out of an actual `./bench log` after a first boot attempt. The clock offsets block the backlight / display-scan / GPU features but not a bare first boot.
+
+### Open Phase 3 items for the next session
+
+- Attempt first `./bench run` (or equivalent) with `surya` board → read `display W x H at ADDR` → fill `loader { fb-base = <ADDR> }` in board.dts. The UEFI exposes `PcdMipiFrameBufferAddress = 0x9C000000` in sm7150.dsc, so the likely answer is `0x9C000000`, but don't commit it until a log confirms.
+- Pull sm7150 clock-driver register offsets from Linux
+  (`drivers/clk/qcom/gcc-sdmmagpie.c`, `drivers/clk/qcom/dispcc-sdmmagpie.c`)
+  for the three TO-FILL-IN clock keys.
+- Decide whether to build a WLED backlight driver in the darwin tree
+  (replace `type = "soft"` with `type = "wled"`) or defer behind
+  software darkening.
+- Transfer `cpufreq { }` + `ipc { }` + `adreno { }` from
+  `_template/soc.dtsi` + Linux source once the first boot proves the
+  path.
+
+### State of surya-ios27 vs hakios-darwin
+
+- **surya-ios27** (this repo, pushed to GitHub): REPORT.md, NOTES.md,
+  edk2-msm patch (`patches/edk2-msm/0001-surya-add-char-dxe.patch`),
+  build logs, Phase 3 skeleton snapshot
+  (`patches/hakios-darwin/surya-phase3-skeleton/`).
+- **hakios-darwin** (shallow clone at `/home/jimmy/hakios-darwin`,
+  local-only): the actual working darwin tree where Phase 3 boots
+  happen. Not pushed anywhere — the darwin branch is upstream's; our
+  local modifications live in-tree + are archived into surya-ios27.

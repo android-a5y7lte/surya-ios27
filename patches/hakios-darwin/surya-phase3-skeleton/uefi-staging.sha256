@@ -1,0 +1,6 @@
+# firmware/surya/uefi/ staging — files staged into hakios-darwin (gitignored there)
+# Not kept in-repo (binary). Reproducible from edk2-msm HEAD + patches/edk2-msm/0001-surya-add-char-dxe.patch.
+
+7f64231d4fc8b9611edadc1871338535675a761683d932d35c422b3092789a91  firmware/surya/uefi/BootShim.bin
+c99da023c73dc4fee25f93081f66928be6115d615c740088a60cf4c9accecb0e  firmware/surya/uefi/device-tree.dtb
+5b6b6d7f8b2f9254874a260bdec55a22f77a1dca756121128b806cedf4ce7e4a  firmware/surya/uefi/SILICIUM_UEFI.fd

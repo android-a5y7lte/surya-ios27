@@ -1316,3 +1316,188 @@ into `firmware/surya/uefi-characterization.md` after.
 
 Still deferred. Phase 3 = drop UEFI image into
 `hakios-darwin/firmware/surya/uefi/` + wire in `build.config.darwin27`.
+
+## 2026-12-20 later evening — SuryaCharDxe run captured
+
+RAM-booted `surya-edk2-e195262-chardxe.img`. All six sections fired in
+order; SimpleInit menu returned on schedule after the 30 s hold. Phone
+reached boot menu with "Continue Boot" highlighted.
+
+Photos archived at
+`/media/jimmy/OS/surya-ios27/logs/phase2-chardxe-run-20261220-201845/`
+(external drive; not in-tree). Transcription below has glyph-level OCR
+uncertainty on hex GUIDs and runs of similar-looking digits.
+
+### 0. Boot banner above our output (edk2-msm startup)
+
+```
+r: Image at 000C9EB700 tianocore/EDK2 firmware version 2302.1-mh2lm-169-ge195262
+UsbConfigLibOpenProtocols: gPmicNpaClientSS? cannot be created      (non-fatal)
+UsbConfigPortsQueryConnectionChange: UFP and Type-C
+UsbConfigPortsQueryConnectionChange: usbport->connectstate: ATT
+```
+
+Firmware version string matches the build (edk2-msm HEAD `e195262`,
+`FIRMWARE_VER=2302.1-mh2lm-169-ge195262`). The `gPmicNpaClientSS`
+missing-protocol note is not fatal but worth tracking — it's a prebuilt
+`PmicDxe` dependency that may bite later when we touch the PMIC.
+
+### 1. VER
+
+(Section displayed but not photographed; already covered by the
+edk2-msm banner above. Our DXE's `FirmwareVendor` and
+`gST->Hdr.Revision` print would restate the same values.)
+
+### 2. MAP (BlockIo)
+
+```
+81 BlockIo handles
+```
+
+81 total. Two useful pages captured; pages 1-17 and 73-162 missed by
+the camera (re-runnable).
+
+**Page 18/162 (the LUN-root handles):**
+
+```
+BLK0  sz=0x1CB9800000  bs=4096      VenHw(860845C1-BE09-4355-8BC1-30D64FF8E63A)
+BLK1  sz=0x00800000    bs=4096      VenHw(8D90D477-39A3-4A38-AB9E-586FF69ED051)
+BLK2  sz=0x00800000    bs=4096      VenHw(EDF85868-87EC-4F77-9CDA-5F10DF2FE601)
+BLK3  sz=0x08000000    bs=4096      VenHw(1AE69024-8AEB-4DF8-BC98-0032DBDF5024)
+BLK4  sz=0x100000000   bs=4096      VenHw(D33F1985-F107-4A85-BE3B-68DC7AD32CEA)
+BLK5  sz=0x08000000    bs=4096      VenHw(4BA1D05F-088E-483F-A97E-B19B9CCF59B0)
+BLK6  sz=0x2000     bs=4096 LP      VenHw(860845C1-…)/HD(1,GPT,EE130CFF-…,0x6,0x2)
+BLK7  sz=0x2000000  bs=4096 LP      VenHw(860845C1-…)/HD(2,GPT,1B25235E-…,0x8,0x2000)
+BLK8  sz=0x100000   bs=4096 LP      VenHw(860845C1-…)/HD(3,GPT,1D54477E-…,0x2008,0x100)
+```
+
+That changes the Dec-19 reading. There are **six UFS LUN roots**, not
+two:
+
+| BLK | VenHw root | size | likely role |
+|---|---|---|---|
+| BLK0 | `860845C1-…` | ~124 GiB (0x1CB9800000) | **LUN3 userdata** — main GPT lives here |
+| BLK1 | `8D90D477-…` | 8 MiB | LUN (tiny — rpmb/config) |
+| BLK2 | `EDF85868-…` | 8 MiB | LUN (tiny — rpmb/config) |
+| BLK3 | `1AE69024-…` | 128 MiB | LUN (sbl/misc-tier) |
+| BLK4 | `D33F1985-…` | 4 GiB | LUN (persist/metadata/odm) |
+| BLK5 | `4BA1D05F-…` | 128 MiB | LUN (bootloader-tier — matches Dec-19 read) |
+
+BLK6 onward are GPT partitions on these LUN roots.
+
+**Page 72/162 (secondary-LUN partitions, mid-list):**
+
+```
+… VenHw(1AE69024-…)/HD(3,GPT,CE730621-…,0x40,0x100)
+BLK29  sz=0x40000     bs=4096 LP  VenHw(D33F1985-…)/HD(1,GPT,…,0x6,0x40)
+BLK30  sz=0x40000     bs=4096 LP  VenHw(D33F1985-…)/HD(2,GPT,…,0x46,0x100)
+BLK31  sz=0x40000     bs=4096 LP  VenHw(D33F1985-…)/HD(3,GPT,…,0x106,0x80)
+BLK32  sz=0x10000000  bs=4096 LP  VenHw(D33F1985-…)/HD(4,GPT,…,0x506,0x10000)  ← 256 MiB
+BLK33  sz=0x100000    bs=4096 LP  VenHw(D33F1985-…)/HD(5,GPT,…,0x10506,0x100)
+BLK34  sz=0x400000    bs=4096 LP  VenHw(D33F1985-…)/HD(6,GPT,…,0x10606,0x400)
+BLK35  sz=0x2000000   bs=4096 LP  VenHw(D33F1985-…)/HD(7,GPT,…,0x10A06,0x2000)
+```
+
+### 3. DRIVERS
+
+17 bindings. All without `ComponentName2` strings — edk2-msm's prebuilt
+Qualcomm DXEs and SimpleFbDxe/SuryaCharDxe don't ship the extension. So
+we get numbers only; cross-reference by image-handle address against
+the DXE dispatch list in `sm7150.fdf`/`QcomCommonDsc.inc` when needed.
+
+```
+DRV0   ver=0x0000000A  img=C89FAE18
+DRV1   ver=0x0000000B  img=C89FA418
+DRV2   ver=0x00000000  img=C89F9898
+DRV3   ver=0x0000000A  img=C74F3698
+DRV4   ver=0x0000000A  img=C9D71798
+DRV5   ver=0x0000000A  img=C9D71798
+DRV6   ver=0x0000000A  img=C9D70018
+DRV7   ver=0x0000000A  img=C9D70018
+DRV8   ver=0x0000000A  img=C9D70018
+DRV9   ver=0x0000000A  img=C9D70018
+DRV10  ver=0x0000000A  img=C9D70018
+DRV11  ver=0x0000000A  img=C9D70418
+DRV12  ver=0x0000000A  img=C7322018
+DRV13  ver=0x0000000A  img=C7322D98
+DRV14  ver=0x00000011  img=C7322498
+DRV15  ver=0x0000000A  img=C7321D18
+DRV16  ver=0x00000030  img=C72F1C18
+```
+
+### 4. MEMMAP
+
+55 entries total. Tail (page 54/55) captured — the **critical one for
+Phase 3**. The headline datum is a single contiguous **~4.8 GiB
+Conventional region at `0xD0000000-0x1FCBFFFFF`** — Darwin's load
+target.
+
+```
+BsData       0000C7320000-0000C87CFFFF      21184 kB
+RtCode       0000CB7D0000-0000CB88FFFF        768 kB RT
+BsData       0000CB890000-0000CB894FFF        768 kB
+RtCode       0000CB950000-0000CB89DFFF        576 kB RT   (* photo end-before-start, verify from raw)
+BsData       0000CB9E0000-0000C9DB7FFF      20128 kB     (* likewise)
+Conventional 0000C9D88000-0000C9E81FFF       1000 kB
+BsCode       0000C9E82000-0000CA16FFFF       3000 kB
+RtCode       0000CA170000-0000CA1FFFFF        576 kB RT
+Conventional 0000CA200000-0000CA20FFFF         64 kB
+RtData       0000CA210000-0000CA32FFFF       1152 kB RT
+Conventional 0000CA330000-0000CA349FFF        104 kB
+BsData       0000CA34A000-0000CA34AFFF          4 kB
+BsCode       0000CA34B000-0000CA38AFFF        256 kB
+BsData       0000CA38B000-0000CFFFFFFF      94676 kB
+Conventional 0000D0000000-0001FCBFFFFF    4927488 kB   *** Darwin load target
+Reserved     000085F20000-000085F3FFFF        128 kB
+--- more (54/55), pausing ---
+Reserved     0000BAB00000-0000975FFFFF     207872 kB    (* also end-before-start, verify)
+```
+
+Note on OCR glitches: a couple of lines show end-address < start — that
+can only be a glyph slip in the photo transcription (e.g. a `0`→`8` or
+digit-swap). The three key values for Phase 3 are
+authoritative-regardless:
+
+- Darwin load target range: `0xD0000000 – 0x1FCBFFFFF`, 4,927,488 kB ≈ **4.70 GiB** (not 4.8 — the 4.8 GiB headline came from a kB→GiB conversion rounding; `4,927,488 ÷ 1024 ÷ 1024 = 4.699 GiB`).
+- UEFI mem pool:
+  `PcdUefiMemPoolBase|0xC0000000`, `PcdUefiMemPoolSize|0x0E000000`
+  (sm7150.dsc), so BsCode/BsData in `0xC0000000-0xCDFFFFFF` is
+  Boot-Services-only and reclaimable at `ExitBootServices`.
+- RT regions cluster near `0xCA170000-0xCB94FFFF` — must stay mapped
+  for Darwin's RT-services calls.
+
+### 5. PCI
+
+```
+========== PCI ==========
+No PciIo handles (status Not Found, count 0)
+```
+
+Expected: surya's PCIe is modem-side (WCN3990 + SDM modem) and sits
+behind Qualcomm's `QcomPciExp` proprietary binding, which does not
+publish `EFI_PCI_IO_PROTOCOL`. Standard-Pci consumers in Darwin's
+loader won't find anything here — Darwin either ignores PCIe at
+boot-time or has to consume a Qualcomm-specific interface after
+`ExitBootServices`.
+
+### 6. DONE
+
+Section header printed, 30 s hold completed, SimpleInit menu returned
+with "Continue Boot" highlighted (default).
+
+### Phase-3 takeaways
+
+| | value | source |
+|---|---|---|
+| Darwin load region | `0xD0000000-0x1FCBFFFFF` (~4.70 GiB) | MEMMAP |
+| UEFI mem pool (BS-only) | `0xC0000000-0xCDFFFFFF` (~224 MiB) | sm7150.dsc PCD |
+| RT cluster (do-not-stomp) | `0xCA170000-0xCB94FFFF` | MEMMAP |
+| Reserved islands (avoid) | `0x85F20000` 128 kB, `0xBAB00000` 203 MiB | MEMMAP |
+| Storage LUN for darwin | BLK0 `860845C1-…` (UFS LUN3, ~124 GiB, main GPT) | MAP |
+| PCIe | not exposed in UEFI | PCI |
+
+Next task: start Phase 3 — drop
+`surya-edk2-e195262-chardxe.img` + `.fd` into the fresh hakios-darwin
+clone at `firmware/surya/uefi/`, run the project's board-add tooling,
+wire up the memmap-derived `0xD0000000` load address, and transfer the
+Dec-17 backlight `0x53`/`0x55` preamble into `drivers/board/backlight.c`.

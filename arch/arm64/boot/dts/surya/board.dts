@@ -111,18 +111,19 @@
 	// + interrupts + sound-pins + sound-function. Add once the iOS 27
 	// driver is written. iOS 16 step A5c proved both amps make sound.
 
-	// The port's own partition (darwin): filled in by ios27/storage.sh
-	// into a copy of this file that stays out of git. Jimmy's plan
-	// (2026-10-15): iOS root goes into the existing userdata partition
-	// (no GPT changes), so this storage { } is not needed for the first
-	// boot. Kept as reference for the eventual install path.
-	// storage {
-	//	type-guid    = "TYPE-GUID";
-	//	unique-guid  = "UNIQUE-GUID";
-	//	first-lba    = <FIRST>;
-	//	last-lba     = <LAST>;
-	//	write-first  = <2042368>;
-	// };
+	// The port's own partition (darwin): carved 2026-12-21 via sgdisk in TWRP.
+	// Shrunk userdata (p16) from 104.86 GiB to 84.86 GiB and created new
+	// partition p17 "darwin" (20 GiB - 4 KiB, Apple_APFS type) at the end
+	// of UFS LUN 0. GPT backups in firmware/surya/gpt-backups/{pre,post}-carve.sgdisk.
+	// write-first is 0 until darwin-write.py writes Darwin + cryptexes and
+	// reports back the LBA past its payload.
+	storage {
+		type-guid    = "7c3457ef-0000-11aa-aa11-00306543ecac";
+		unique-guid  = "c675f969-4c16-4cb7-94ec-52a09ac7a2a0";
+		first-lba    = <24877052>;
+		last-lba     = <30119930>;
+		write-first  = <2042368>;
+	};
 
 	// The loader under this phone's U-Boot (uefi/profile/xiaomi/surya):
 	// identifies the board by the framebuffer U-Boot reports. The

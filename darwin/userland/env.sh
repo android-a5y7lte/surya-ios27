@@ -41,16 +41,26 @@ SDK=${DARWIN_SDK:-$THEOS/sdks/iPhoneOS16.5.sdk}   # (DARWIN_SDK: another place o
 # opcode 0x00"): then the code is built for arm64 with chained fixups and its header named arm64e afterwards
 # (pac_strip below), as Documentation/darwin26-boot.md found to load (there is no PAC to take out of arm64 code)
 DARWIN_LD=${DARWIN_LD:-$THEOS/toolchain/linux/iphone/bin/ld}
+# Upstream clang (what xnu-clang wraps) lacks Apple's ptrauth.h, and the 16.5 SDK's Availability.h doesn't
+# chain to os/availability.h, so framework headers that use API_AVAILABLE() can't parse. Supply both:
+#   -idirafter hostinc/darwin-compat   : single-header dir with only ptrauth.h (symlink). NOT XNU_SRC/EXTERNAL_HEADERS
+#                                        directly - that also ships a kernel-space stdatomic.h stub that would
+#                                        shadow clang's user-space one.
+#   -include os/availability.h          : force-include so API_AVAILABLE expands in every TU
+DARWIN_COMPAT="-idirafter $IOS_REPO/hostinc/darwin-compat -include $SDK/usr/include/os/availability.h"
 # shellcheck disable=SC2034  # for the scripts that source this file
 if [ -x "$DARWIN_LD" ]; then
-	DYN="xnu-clang -arch arm64e -isysroot $SDK -O1 -mios-version-min=16.0 --ld-path=$DARWIN_LD"
+	DYN="xnu-clang -arch arm64e -isysroot $SDK $DARWIN_COMPAT -O1 -mios-version-min=16.0 --ld-path=$DARWIN_LD"
 	DARWIN_LLD=0
 else
 	echo "no ld64 at $DARWIN_LD (theos' toolchain, or DARWIN_LD=FILE): ours are linked by ld64.lld, as arm64" >&2
 	# (+pauth: for the assembler, the PAC instructions some of ours write by hand, which pacstrip then rewrites)
 	# ld64-lld-wrap translates legacy -iphoneos_version_min to -platform_version so ld64.lld-20 accepts it
 	# (xnu-clang hardwires --ld-path to cctools ld64, which can't read iOS 16.5 SDK's tbd-version:4 files).
-	DYN="xnu-clang -arch arm64 -Xclang -target-feature -Xclang +pauth -isysroot $SDK -O1 -mios-version-min=16.0 -Wl,-fixup_chains --ld-path=$IOS_REPO/kernel/deps/host/bin/ld64-lld-wrap"
+	# Upstream clang 18 doesn't accept the __ptrauth(key,addr,disc) type qualifier (Apple / clang-19+).
+	# In this branch we compile as plain arm64 anyway and let pacstrip rewrite the header to arm64e
+	# after linking, so the signed-pointer semantics don't apply -- strip __ptrauth to a no-op macro.
+	DYN="xnu-clang -arch arm64 -Xclang -target-feature -Xclang +pauth -isysroot $SDK $DARWIN_COMPAT -D__ptrauth(k,a,d)= -O1 -mios-version-min=16.0 -Wl,-fixup_chains --ld-path=$IOS_REPO/kernel/deps/host/bin/ld64-lld-wrap"
 	DARWIN_LLD=1
 fi
 export IOS OBJ BOARD LDID US SDK

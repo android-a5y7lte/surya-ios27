@@ -1,0 +1,9 @@
+{
+    "lun": 0,
+    "partition": 17,
+    "first": 24877052,
+    "last": 30119930,
+    "type": "7C3457EF-0000-11AA-AA11-00306543ECAC",
+    "unique": "C675F969-4C16-4CB7-94EC-52A09AC7A2A0",
+    "node": "/dev/block/sda17"
+}

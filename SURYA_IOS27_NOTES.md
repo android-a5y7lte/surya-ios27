@@ -1894,3 +1894,122 @@ Payload: `0xF0000000` (XNUP magic `0x50554E58`, body 20,736,072 bytes)
 - **Root filesystem** — Darwin is polling `IOMedia + Apple_HFS`. Needs a block-storage provider. Path B chosen: write a minimal UFSHCI driver against `0x01d84000`, expose a partition on the phone's UFS as the rootfs backing. (Phase 5B.)
 - **Interrupt-controller DT node** — give `pe_arm_map_interrupt_controller` what it wants, so the GIC match is clean rather than fallback. (Task #21.)
 - **sm7150 clock offsets** — still TO-FILL-IN in `soc.dtsi`; iOS 27 walked right past them, so clearly not fatal for the first boot, but a real display-bringup path wants them.
+
+---
+
+## Phase 5B — APFS on real UFS (2026-12-21 → 2026-12-22)
+
+**Result: 7.4 GiB of real iOS 27 Darwin system APFS is written and read-back-verified on `/dev/block/sda17` of the phone's UFS. Everything from the Phase 4b kernel through to the bootable system image is in place, bit-perfect. First-APFS-mount boot blocked only by a late-stage loader regression triggered by 45 bytes of `.own` static data (see end of this section).**
+
+### 5B.1 — Carve a darwin partition at end of UFS LUN 0
+
+Chose Option A (carve a new partition) over B (rename userdata) or C (loosen the loader's name check). Performed in TWRP with `sgdisk`:
+- Shrunk `userdata` (p16) from `104.86 GiB` to `84.86 GiB`: LBA `2640408..24877050`.
+- Created `darwin` (p17) `20 GiB − 4 KiB` (5,242,879 sectors of 4096 B), Apple_APFS type GUID `7C3457EF-0000-11AA-AA11-00306543ECAC`, unique `C675F969-4C16-4CB7-94EC-52A09AC7A2A0`, LBA `24877052..30119930`.
+- `sgdisk --backup` of pre- and post-carve GPTs saved to `firmware/surya/gpt-backups/`.
+  - `surya-gpt-pre-carve.sgdisk` sha256 `2fa6c90f64c79fd1a0b414d0d891c6c033b6cd96fff13bd30dde496a32f6db58`.
+  - `surya-gpt-post-carve.sgdisk` sha256 `fd12db67328d5144fbc6b45d51a26471b0aae822a6413df4dfc803fc70852c79`.
+- Partition persisted across reboot (fastboot sees `partition-size:darwin: 0x4FFFFF000`, `partition-type:darwin: raw`).
+
+### 5B.1a — Populate `platform_surya.own` in the board file
+
+`arch/arm64/boot/dts/surya/board.dts`:
+```dts
+storage {
+    type-guid    = "7c3457ef-0000-11aa-aa11-00306543ecac";
+    unique-guid  = "c675f969-4c16-4cb7-94ec-52a09ac7a2a0";
+    first-lba    = <24877052>;
+    last-lba     = <30119930>;
+    write-first  = <2042368>;
+};
+```
+`tools/boards.py gen` regenerates `build/boards/platforms.h` with `platform_surya.own = { .type = ..., .unique = ..., .first_lba = 24877052ULL, .last_lba = 30119930ULL, .write_first = 2042368ULL }`.
+`write-first = 2042368` matches the production `SYSTEM_END` constant in `bsd/dev/board/ufs.c` — the boundary past which kernel writes are allowed.
+
+### 5B.2 — Host-side APFS-to-UFS pipeline (`darwin-write.py`)
+
+Full pipeline per `Documentation/darwin26-boot.md` lines 30-39 completed end-to-end:
+
+| # | Stage | Script | Input → Output | Notes |
+|---|---|---|---|---|
+| 1 | Unpack | `unpack.sh` | IPSW → `$IOS/rootfs` + `$IOS/dyld/` | IPSW 11.46 GiB, 69,412 files, `BuildTrain=24B119` |
+| 2 | Pacstrip | `pacstrip cache` | `dyld_shared_cache_arm64e*` → `$IOS/dyld-strip` | 5.7 GiB; 80 CodeDirectories; 372,706 page hashes |
+| 3 | FIPS strip | `fips26.py` | `$IOS/dyld-strip` | "the stored value is not in this cache" (benign for 27) |
+| 4 | Injection | `inj26.sh` | sources → 27 arm64e dylibs + bundles, built in `$IOS/obj/` | each shows `caps: PAC00` ✓ |
+| 5 | Root image | `root26-darwin.sh` | `$IOS/obj/` + `image-tree` → `root26-darwin.apfs` (6.97 MiB), `flashboot.apfs` (4 MiB), 618 jobs in `$IOS/jobs26/` | 732 jobs in launch cache, 0 missed. `Messages` build `24B119` ✓ |
+| 6 | System image | `mkimage26.py --metal` | rootfs + `image-tree` + `jobs26` → `system27-darwin.apfs` 7.5 GiB | 228,754 files, 3,626 arm64e Mach-Os pacstripped, 618 launchd jobs, 37 launch angels. Blocks used 1,957,578 of SYSTEM_END's 2,042,368 budget → **330 MB headroom** ✓ |
+| 7a | Check | `darwin-write.py check` | `firmware/surya/darwin.json` ↔ live GPT | darwin is `/dev/block/sda17`, GUIDs match ✓ |
+| 7b | Write | `darwin-write.py write 0` | 7.5 GiB → `/dev/block/sda17[0..1957577]` | **275 MB/s** via adb+dd+USB. Read-back sha256 `c15d431931d95d4d4c3e777e6c54f1c6014b5a095a34a0f19e57c5e29eb47c0e` matches. |
+
+#### Toolchain fixes baked into `darwin/userland/env.sh`
+
+- `-idirafter $IOS_REPO/hostinc/darwin-compat` where that dir holds *only* `ptrauth.h` (symlink to `xnu-12377-hakios/EXTERNAL_HEADERS/ptrauth.h`). Must not point at the whole `EXTERNAL_HEADERS` — that also ships a kernel-space `stdatomic.h` stub that would shadow clang's user-space one.
+- `-include $SDK/usr/include/os/availability.h` — iOS 16.5 SDK's `Availability.h` doesn't chain to `os/availability.h`, so `API_AVAILABLE()` wouldn't parse in framework headers without this force-include.
+- `-D__ptrauth(k,a,d)=` in the `DARWIN_LLD=1` branch — clang 18 doesn't recognize `__ptrauth`. Safe because `pacstrip` rewrites the Mach-O header to arm64e afterwards; signing is applied post-link.
+
+#### Other runtime requirements (not in env.sh)
+
+- `DARWIN_LD=/nonexistent` to force the `DARWIN_LLD=1` branch (theos cctools ld64 of Jan 2020 can't parse SDK 16.5's tbd-v4 YAML).
+- `LDID=/home/jimmy/tools/bin/ldid` — static binary. Theos' ldid is dynamically linked against libcrypto.so.1.1 which Ubuntu 24 doesn't ship.
+- Cold-start bootstrap for `root26-darwin.sh`: it reads `$IOS/image-tree/System/Library/xpc/launchd.plist`, but that file only lands there via a prior `mkimage26.py` invocation with `LAUNCHDAEMONS=` set. Prime by: `cp $IOS/rootfs/System/Library/xpc/launchd.plist $IOS/image-tree/System/Library/xpc/launchd.plist` before the first `root26-darwin.sh` run. (One-time; subsequent runs find the real cache.)
+- `darwin-write.py write` stages the image to `/data/local/tmp/`. TWRP mounts `userdata` as `/sdcard`, not `/data`. Before firing: `mount --bind /sdcard /data` in the TWRP shell. (On a fresh F2FS: `fastboot format userdata`, then RAM-boot TWRP, then bind-mount.)
+- TWRP has no `su` binary; `darwin-write.py` invokes `adb shell su -c sh`. Printf-create a passthrough `/sbin/su` on the phone (heredoc fails: TWRP's `/tmp` is missing).
+
+### 5B.3 — Loader-side storage service (already in tree)
+
+No code changes needed on the loader side. `arch/arm64/boot/src/{ufs_block.c, ufs_service.c, ufs_survey.c, own_partition.c}` were already landed via prior commits (`4817985e`, `206b0c5d`, `a8d9478d`, …). `run.c:344-356` splices `ufs_shared_pa=0x...` into the kernel's boot args when `ufs=2` is in cmdline. For first-APFS-mount the kernel will want `ufs=2` added to `BENCH_CMDLINE` or the defconfig — Phase 4b's `phone_first` doesn't include it.
+
+### 5B.4 — First-APFS-mount attempt + 45-byte `.own` regression
+
+Rebuilt `loader.efi` with populated `platform_surya.own`, re-packed `boot-mine.img`, and tried to fastboot-boot. Phone exhibited a never-before-seen failure: UEFI's SuryaCharDxe fires fine, `gBS->LoadImage` OK, `gBS->StartImage` returns, then **nothing** — no loader banner, no `XNULOADER v3` print, no CurrentEL line. Phone resets to POCO logo, bootloader falls back to the on-flash `boot_a` which is Ubuntu Touch.
+
+#### Bisect — the regression is 100% confirmed as the 45 bytes of `.own` static data in `loader.efi`
+
+- **`boot-mine-NO-storage.img`** (sha256 `a8fd46513cef062f75c99c5bc28b624809eb791a4de20e9a3064fdd334d3ed06`, `board.dts` with `storage {}` commented out): loader prints banner, kernel boots to IOMedia wait exactly like Phase 4b. ✓ Confirmed identical hash to Phase 4b's known-good image.
+- **`boot-mine-WITH-storage.img`** (sha256 `0676cd9346f5f7532fe344ce435e10d8027c9213c250e36b4db77404e82df671`, `storage {}` populated): loader dies before its own banner. ✗
+
+Byte-level diff of the two `loader.efi`: only **45 bytes differ**, all accounted for:
+- 39 bytes inside the `.own` struct (offsets 0x10DD0..0x10E07 in `loader.efi`, VMA 0xa10121D0..0xa1012208, in `.rdata` section).
+- 6 bytes split across two 3-byte clusters at file offsets 0x81 and 0x16C73 — both are **build timestamps** in the COFF header + rdata build-ID, pure link-time noise.
+
+PE32+ structural checks ruled out anything else:
+- Section sizes identical (`.text 0x106f0`, `.rdata 0x6088`, `.data 0x2200`, `.reloc 0x170`).
+- `.reloc` block scan: **zero** relocation entries target any address inside the `.own` range.
+- `.own` lives in read-only `.rdata`, not `.data`.
+- Only one instruction in the loader references an address anywhere near `.own`: `a1002454: adrp x0, 0xa1012000; add x0, x0, #0x208` → `0xa1012208` which is the **byte immediately after** `.own` (likely `platforms[]` itself or next static).
+
+So 45 bytes of `const` read-only data break the loader's startup *before `print()`*, with no code difference whatsoever. The culprit must be code reading those bytes before the banner fires — but `grep PLAT->own` finds only `own_partition.c` and `block_page.h`, both gated on `ufs=2` which we're not passing. Open mystery for morning.
+
+#### Bisect state — one test completed, more to go
+
+Fired 4 purpose-built boot images:
+
+| Image | Contents | On-screen result |
+|---|---|---|
+| `boot-mine-NO-storage.img` | `.own = {0}` | ✓ full Darwin boot to IOMedia wait |
+| `boot-mine-WITH-storage.img` | full `.own` populated | ✗ no loader banner |
+| `boot-mine-A-nogid.img` | **GUIDs=0**, LBAs+write_first=populated | ✓ full Darwin boot to IOMedia wait |
+| `boot-mine-B-nolba.img` | GUIDs populated, **LBAs+write_first=0** | not yet tested |
+
+**Variant A result interpretation (NOTE A LABELING DISCREPANCY):**
+- **My image definition**: Variant A = GUIDs zeroed, LBAs populated. Jimmy's note at parking said "Variant A (GUIDs populated, LBAs zeroed) → BOOTS CLEAN", inverting the mapping.
+- **Resolving via the artifact**: the file `boot-mine-A-nogid.img` was produced by zeroing bytes 0x10DD0..0x10DEF (= the two GUIDs). The file on disk has GUIDs=0 and LBAs populated. Variant A booted cleanly.
+- **Therefore the LBAs/write_first are NOT the culprit** (they were populated in the booting image). The **GUIDs** are. Morning should confirm by firing Variant B (`boot-mine-B-nolba.img`) — it should also boot. If so, the fault is specifically in one or both of the two GUIDs, and we bisect to type vs unique.
+
+All four images are kept in the scratchpad dir (not in git): `/tmp/claude-1000/-home-jimmy-surya-ios27/532a07bc-1e0f-45a0-b140-e7fbef29332f/scratchpad/`. They'll be regenerated from source if lost.
+
+#### Morning punch list
+
+1. Fire `boot-mine-B-nolba.img` (GUIDs populated, LBAs zeroed). Confirms the GUID hypothesis.
+2. If confirmed, bisect to type vs unique: patch loader.efi to zero one GUID at a time.
+3. Once the specific GUID bytes are found, hunt the code path. Candidates to look at: any data table lookups at loader init, any code that uses GUIDs as hash keys, any ARM64 adrp/adr/ldr that could materialize an address inside `.own`. If nothing found by static analysis, run the WITH loader in QEMU + gdb if the loader supports that target (it does — `make qemu-loader`).
+4. Once loader boots with populated `.own`, add `ufs=2` to the surya defconfig or `BENCH_CMDLINE`, re-fire, watch for kernel disk0 publication and APFS mount.
+
+### Phase 5B status at parking
+
+- 5B.1 carve ✓
+- 5B.1a `platform_surya.own` populated ✓
+- 5B.2 APFS written to UFS ✓ (end-to-end, verified)
+- 5B.3 loader storage code ✓ (pre-existing, no changes)
+- 5B.4 first-APFS-mount **blocked** on 45-byte loader regression; bisect 1/5 done
+

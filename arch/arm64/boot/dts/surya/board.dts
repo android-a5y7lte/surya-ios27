@@ -138,6 +138,16 @@
 		reboot-cookie = <0x146aa65c 0x77665500>;
 	};
 
+	// The UEFI from edk2-porting/edk2-msm for surya (Phase 2, built with
+	// SuryaCharDxe + SuryaChainloadDxe folded into CharDxe's ReadyToBoot).
+	// Staged at firmware/surya/uefi/{SILICIUM_UEFI.fd, BootShim.bin,
+	// device-tree.dtb}. Values from configs/sm7150.conf of edk2-msm.
+	uefi {
+		fd-base = <0xCE000000>;
+		fd-size = <0x700000>;
+		header-version = <1>;
+	};
+
 	// First Darwin 26/27 runs on surya: same cores + timer PPI as
 	// sunfish (shared SM7150), cmdline mirrors T-v3/v4 — the drivers
 	// we've seen come up on surya hardware, off for the rest.

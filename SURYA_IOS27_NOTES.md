@@ -1837,3 +1837,60 @@ Then `BENCH_BOARD=surya tools/boards.py doctor surya` should say
 - **cpufreq / ipc / adreno** sections — transfer from
   `_template/soc.dtsi` + Linux source once the first boot proves the
   path.
+
+---
+
+## Phase 4b — First XNU boot on surya (2026-12-21)
+
+**Result: Darwin Kernel Version 12377.121.6 executed on SM7150 hardware, made it from `pe_arm_init_interrupts` through `vm_page_bootstrap`, `IOKit IOMD setownership`, `BANK subsystem`, `MAC Framework`, `mbinit`, `dlil_init`, `ifnet_attach` on lo0, into the root-fs probe loop. No panic. Kernel heartbeat incrementing.**
+
+Image: `boot-mine.img` 14,319,616 B · sha256 `a8fd46513cef062f75c99c5bc28b624809eb791a4de20e9a3064fdd334d3ed06`
+Kernel: `mach.development.bcm2837` 20,626,512 B · built Wed Dec 16 20:23:55 UTC 2026
+Identity: `iPhone12,1` / `n104ap` / `t8030` (A13 Bionic)
+Screen: `828×1792` logical on `1080×2400` panel · `4320 bytes per row`
+Framebuffer: `0x9C000000`
+UEFI: `0xCE000000`, 0x700000 bytes
+Payload: `0xF0000000` (XNUP magic `0x50554E58`, body 20,736,072 bytes)
+
+### What happened in order
+
+1. **CharDxe** came up (Renegade Project, UEFI 2.7), walked GPT, printed BLK pages 1..162.
+2. **SuryaChainloadDxe** on ReadyToBoot found XNUP at `0xF0000000` and handed off.
+3. **loader.efi** parsed the Mach-O and jumped to the kernel's `__text`.
+4. **XNU** at `[227.364066] kprintf initialized` through:
+   - `Initialize_screen: b=9c000000 … p=000010E0` — Darwin took the framebuffer
+   - `gic: v3, distributor 0xfffffff130264000, redistributor 0xfffffff130354000, virtual timer PPI 19`
+   - `pmap_startup() init/release time: 130990 microsec`
+   - `vm_page_bootstrap: 264433 free pages, 5839 wired pages`
+   - `zone_init: map VN (3686M usable)`, `map DATA (4915M usable)`
+   - `IOKit IOMD setownership ENABLED`
+   - `GenericARMPE: platform "N104AP"` · `GenericARMCPU: cpu 0 (phys id 0x700) registered`
+   - `Copyright (c) 1982, 1986, 1989, 1991, 1993 The Regents of the University of California`
+   - `MAC Framework successfully initialized`
+   - `using 5311 buffer headers and 4703 cluster IO buffer headers`
+   - `mbinit: done [96 MB total pool size, (64/32) split]`
+   - `dlil_init: All the created dlil kernel threads have been scheduled`
+   - `ifnet_attach: All kernel threads created for interface lo0`
+   - `MiniIOMobileFramebuffer: display 828x1792 on a panel of 1080x2400`
+   - `adreno: gcc is at 0x100000` · `dispcc is at 0xaf00000` · `intf1 is at 0xae6b000`
+   - `MiniIOMobileFramebuffer: panel scan: a refresh every 16662 us …`
+5. **Steady state**: `Waiting on <dict … IOMedia … Apple_HFS …>`, `the kernel has logged 822 bytes, heartbeat 1 … 2 … 3, crumb 56`.
+
+### Cosmetic warnings (not blocking)
+
+- `pe_arm_map_interrupt_controller: failed to find the interrupt-controller.` — DT missing explicit `interrupt-controller` node; GIC came up via fallback.
+- `pe_arm_init_debug: failed to find cpu-debug-interface` — non-fatal.
+
+### What this unlocked
+
+- `BootShim.S` hakios ABI (fd_base/fd_size at offset 72, pld_base/pld_max at offset 88) is correct on real hardware.
+- `SuryaChainloadDxe` hook on `ReadyToBoot` cleanly reaches the loader.
+- `loader.efi` platforms[] match on `fb_base == 0x9C000000` selects `platform_surya`.
+- XNUP parse + Mach-O load + `kernel va`/`entry` printout + jump to kernel.
+- `mach.development.bcm2837` can run on a non-bcm2837 SoC provided the DT names the interrupt controller addresses correctly.
+
+### Still open
+
+- **Root filesystem** — Darwin is polling `IOMedia + Apple_HFS`. Needs a block-storage provider. Path B chosen: write a minimal UFSHCI driver against `0x01d84000`, expose a partition on the phone's UFS as the rootfs backing. (Phase 5B.)
+- **Interrupt-controller DT node** — give `pe_arm_map_interrupt_controller` what it wants, so the GIC match is clean rather than fallback. (Task #21.)
+- **sm7150 clock offsets** — still TO-FILL-IN in `soc.dtsi`; iOS 27 walked right past them, so clearly not fatal for the first boot, but a real display-bringup path wants them.

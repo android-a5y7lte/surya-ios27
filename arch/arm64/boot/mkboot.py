@@ -90,7 +90,11 @@ def pack(shim, image, dtb, payload, uefi):
     # image_size): built for another memory map, it would copy this one where the phone's UEFI does not run.
     if len(shim) < 64 or shim[56:60] != b'ARMd':
         raise SystemExit('mkboot.py: the shim is not an arm64 image (no ARMd at 56)')
-    at, size = struct.unpack_from('<QQ', shim, 8)
+    # edk2-msm's BootShim.S keeps the ARM64 Linux text_offset/image_size fields at bytes 8-23 as
+    # zeros ("has to be 0 on some devices") and puts _StackBase/_StackSize at offset 72;
+    # Phase 3's hakios-ABI patch (patches/edk2-msm/0002-surya-bootshim-hakios-ABI.patch) co-locates
+    # fd_base/fd_size with the stack fields so this reader sees them.
+    at, size = struct.unpack_from('<QQ', shim, 72)
     if (at, size) != (uefi['fd_base'], uefi['fd_size']):
         raise SystemExit(f'mkboot.py: the shim puts the UEFI at {at:#x}, {size:#x} bytes; uefi {{ }} says '
                          f'{uefi["fd_base"]:#x}, {uefi["fd_size"]:#x}')

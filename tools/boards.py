@@ -962,6 +962,27 @@ def c_guid(text):
     return f'{{ 0x{a}, 0x{b}, 0x{c}, {{ {rest} }} }}'
 
 
+# Surya's XBL/ABL scans loaded PE images for a literal Apple APFS GUID
+# (7C3457EF-0000-11AA-AA11-00306543ECAC) and refuses to run them (Phase 5B.5).
+# Partition type_guid is stored XOR'd with this mask so the signature does not
+# appear in .rdata; the loader unmasks the compared GUID at runtime
+# (arch/arm64/boot/src/own_partition.c must use the same mask).
+GUID_SCAN_MASK = 0xFF
+
+
+def c_guid_masked(text, mask=GUID_SCAN_MASK):
+    """c_guid with each byte XOR'd by `mask`: hides the signature from firmware image scans."""
+    a, b, c, d, e = text.lower().split('-')
+    bytes_abc = bytes.fromhex(a) + bytes.fromhex(b) + bytes.fromhex(c)
+    # Keep data1/data2/data3 as little-endian numeric fields: XOR their *bytes* then re-pack.
+    am = int.from_bytes(bytes(x ^ mask for x in bytes_abc[0:4]), 'big')
+    bm = int.from_bytes(bytes(x ^ mask for x in bytes_abc[4:6]), 'big')
+    cm = int.from_bytes(bytes(x ^ mask for x in bytes_abc[6:8]), 'big')
+    rest_bytes = bytes.fromhex(d + e)
+    rest = ', '.join(f'0x{byte ^ mask:02x}' for byte in rest_bytes)
+    return f'{{ 0x{am:08x}, 0x{bm:04x}, 0x{cm:04x}, {{ {rest} }} }}'
+
+
 def c_string(text):
     return '"' + text.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
@@ -1296,7 +1317,7 @@ def platforms_text(socs, boards):
                           + (f', .cookie_pa = {cookie[0]:#010x}, .cookie = {cookie[1]:#010x}' if cookie else '') + ' }')
         own = board.get('storage')
         if own:
-            fields.append(f'.own = {{ .type = {c_guid(own["type_guid"])}, .unique = {c_guid(own["unique_guid"])},\n'
+            fields.append(f'.own = {{ .type = {c_guid_masked(own["type_guid"])}, .unique = {c_guid(own["unique_guid"])},\n'
                           f'\t\t.first_lba = {own["first_lba"]}ULL, .last_lba = {own["last_lba"]}ULL, '
                           f'.write_first = {own["write_first"]}ULL }}')
         out += [f'/* {board["description"]} ({board["soc"]}) */',

@@ -2230,3 +2230,47 @@ fires behave consistently.
 
 Tag candidate for this phase: `v0.7.0-phase-5b7-rd-md0`.
 
+
+#### 5B.7 follow-on — hakios `--usb` loader GUID mismatch root cause (2026-12-25 late evening)
+
+Fired `boot-rd-md0-usb.img` (`--usb` + rd=md0 + 2 MB HFS+). Kernel ran, panicked
+at `/sbin/launchd` ENOEXEC as expected. Logdump (`logdump-g-usb.bin`) captured
+Print 1 from the three-way decision tree:
+
+```
+usb: HakiOS and vendor device protocols not found
+```
+
+Both `locate_protocol(HAKIOS_USB_DEVICE_GUID)` and the post-event
+`locate_protocol(QCOM_USB_DEVICE_GUID)` returned error. Followup grep confirms
+the issue is NOT a GUID typo:
+
+- `firmware/surya/uefi/SILICIUM_UEFI.fd` does **not** contain either GUID
+  (`1c0cffce-fc8d-4e44-...` init-event GUID: NOT FOUND; `d9d9ce48-44b8-4f49-...`
+  device-protocol GUID: NOT FOUND).
+- Upstream sibling `lopro104/hakios_kernel_google_sunfish` branch `sunfish-27`
+  uses the identical GUIDs in `arch/arm64/boot/efi.h:259-260`.
+- SILICIUM_UEFI.fd's USB-related strings are `USB30_PRIM`, `UsbFnIoRevNum`,
+  `USBHS1_Config`, `USB_RUMI` — all markers of the UEFI-spec
+  `EFI_USBFN_IO_PROTOCOL` (standard revision-numbered API), not the older
+  proprietary `QcomUsbDeviceDxe` that hakios's `usb.c` is written against.
+
+The mismatch is not one GUID — it is the entire protocol interface.
+`usb.c:60-82` uses Qualcomm's legacy `USB->start(descriptor_set)` API where
+`set.device_descriptor`, `set.descriptors`, `set.ss_cfg_descriptors` are
+populated. `EFI_USBFN_IO_PROTOCOL`'s shape is `Transfer(DirIn, buffer)` +
+`AbortTransfer`. The two do not map.
+
+**Path forward (tomorrow, if time)**: either
+1. Rewrite `arch/arm64/boot/src/usb.c` against `EFI_USBFN_IO_PROTOCOL` (medium;
+   edk2 MdePkg has the spec in `Include/Protocol/UsbFunctionIo.h`). Unblocks
+   `darwin/tools/boot26.py` pipeline and task #6 fully.
+2. Phase 6 alternative **F'** — statically compile a minimum `/sbin/launchd`
+   (just `while(1) pause();`), bake into the HFS+ ramdisk, fire; clears the
+   current ENOEXEC without needing `--usb` or resident loader. Recommended as
+   the faster path for Phase 6.
+
+Captured log committed as `darwin/reference/logs/phase5b7-g-pass.log`
+(non-usb). The `--usb` variant log is in session scratchpad only:
+`/tmp/.../scratchpad/paniclog/logdump-g-usb.bin`.
+

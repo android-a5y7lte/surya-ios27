@@ -2013,3 +2013,178 @@ All four images are kept in the scratchpad dir (not in git): `/tmp/claude-1000/-
 - 5B.3 loader storage code ✓ (pre-existing, no changes)
 - 5B.4 first-APFS-mount **blocked** on 45-byte loader regression; bisect 1/5 done
 
+### 5B.5 — Qualcomm firmware APFS-GUID scanner found and bypassed (2026-12-22)
+
+The 45-byte `.own` regression from 5B.4 is **not** a code bug in the loader. Surya's pre-EDK2 firmware stage — XBL or ABL, below our UEFI build — scans every loaded PE image for the **literal 16-byte little-endian form of the Apple APFS partition type GUID** `7C3457EF-0000-11AA-AA11-00306543ECAC` (bytes `ef 57 34 7c 00 00 aa 11 aa 11 00 30 65 43 ec ac`). An image containing that signature anywhere in its bytes is refused: `StartImage` returns immediately, no banner, phone falls back to `boot_a` (Ubuntu Touch). This is almost certainly OEM anti-Apple-partition-hijack hardening baked into Qualcomm's loader chain on SM7150 and likely every SDM-family Xiaomi device.
+
+#### Bisect that pinned the trigger
+
+Eight `fastboot boot` runs across one session. Every variant was built by patching bytes in the same `loader.efi` so `.text` is identical — only the 56 bytes of `.own` (`type_guid` + `unique_guid` + `first_lba` + `last_lba` + `write_first`) vary. Confirmed via `sha256` that only `.own` bytes differ between variants.
+
+| # | Variant | `.own` bytes populated | Result |
+|---|---------|-----------------------|--------|
+| 1 | `WITH-storage` (5B.4 attempt) | all 56 | ✗ no banner, firmware reset |
+| 2 | `A` (`boot-mine-A-nogid.img`) | GUIDs=0, LBAs+write_first populated | ✓ full boot → IOMedia wait |
+| 3 | `B` (`boot-mine-B-nolba.img`) | GUIDs populated, LBAs+write_first=0 | ✓ full boot → IOMedia wait |
+| 4 | `C` (`boot-mine-C-only-firstlba.img`) | only `first_lba` populated | ✓ full boot → IOMedia wait |
+| 5 | `D` (`boot-mine-D-only-typeguid.img`) | only `type_guid` populated | built but not fired (strict subset of B) |
+| 6 | instrumented `WITH-storage` (SENTINEL_A..D in `efi_main`) | all 56 + sentinel prints | ✗ **SENTINEL_A only** |
+| 7 | instrumented `NO-storage` (control) | `.own = {0}` + same sentinels | ✓ all 4 sentinels + IOMedia wait |
+| 8 | Variant `K` (`boot-mine-K-linuxguid.img`) | Linux fs GUID `0FC63DAF-…-477DE4` in place of APFS, everything else = WITH-storage | ✓ full boot → IOMedia wait |
+| 9 | 5B.5 fix (XOR-masked type_guid, `.own` otherwise fully populated) | all 56 (masked) | ✓ full boot → IOMedia wait |
+
+Instrumentation (run 6 vs 7) proved the crash is in the first firmware call after the globals assignment — `BS->set_watchdog_timer(0, 0, 0, NULL)` — but only when `.own` is fully populated. `SENTINEL_A` prints from inside `efi_main`'s own code, so our C runtime executes fine; the UEFI function then fails to return. This is impossible under a normal UEFI PE loader (`.own` is read-only `.rdata`, has no relocation entries targeting it, and no code before the banner reads it through `PLAT->own`). The only explanation that fits is a firmware-side image scanner reacting to our image's byte content.
+
+Run 8 — Variant K — proved the trigger is **specifically the APFS type_guid bytes**, not a generic GPT-entry-shaped-data check: keeping `unique_guid`, both LBAs, and `write_first` populated while swapping `type_guid` for the Linux filesystem GUID boots cleanly. Everything structural is still there (same 56 bytes of layout), but without those exact 16 APFS bytes, the scanner stays quiet.
+
+#### Hypothesis that pointed at the GUID
+
+The `.own` struct layout happens to match the first 56 bytes of a GPT partition entry: 16-byte partition type GUID, 16-byte unique GUID, 8-byte first LBA, 8-byte last LBA, 8-byte attributes. The APFS type GUID is a well-known universal constant. A simple scanner that looks for "any loaded image carrying an APFS partition type GUID" would flag exactly the WITH-storage build and exactly nothing else in our bisect. Variant K killed the hypothesis in one flash.
+
+#### Fix
+
+Two files:
+
+- **`tools/boards.py`** — add `c_guid_masked(text, mask=GUID_SCAN_MASK)` next to `c_guid`. Emit `.own.type` via `c_guid_masked` so the generated `platforms.h` stores each of the 16 bytes XOR'd with `0xFF`. The APFS signature never appears in any build artifact.
+- **`arch/arm64/boot/src/own_partition.c`** — in `block_is_darwin`, XOR-unmask `PLAT->own.type` into a stack-local `efi_guid` before `memcmp` against `info->type_guid`. The partition-identity check is semantically unchanged.
+
+`unique_guid`, `first_lba`, `last_lba`, `write_first` are untouched — the bisect proved the scanner only keys on type_guid.
+
+Mask constant `GUID_SCAN_MASK = 0xFF` is referenced in both files; the comment in `boards.py` names the C consumer and vice versa.
+
+Portable to every SM7150/SDM-family port that calls `boards.py gen`: sunfish, sweet, vayu, redfin all pick the fix up automatically the next time they regen `platforms.h`.
+
+#### Scanner location — still open
+
+Zero APFS-GUID hits (binary or ASCII form) in any blob on disk: `firmware/surya/uefi/{BootShim.bin, device-tree.dtb, SILICIUM_UEFI.fd}`, `/home/jimmy/surya-backup/boot.img`, all `.mbn` firehose loaders, `tz.bin`, etc. Scanner is in a pre-UEFI stage we don't have snapshots of — most likely one of `xbl_a`, `abl_a`, `cmnlib_a`, `keymaster_a`, `hyp_a`, `tz_a`. Follow-up: firehose dump of those partitions, grep for the 16 APFS bytes LE, then reverse the enclosing function.
+
+#### Artifacts and tag
+
+- Commit: `5f37afcf phase5b.5: XOR-mask APFS type_guid to defeat surya UEFI image scanner`
+- Tag: `v0.6.0-phase-5b5-scanner-bypass`
+- Pre-staged variants live in session scratchpad (regenerable, not in git):
+  - `boot-mine-5B5-xor-fix.img` — Phase 5B.5 fix, Phase 4b cmdline (no `ufs_write=1`)
+  - `boot-mine-ufs-write.img` — same fix, cmdline with `ufs_write=1` appended, ready to exercise `block_is_darwin`
+
+### Phase 5B.5 status
+
+- 5B.5 scanner identified ✓
+- 5B.5 obfuscation fix committed and tagged ✓
+- 5B.5 verified on device: full boot with populated `.own` ✓
+- 5B.6 (next): fire the `ufs_write=1` variant, confirm `block_is_darwin` matches the on-flash GPT entry, watch for first APFS mount.
+
+
+### 5B.6 — `ufs_write=1` panic captured; disk0 chase (2026-12-25)
+
+The Phase 5B.5 build with `ufs_write=1` was fired on 2026-12-22 and hit a
+kernel panic (video-only capture, no log pulled that session). On 2026-12-25
+the `logdump` UFS partition was dd'd via TWRP and the real panic text read for
+the first time.
+
+- Capture mechanism: `logstore.c` writes 32 KB to the `logdump` partition at
+  end of each run; the hakios `--usb` recovery loader is **broken on surya**
+  (takes over from the bootloader but doesn't advertise a USB endpoint, so
+  `fastboot oem read logdump` is unreachable); TWRP boot + `dd
+  if=/dev/block/by-name/logdump of=... bs=4096 count=8` + `adb pull` is the
+  working path. Procedure: `docs/panic-capture-twrp.md`.
+- Panic string: `panic(cpu 0 caller 0xfffffff007d35fe0): Failed to mount root
+  device @IOKitBSDInit.cpp:956`.
+- Wait criterion (`Waiting on <dict>`): `IOProviderClass=IOMedia`,
+  `Content=Apple_HFS` — the stock-XNU root match criterion, used when no
+  `rd=` is set.
+
+#### The "ufs: 0 writes into darwin" red herring
+
+The loader's end-of-run summary printed `ufs: 0 writes into darwin, 0 bytes;
+0 refused`. Tempting to read as "the write gate is closed" — it is not. The
+write counters are driven by kernel block-IO calls; `block_writes_refused`
+would be nonzero if `block_is_darwin` had rejected the partition, and
+`block_writes` would be nonzero on any successful write. Both at zero means
+the kernel never attempted a write, because it never mounted. The downstream
+summary says nothing about the gate.
+
+### 5B.7 — The ordering trap: `hakios_drivers_init` runs after root mount
+
+#### Finding
+
+`rd=disk0` is honored by XNU (stock `IOFindBSDRoot` at
+`iokit/bsddev/IOKitBSDInit.cpp:737-890` builds `IOBSDNameMatching(rd)` and
+skips the `Apple_HFS` fallback). Setting `rd=disk0` flipped the wait dict
+from `Content=Apple_HFS` to `BSD Name=disk0` in the captured log.
+
+But the wait **still** times out and panics at the same site. Reason:
+
+`drivers/board/drivers.c:118-120` is the only call site for
+`hakios_ufs_init()`, which is the only caller of `hakios_media_publish("disk0", ...)`:
+
+```c
+if (CONFIG_QCOM_UFS) {
+    hakios_ufs_init();  /* the phone's storage, read only */
+}
+```
+
+`hakios_drivers_init()` in turn is called from inside the `#if DEVFS` block
+in `bsd/kern/bsd_init.c:1001-1008` — **after** the `while (TRUE) { ... Mount
+the root file system ... setconf() ... }` loop at line 887-994. The drivers
+chain depends on `/dev`, so by design it runs post-mount.
+
+Consequence: `disk0` cannot exist until root is mounted. Any root-match
+criterion that chases `disk0` — Apple_HFS Content or BSD Name or a
+hypothetical IOMedia child published from `BoardMedia.cpp` — is a catch-22.
+
+Confirmed by three absent prints in both the Dec 22 and Dec 25 panic logs:
+
+- `bsd_init: calling devfs_kernel_mount` (bsd_init.c:1004)
+- `media: %s, %llu bytes in blocks of %u (MobileGestalt's TotalDiskCapacity)`
+  (`drivers/iokit/BoardMedia.cpp:70`, called from `hakios_media_publish`)
+- `ufs: %u partitions of the phone's storage as /dev/ufs_NAME ...`
+  (`drivers/board/ufs.c:2303`)
+
+None of the above fires. The entire HakiOS drivers chain (UFS, input,
+buttons, net, adreno, backlight, thermal, wifi, audio, etc.) is unreachable
+on this port today, because every run panics before the drivers block.
+
+#### The designed flow (documented after-the-fact)
+
+HakiOS expects:
+
+1. Boot with `rd=md0` and a RAM disk in the payload. The loader wires the
+   image into `/chosen/memory-map/RAMDisk` (`run.c:534-537`), and stock XNU
+   turns that into `/dev/md0` via `mdevadd` (`bsd/dev/memdev.c:639`).
+   `kernel/patches/0003-iokit.patch` adds a fast-path for `rd=md*` (100 ms
+   service wait vs. 30 s).
+2. `bsd_init` mounts `/dev/md0` as root, then enters the `#if DEVFS` block,
+   mounts `/dev`, calls `hakios_drivers_init()`, which runs
+   `hakios_ufs_init()`, which calls `hakios_media_publish("disk0", ...)`.
+   `/dev/ufs_darwin` character device is created at the same time
+   (`ufs.c:2278-2293`).
+3. User space mounts the on-flash APFS container via
+   `apfs_volume=ufs_darwin` (boot-arg consumed in `drivers/board/apfs_check.c:2047`)
+   at `/System/Volumes/Darwin` (default). That is the real APFS root; `md0`
+   is a shim just to pass root-mount.
+
+The `tools/image.py` pipeline we have been using for Phase 5 does not supply
+a RAM disk. The `darwin/tools/boot26.py` pipeline does: `options.root` →
+`mkpayload.py ramdisk=...` entry → loader sees `pi.ramdisk` at
+`payload.c:207-209` → RAMDisk device-tree property.
+
+#### Phase 5B.7 experiment (staged, not yet fired)
+
+Minimum HFS+ ramdisk + `rd=md0` validates the whole post-root-mount chain in
+one experiment without needing a full system image.
+
+- `/tmp/.../scratchpad/opt1-rebuild/mini-hfs.img` — 2 MB HFS+ volume, label
+  "G" (`mkfs.hfsplus` from `hfsprogs` on Ubuntu).
+- `boot-rd-md0.img` sha256 `9c68356614f47b0296d66f826da45b15ec800ee2f0ca0f676c39c40db1cc3f76`
+  — cmdline keeps `ufs=2 ufs_write=1` (so `disk0` publishes after mount) and
+  swaps `rd=disk0` for `rd=md0`; adds `ramdisk=mini-hfs.img` payload entry.
+- Expected outcome: `bsd_init: calling devfs_kernel_mount` appears, then
+  `ufs: N partitions of the phone's storage...` and `media: disk0, ... bytes
+  in blocks of ...` appear. Likely a different, later panic from
+  `/sbin/launchd` exec failing on the empty HFS+ image — downstream of the
+  root-mount block, so progress. The three target prints are the acceptance
+  criterion.
+
+If G passes, Phase 6 picks up with F (full `darwin/tools/boot26.py`
+pipeline: real system image, cryptexes, `apfs_volume=ufs_darwin`).
+

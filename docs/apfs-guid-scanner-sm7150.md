@@ -256,6 +256,14 @@ phone's storage...`, `media: disk0, ...` all fire. A later panic from
 `/sbin/launchd` exec failing on the empty volume is fine — it is downstream
 of the root-mount block.
 
+## Verified on surya 2026-12-25
+
+The 2 MB HFS+ + `rd=md0` recipe above was fired on surya and all three
+target prints (`bsd_init: calling devfs_kernel_mount`, `media: disk0, ...`,
+`ufs: 76 partitions ...`) appeared in logdump. The downstream panic moved
+to `Process 1 exec of /sbin/launchd failed, errno 8 @kern_exec.c:8681` as
+expected — ENOEXEC on the empty HFS+ volume, post-drivers-init.
+
 ## Credit
 
 Found on `surya` (POCO X3 NFC) 2026-12-25 while chasing a `Failed to mount

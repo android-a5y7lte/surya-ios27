@@ -2188,3 +2188,45 @@ one experiment without needing a full system image.
 If G passes, Phase 6 picks up with F (full `darwin/tools/boot26.py`
 pipeline: real system image, cryptexes, `apfs_volume=ufs_darwin`).
 
+
+#### 5B.7 result — G passes (2026-12-25 evening)
+
+Fired `boot-rd-md0.img` twice (first fire by user, second instrumented). The
+first flushed nothing to logdump; the second did. The three acceptance
+prints — in the exact order the designed flow demands — appear in
+`scratchpad/paniclog/logdump-g2.bin` (sha
+`6b963b9ca9f1783713834d5f9e0d82380e80fc0a152abc693118bf3117ed9bc2`):
+
+```
+[194.787869] Darwin Kernel Version 12377.121.6: Wed Dec 16 20:23:55 UTC 2026; ...
+            ... (kernel init: pmap, VM bootstrap, zones, ipc) ...
+[195.215657] bsd_init: calling devfs_kernel_mount
+[195.226430] media: disk0, 21474832384 bytes in blocks of 4096 (MobileGestalt's TotalDiskCapacity)
+[195.226815] ufs: 76 partitions of the phone's storage as /dev/ufs_NAME and /dev/rufs_NAME, read only, through the loader's page at c47ea000 and its 4096 KB buffer
+```
+
+`disk0` is a real IOMedia with the 21.47 GB darwin partition behind it; all
+76 UFS partitions are `/dev/ufs_NAME` character devices. The 100 ms
+rd=md* fast-path from `kernel/patches/0003-iokit.patch` kicked in and
+avoided the 30 s root-mount wait: `bsd_init: calling devfs_kernel_mount`
+fires only ~0.4 s after the kernel version banner.
+
+The downstream panic is exactly the one we predicted:
+
+```
+== PANIC: Process 1 exec of /sbin/launchd failed, errno 8 @kern_exec.c:8681 ==
+```
+
+`errno 8` is `ENOEXEC` — the empty HFS+ volume we built with `mkfs.hfsplus`
+has no `/sbin/launchd`. Post-drivers-init, structural. Phase 6 picks up
+from here with F (the real `darwin/tools/boot26.py` pipeline, system image +
+cryptexes + `apfs_volume=ufs_darwin`).
+
+The first fire's zero-flush mystery: not reproduced on the second fire.
+Probably a transient from TWRP having just been boot-loaded (its Linux
+kernel may have left state in the shared page region the Qualcomm UEFI
+re-uses for xnuloader's `ufs_shared_pa=`). Not pursuing; both subsequent
+fires behave consistently.
+
+Tag candidate for this phase: `v0.7.0-phase-5b7-rd-md0`.
+

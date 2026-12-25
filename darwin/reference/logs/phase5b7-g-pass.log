@@ -1,0 +1,422 @@
++--------------------------------------------------+
+|  HakiOS                                          |
++--------------------------------------------------+
+  Open XNU boot environment
+
+XNULOADER v3  |  UEFI recovery
+CurrentEL=1 MIDR=51df805e MMFR0=101122 CNTFRQ=19200000 image=c387f000
+display 1080 x 2400 at 9c000000
+platform surya
+device Xiaomi POCO X3 NFC
+watchdog: status ret=ffffffffffffffff ctl=0 since_pet=0; set_time=ffffffffffffffff enable=ffffffffffffffff pet=ffffffffffffffff
+payload entry 'loader.efi' size 19200
+payload entry 'kernel' size 13abc50
+payload entry 'ramdisk' size 200000
+payload entry 'cmdline' size 10b
+kernel va fffffff007004000..fffffff00893fc50 entry fffffff0075a64a8
+largest free block f4000000 size 108000000
+phys window f4000000 size 108000000, claim status 0
+low DMA memory bb87f000
+kernel loaded at pa f7004000..f8940000
+pac: the kernel has no __DATA,__pac_keys section: no keys, nothing to sign
+ramdisk at pa f8940000 size 200000
+ufs: firmware table 0: 76b6bdfa-2acd-4462-9e3f-cb58c969d937 at ca386fd0
+ufs: firmware table 1: fc1bcdb0-7d31-49aa-936a-a460d9dd083 at c9d84598
+ufs: firmware table 2: ee4e5898-3914-4259-9d6e-dc7bd7943cf at c9d84718
+ufs: firmware table 3: 5ad34ba-6f02-4214-952e-4da0398e2bb9 at ca36c180
+ufs: firmware table 4: 7739f24c-93d7-11d4-9a3a-090273fc14d at c9d80018
+ufs: firmware table 5: 4c19049f-4137-4dd3-9c10-8b97a83ffdfa at ca36cb28
+ufs: firmware table 6: 49152e77-1ada-4764-b7a2-7afefed95e8b at ca36db78
+ufs: firmware table 7: 8868e871-e4f1-11d3-bc22-080c73c8881 at c7210018
+ufs: firmware table 8: eb9d2d31-2d88-11d3-9a16-090273fc14d at c71b0000
+ufs: firmware table 9: f2fd1544-9794-4a2c-992e-e5bbcf20e394 at c7190000
+ufs: unit 0: path 1.4[c145088609be55438bc130d64ff8e63a]
+ufs: unit 1: path 1.4[77d4908da339384aab9e586ff69ed051]
+ufs: unit 2: path 1.4[6858f8edec87774f9cda5f10df2fe601]
+ufs: unit 3: path 1.4[2490e61aeb8af84dbc980032dbdf5024]
+ufs: unit 4: path 1.4[85193fd307f1854abe3868dc7ad32cea]
+ufs: unit 5: path 1.4[5fd0a14b8e083f48a97eb19b9ccf59b0]
+ufs: darwin (LBA 24877052..30119930 of unit 0): its blocks from 2042368 on may be written this run
+ufs: block service: 76 partitions and 6 units, page c47ea000, buffer c3aa6000 of 4096 KB
+return slot patched at f75a77f0, checkpoint 0
+identity: serial number 6KGQPHBLGW, ECID b0da5c06e100f (a random one: another device at every boot; identity= keeps one, tools/identity.py)
+cores for the kernel, in the order it takes them: 700 600 500 400 300 200 100
+device tree f8b40000 len 4b38, boot_args f8b50000, top f8b54000
+cmdline: debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 bootcpu=7 vtimer_intid=19 panel_autorefresh=1 gpu=0 metal=0 wifi=0 adsp=0 sound=0 cam=0 touchscreen=0 buttons=0 battery=0 launchd_unsecure_cache=1 loader_return_after=0 bt=0 ufs=2 ufs_write=1 cpus=1 -v systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0 rd=md0
+the kernel will run on core 700 (this is core 0)
+jumping to f75a64a8
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+core 700: the firmware answers 0 to the request to start it
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+2 s: the kernel has logged 1434 bytes, heartbeat 1, crumb 56; the last of it:
+at 0xae05000 (its flush bit 0 in the control path at 0xae02000)
+MiniIOMobileFramebuffer: flipping: the interface's interrupt status 0xa00 before the first flip
+
+== PANIC: Process 1 exec of /sbin/launchd failed, errno 8 @kern_exec.c:8681 ==
+
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+pac: CORE200-PROBEv6 pacib_zero=0 pacib_real=0 pacia_zero=0 (fault lr 1aac2370073e3604)
+ufs: 0 writes into darwin, 0 bytes (the data volume's not read back, flushed 0 times apart); 0 refused
+kernel returned: log at f7e7d140, 28974 bytes
+log: 36864 bytes written to logdump (0), flushed (0), read back the same (0)
+
+== KERNEL LOG ==
+cmdpanel: no pingpong does tear checks: the panel was not left in command mode, nothing done
+GenericARMPE: all 1 processors are running (R): the scheduler is told
+adreno: gcc is at 0x100000
+adreno: dispcc is at 0xaf00000
+adreno: intf1 is at 0xae6b000
+MiniIOSurface: scanout: 4 pieces of 5904 KB below 4 GB put aside for the window server's 828x1792 frames, the first at 0xfa840000
+board: surya (Xiaomi POCO X3 NFC, sm7150): cpufreq-epss buttons-pmic display-scan battery-pm6150 gpu-a618
+rtc: the PM6150's RTC (slave 0, registers 0x6000, channel 2, type 0x7) reads 97444522 s; the calendar reads 1797452635, 1700008113 s more: hw.rtc_seconds
+backlight: board surya, backend none, level 600
+thermal: surya: trip 70.0 C, clear 62.0 C, critical 95.0 C; the groups at rows 6 0, floors 3 0 (thermal=1: looking only)
+tl: h at 195231404 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 34.4 C (thermal=1: looking only)
+MiniIOMobileFramebuffer: flipping: the pipe as the firmware left it: size 0x9600438 xy 0 stride 4320, pixel extension 0 0 0x9600438, scaler 0
+MiniIOMobileFramebuffer: flipping: 2 frames of 10240 KB at 0x9c000000 0xfbf50000 0, shown through the pipe at 0xae05000 (its flush bit 0 in the control path at 0xae02000)
+MiniIOMobileFramebuffer: flipping: the interface's interrupt status 0xa00 before the first flip
+
+== PANIC: Process 1 exec of /sbin/launchd failed, errno 8 @kern_exec.c:8681 ==
+
+--- kernel message buffer ---
+[  194.785258]:  vm_cache_geometry_colors: 4
+[  194.785276]: do_cacheid() - 131072 bytes Unknown cache (I:65536 D:65536 (separate)), 16-way assoc, 64 bytes/line
+[  194.785310]: [processor_init] processor 0 belongs to processor set 0 of type 1
+[  194.787016]: kprintf initialized
+[  194.787474]: initialize_screen: b=9C000000, w=00000438, h=00000960, r=000010E0, d=00000000
+[  194.787579]: pe_arm_init_interrupts: args: 0xfffffff007e06fa0
+[  194.787606]: pe_arm_map_interrupt_controller: soc_phys:  0x400000
+[  194.787633]: pe_arm_map_interrupt_controller: failed to find the interrupt-controller.
+[  194.787667]: pe_arm_init_debug: failed to find cpu-debug-interface
+[  194.787795]: gic: v3, distributor 0xfffffff12ec64000, cpu 0's redistributor 0xfffffff12ed54000, virtual timer on PPI 19
+[  194.787869]: Darwin Kernel Version 12377.121.6: Wed Dec 16 20:23:55 UTC 2026; jimmy:xnu-12377-hakios/BUILD/obj/DEVELOPMENT_ARM64_BCM2837
+[  194.787912]: scale_setup: max_mem_actual 0x107f00000 sane_size 0x10336f000 serverperfmode 0 scale 2 base 512 -> task_max 1024 thread_max 5120
+[  194.932393]: pmap_startup() init/release time: 130927 microsec
+[  194.932423]: vm_page_bootstrap: 264304 free pages, 5968 wired pages
+[  194.961689]: VM bootstrap: 60 maps, 256 entries and 64 nodes available
+[  194.961720]: Enable all vm_debug options with boot-arg vm_debug=1
+[  194.961827]: Maximum number of VM swap files: 5
+[  194.962280]: ipc_kernel_map          : 0xfffffff13011c000 - 0xfffffff13211c000 (32M)
+[  194.962314]: compressor              : 0xfffffff13211c000 - 0xfffffff23a064000 (4223M)
+[  194.962340]: mb                      : 0xfffffff23a064000 - 0xfffffff240064000 (96M)
+[  194.962364]: kmem_data_private_range : 0xfffffff240064000 - 0xfffffff349418000 (4243M)
+[  194.962390]: gIOKitPageableFixed     : 0xfffffff349418000 - 0xfffffff3a9418000 (1536M)
+[  194.962415]: bsd_pageable            : 0xfffffff3a9418000 - 0xfffffff3aa660000 (18M)
+[  194.962439]: ipc_kernel_copy_map     : 0xfffffff3aa660000 - 0xfffffff3aae60000 (8M)
+[  194.962463]: zones                   : 0xfffffff3aae60000 - 0xfffffff9aae60000 (24G)
+[  194.962486]: kmem_io                 : 0xfffffff9aae60000 - 0xfffffff9eae60000 (1024M)
+[  194.962511]: kmem_ptr_range_0        : 0xfffffff9eae60000 - 0xfffffffaf4218000 (4243M)
+[  194.962535]: zone_meta               : 0xfffffffaf4218000 - 0xfffffffaf6660000 (36M)
+[  194.962558]: bufferhdr               : 0xfffffffaf6660000 - 0xfffffffaf6948000 (2976K)
+[  194.962582]: kmem_data_shared_range  : 0xfffffffaf6948000 - 0xfffffffbffcfc000 (4243M)
+[  194.962616]: vm: "vm_compressor_mode" is 2
+[  194.962727]: zone_init: map VM    0xfffffff3aae60000:0xfffffff4914c4000 (3686M, 3686M usable)
+[  194.962791]: zone_init: map RO    0xfffffff4914c4000:0xfffffff4de198000 (1228M, 1228M usable)
+[  194.962845]: zone_init: map GEN0  0xfffffff4de198000:0xfffffff5c47fc000 (3686M, 3686M usable)
+[  194.962900]: zone_init: map GEN1  0xfffffff5c47fc000:0xfffffff6aae60000 (3686M, 3686M usable)
+[  194.962953]: zone_init: map GEN2  0xfffffff6aae60000:0xfffffff7914c8000 (3686M, 3686M usable)
+[  194.963005]: zone_init: map GEN3  0xfffffff7914c8000:0xfffffff877b30000 (3686M, 3686M usable)
+[  194.963088]: zone_init: map DATA  0xfffffff877b30000:0xfffffff9aae60000 (4915M, 4915M usable)
+[  194.963141]: zone_init: metadata  0xfffffffaf4228000:0xfffffffaf5a28000 (24M)
+[  194.963164]: zone_init: metabits  0xfffffffaf5a28000:0xfffffffaf6650000 (12M)
+[  194.963186]: zone_init: extra     0:0 (0B)
+[  194.963963]: Unable to find vm tag  for btlog
+[  194.964458]: VM bootstrap done: 58 maps, 232 entries and 60 nodes left
+[  195.016040]: IOKit IOMD setownership ENABLED
+[  195.016079]: ATM subsystem is initialized
+[  195.019349]: standard timeslicing quantum is 10000 us
+[  195.019372]: standard background quantum is 2500 us
+[  195.019413]: Scheduler: Default of edge
+[  195.019434]: Setting scheduler priority decay band limit 18
+[  195.019936]: OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
+[  195.019959]: OSLog stream verification: 0
+[  195.020377]: Log queues configured: slot count: 9, per-slot size: 32768, total size: 294912
+[  195.020462]: Long logs support configured: size: 16384
+[  195.021252]: Firehose configured: 16 chunks, 8 io pages
+[  195.021275]: [trap_telemetry] trap_telemetry_init
+[  195.022157]: BANK subsystem is initialized
+[  195.022404]: mig_table_max_displ = 90 mach_kobj_count = 381
+[  195.023502]: EXT_PANICLOG: Initializing list
+[  195.034087]: suspend_cluster_powerdown_locked>calling sched_update_powered_cores to suspend powerdown
+[  195.034139]: EXT_PANICLOG: Initializing list
+[  195.034163]: kdp_core zlib memory 0x8000
+[  195.035182]: Registered coredump handler for kernel
+[  195.035202]: Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
+[  195.035237]: Initializing serial KDP
+[  195.064393]: iBoot version: iBoot-8422.100.650
+[  195.064553]: iBoot Stage 2 version: 
+[  195.084122]: IONVRAM.cpp:start:1447 - ...
+[  195.084643]: IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
+[  195.084939]: IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
+[  195.085560]: IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, commonPartitionSize - 0x1fd0, systemPartitionOffset - 0xffffffff, systemPartitionSize - 0
+[  195.086305]: IONVRAMCHRPHandler.cpp:unserializeVariables:584 - _commonSize 0x1fd0, _systemSize 0
+[  195.086682]: IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
+[  195.088096]: minicrypto: registered (md5, sha1, sha2, hmac, aes-ecb/cbc/ctr, hmac-drbg prng); no xts/gcm, no RSA; des, 3des and chacha20-poly1305 refused
+[  195.088714]: ulock_initialize>thread_max=5120, ull_hash_buckets=2048
+[  195.088924]: vm: creating swapout thread
+[  195.089127]: vm: creating swapfile creation thread
+[  195.089361]: vm: creating swapfile GC thread
+[  195.090639]: lockdown_mode: lockdown mode in nvram is off
+[  195.091200]: calling mpo_policy_init for vnguard
+[  195.091378]: Security policy loaded: Guarded vnode policy (vnguard)
+[  195.091621]: calling mpo_policy_init for AMFI
+[  195.091768]: Security policy loaded: Apple Mobile File Integrity (stand-in) (AMFI)
+[  195.092068]: calling mpo_policy_init for Sandbox
+[  195.092226]: Security policy loaded: Seatbelt sandbox policy (stand-in) (Sandbox)
+[  195.105643]: No POST boot-arg set.
+[  195.113102]: GenericARMPE: no time given: the calendar starts at 1797452635, this kernel's build
+[  195.115268]: PMRD: PMTraceWorker 0x57c9a6ba0ae4e4e1
+[  195.118813]: PMRD: power event 7 args 0x57c9a6baf13b3c41 0x0
+[  195.119296]: PMRD: changePowerStateWithTagToPriv(ON_STATE, 10001)
+[  195.120770]: PMRD: PowerChangeOverride (OFF_STATE->ON_STATE, f, 0x2) tag 0x20064
+[  195.121520]: IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+[  195.121881]: IOServicePH::systemPowerChange to 0x30
+[  195.122674]: IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+[  195.122961]: PMRD: tellChangeUp OFF_STATE->ON_STATE
+[  195.122994]: PMRD: PowerChangeDone: OFF_STATE->ON_STATE
+[  195.123008]: PMRD: Force re-evaluating aggressiveness
+[  195.123021]: PMRD: changePowerStateWithTagToPriv(ON_STATE, 30002)
+[  195.123049]: PMRD: adjustPowerState ON_STATE, asap 0, idleSleepEnabled 0, _aotNow 0
+[  195.123072]: PMRD: changePowerStateWithTagToPriv(ON_STATE, 40008)
+[  195.123121]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x2) tag 0x30002
+[  195.123141]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  195.123173]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x2) tag 0x40008
+[  195.123191]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  195.123388]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x2) tag 0x10001
+[  195.123410]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  195.123428]: PMRD: power event 7 args 0x57c9a6baf13b5a41 0x0
+[  195.123460]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x302) tag 0x50064
+[  195.123505]: PMRD: sysPowerDownHandler message kIOMessageSystemCapabilityChange
+[  195.123520]: PMRD: sysPowerDownHandler cap 0 -> f (flags 0)
+[  195.123542]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  195.132222]: GenericARMPE: platform "N104AP"
+[  195.132709]: cpu_start() cpu: 0
+[  195.132805]: GenericARMCPU: cpu 0 (phys id 0x700) registered
+[  195.133486]: Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the University of California. All rights reserved.
+
+[  195.133974]: bsd_init: calling kauth_init
+[  195.133995]: bsd_init: calling process_name
+[  195.134009]: bsd_init: calling get_bsdthread_info
+[  195.134019]: MAC Framework successfully initialized
+[  195.135075]: bsd_init: calling chgproccnt
+[  195.135090]: bsd_init: calling kmem_suballoc
+[  195.135179]: bsd_init: calling bsd_bufferinit
+[  195.140671]: using 5308 buffer headers and 4702 cluster IO buffer headers
+[  195.141031]: bsd_init: calling IOKitInitializeTime
+[  195.141169]: clock_initialize_calendar system does not have monotonic clock
+[  195.141194]: bsd_init: calling vfsinit
+[  195.143235]: ktriage_register_subsystem_strings: set subsystem 8 strings
+[  195.143761]: bsd_init: calling proc_uuid_policy_init()
+[  195.143776]: bsd_init: calling mbinit
+[  195.143801]: mbinit: done [96 MB total pool size, (64/32) split]
+[  195.144042]: bsd_init: calling knote_init
+[  195.144052]: bsd_init: calling eventhandler_init
+[  195.144061]: bsd_init: calling aio_init
+[  195.144071]: New aio workqueue implementation selected
+[  195.144299]: bsd_init: calling pshm_cache_init
+[  195.144309]: bsd_init: calling psem_cache_init
+[  195.144564]: bsd_init: calling nwk_wq_init
+[  195.144688]: bsd_init: calling dlil_init
+[  195.144734]: SK: netagent is enabled by default for this platform
+[  195.146232]: DLIL: running SUM16 self-tests ... PASSED
+[  195.151614]: dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+[  195.152366]: dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+[  195.152774]: bsd_init: calling socketinit
+[  195.152810]: bsd_init: calling domaininit
+[  195.154124]: igmp_init: initializing
+[  195.154449]: mld_init: initializing
+[  195.154654]: bsd_init: calling skywalk_init
+[  195.154973]: SK[0]: skmem_region_init              seg_size 16384, md_seg_size 16384, drv_buf_seg_size 65536 [eff 81920], usr_buf_seg_size 16384
+[  195.161847]: SK[0]: nx_fsw_prov_init               initializing com.apple.nexus.flowswitch
+[  195.161875]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de3d30 (com.apple.nexus.flowswitch) dom flowswitch
+[  195.161949]: SK[0]: nx_upipe_prov_init             initializing com.apple.nexus.upipe
+[  195.161966]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de53e0 (com.apple.nexus.upipe) dom upipe
+[  195.162032]: SK[0]: nx_kpipe_prov_init             initializing com.apple.nexus.kpipe
+[  195.162048]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de5df8 (com.apple.nexus.kpipe) dom kpipe
+[  195.162113]: SK[0]: nx_netif_prov_init             initializing com.apple.nexus.netif
+[  195.162129]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de47d8 (com.apple.nexus.netif) dom netif
+[  195.162194]: SK[0]: nx_netif_prov_init             initializing com.apple.nexus.netif.compat
+[  195.162210]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de48e8 (com.apple.nexus.netif.compat) dom netif
+[  195.162405]: SK[0]: ch_redzone_init                __ch_umd_redzone_cookie: 0xba7bb9a5c3f3f4e7
+[  195.162932]: SK[0]: netns_init                     initializing global namespaces
+[  195.163128]: SK[0]: netns_init                     initialized netns
+[  195.163178]: SK[0]: protons_init                   initialized protons
+[  195.163193]: SK[0]: flowidns_init                  initialized flow ID namespace
+[  195.163294]: Skywalk: running self-tests
+[  195.163303]: Skywalk: sk_copy64_8 ... PASSED
+[  195.163315]: Skywalk: sk_copy32_8 ... PASSED
+[  195.163327]: Skywalk: sk_copy64_16 ... PASSED
+[  195.163340]: Skywalk: sk_copy32_16 ... PASSED
+[  195.163352]: Skywalk: sk_copy64_20 ... PASSED
+[  195.163365]: Skywalk: sk_copy64_24 ... PASSED
+[  195.163376]: Skywalk: sk_copy64_32 ... PASSED
+[  195.163388]: Skywalk: sk_copy32_32 ... PASSED
+[  195.163400]: Skywalk: sk_copy64_40 ... PASSED
+[  195.163412]: Skywalk: sk_copy64_64x ... PASSED
+[  195.163425]: Skywalk: sk_copy64_32x ... PASSED
+[  195.163437]: Skywalk: sk_copy64_8x ... PASSED
+[  195.163449]: Skywalk: sk_copy64_4x ... PASSED
+[  195.163461]: Skywalk: sk_zero_16 ... PASSED
+[  195.163473]: Skywalk: sk_zero_32 ... PASSED
+[  195.163485]: Skywalk: sk_zero_48 ... PASSED
+[  195.163496]: Skywalk: sk_zero_128 ... PASSED
+[  195.163652]: Skywalk: memcmp mask ... PASSED
+[  195.167924]: bsd_init: calling memorystatus_init
+[  195.168518]: bsd_init: calling sysctl_mib_init
+[  195.168536]: bsd_init: calling bsd_autoconf
+[  195.168545]: bsd_autoconf: calling kminit
+[  195.175621]: bsd_init: calling loopattach
+[  195.176414]: ifclassq instance 0xfffffff6aae7b000 createdigmp_domifattach: called for ifp lo
+[  195.176504]: igmp_domifattach: allocated igmp_ifinfo for ifp lo
+[  195.176518]: mld_domifattach: called for ifp lo0
+[  195.176534]: mld_domifattach: allocated mld_ifinfo for ifp lo0
+[  195.176547]: ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+[  195.177038]: lo0: attached
+[  195.177054]: bsd_init: calling ether_family_init
+[  195.177136]: SK[0]: nxdom_prov_ext_init            initializing com.apple.feth
+[  195.177156]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff4de260640 (com.apple.feth) dom netif
+[  195.177336]: SK[0]: nxdom_prov_ext_init            initializing com.apple.headless
+[  195.177356]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff4de262cc0 (com.apple.headless) dom netif
+[  195.177522]: SK[0]: nxdom_prov_ext_init            initializing com.apple.utun
+[  195.177540]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff4de262e80 (com.apple.utun) dom netif
+[  195.177617]: SK[0]: nxdom_prov_ext_init            initializing com.apple.ipsec
+[  195.177633]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff4de263200 (com.apple.ipsec) dom netif
+[  195.177744]: SK[0]: nxdom_prov_ext_init            initializing com.apple.redirect
+[  195.177760]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff4de260720 (com.apple.redirect) dom netif
+[  195.177784]: kctl_test_init ctl_sendsize 262144 ctl_recvsize 2097152kctl_test_register: OK kctlref 0xb000b kctlid b ctl_sendsize 262144 ctl_recvsize 2097152bsd_init: calling net_init_run
+[  195.177905]: skip attaching fsw to lo0 using legacy TX model
+[  195.178709]: Reinit'd ND information for interface lo0
+[  195.178927]: bsd_init: calling inittodr
+[  195.178939]: bsd_init: calling setconf
+[  195.181049]: Added memory device md0/rmd0 (01000000/0E000000) at FFFFFFF008940000 for 0000000000200000
+[  195.181476]: BSD root: md0, major 1, minor 0
+[  195.181636]: bsd_init: vfs_mountroot
+[  195.182429]: spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x0), isssd is (0)
+[  195.183270]: resume_cluster_powerdown_locked>calling sched_update_powered_cores to resume powerdown
+[  195.186494]: MiniIOMobileFramebuffer: display 828x1792 on a panel of 1080x2400 (4320 bytes per row)
+[  195.186910]: adreno: gcc is at 0x100000
+[  195.187154]: adreno: dispcc is at 0xaf00000
+[  195.187330]: adreno: intf1 is at 0xae6b000
+[  195.215568]: bsd_init: calling VFS_ROOT
+[  195.215657]: bsd_init: calling devfs_kernel_mount
+[  195.217357]: board: surya (Xiaomi POCO X3 NFC, sm7150): cpufreq-epss buttons-pmic display-scan battery-pm6150 gpu-a618
+[  195.218749]: rtc: the PM6150's RTC (slave 0, registers 0x6000, channel 2, type 0x7) reads 97444522 s; the calendar reads 1797452635, 1700008113 s more: hw.rtc_seconds
+[  195.226430]: media: disk0, 21474832384 bytes in blocks of 4096 (MobileGestalt's TotalDiskCapacity)
+[  195.226815]: ufs: 76 partitions of the phone's storage as /dev/ufs_NAME and /dev/rufs_NAME, read only, through the loader's page at c47ea000 and its 4096 KB buffer
+[  195.227726]: ufs: 4 threads serve the requests that do not wait (ufs_workers=0: each in the thread that asks)
+[  195.228150]: ufs: nothing takes writes: this board's file does not say which partition is the port's own (storage { })
+[  195.228593]: ufs: nothing takes writes: darwin is not among the partitions
+[  195.228961]: backlight: board surya, backend none, level 600
+[  195.229304]: thermal: surya: trip 70.0 C, clear 62.0 C, critical 95.0 C; the groups at rows 6 0, floors 3 0 (thermal=1: looking only)
+[  195.230040]: bsd_init: calling siginit
+[  195.230053]: bsd_init: calling bsd_utaskbootstrap
+[  195.231430]: thermal: hottest sensor 34.4 C (thermal=1: looking only)
+[  195.232176]: bsd_init: calling mountroot_post_hook
+[  195.232192]: bsd_init: done
+[  195.232204]: resume_cluster_powerdown_locked>calling sched_update_powered_cores to resume powerdown
+[  195.233492]: vm: initializing swap
+[  195.233605]: vm: starting swapout thread
+[  195.233737]: vm: starting swapfile creation thread
+[  195.233909]: vm: starting swapfile GC thread
+[  195.234056]: VM Swap Subsystem is ON
+[  195.234421]: vm_pageout_iothread_internal: WARN: failed to bind thread to pset type; does the hardware topology match expectations?
+[  195.235017]: Failed to open swap file 2
+[  195.235148]: low swap: failed to create swapfile
+[  195.235158]: low swap: failed to create swapfile
+[  195.277113]: No POST boot-arg set.
+[  195.277353]: bsd_init: bsd_do_post - done
+[  195.278768]: load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
+[  195.282819]: load_init_program: attempting to load /sbin/launchd
+[  195.287377]: load_init_program: failed loading /sbin/launchd: errno 8
+
+--- panic buffer ---
+panic(cpu 0 caller 0xfffffff007a60740): Process 1 exec of /sbin/launchd failed, errno 8 @kern_exec.c:8681
+Debugger message: panic
+Device: N104AP
+Hardware Model: iPhone12,1
+ECID: 000B0DA5C06E100F
+Boot args: debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 bootcpu=7 vtimer_intid=19 panel_autorefresh=1 gpu=0 metal=0 wifi=0 adsp=0 sound=0 cam=0 touchscreen=0 buttons=0 battery=0 launchd_unsecure_cache=1 loader_return_after=0 bt=0 ufs=2 ufs_write=1 cpus=1 -v systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0 rd=md0
+Memory ID: 0x0
+OS release type: Not set yet
+OS version: Not set yet
+Kernel version: Darwin Kernel Version 12377.121.6: Wed Dec 16 20:23:55 UTC 2026; jimmy:xnu-12377-hakios/BUILD/obj/DEVELOPMENT_ARM64_BCM2837
+Kernel UUID: 2ED7D77C-0F83-34A7-BE86-61E9A8FBC022
+Boot session UUID: C411179E-908F-488D-9B58-AB3C0B2312BC
+iBoot version: iBoot-8422.100.650
+iBoot Stage 2 version: 
+secure boot?: NO
+roots installed: 0
+Paniclog version: 15
+Kernel text base:  0xfffffff007004000
+mach_absolute_time: 0x118040185
+Epoch Time:        sec       usec
+  Boot    : 0x6b22f35b 0x00000000
+  Sleep   : 0x00000000 0x00000000
+  Wake    : 0x00000000 0x00000000
+  Calendar: 0x6b22f35b 0x0009377c
+
+Zone info:
+  Zone map: 0xfffffff3aae60000 - 0xfffffff9aae60000
+  . VM    : 0xfffffff3aae60000 - 0xfffffff4914c4000
+  . RO    : 0xfffffff4914c4000 - 0xfffffff4de198000
+  . GEN0  : 0xfffffff4de198000 - 0xfffffff5c47fc000
+  . GEN1  : 0xfffffff5c47fc000 - 0xfffffff6aae60000
+  . GEN2  : 0xfffffff6aae60000 - 0xfffffff7914c8000
+  . GEN3  : 0xfffffff7914c8000 - 0xfffffff877b30000
+  . DATA  : 0xfffffff877b30000 - 0xfffffff9aae60000
+  Metadata: 0xfffffffaf4228000 - 0xfffffffaf5a28000
+  Bitmaps : 0xfffffffaf5a28000 - 0xfffffffaf6650000
+  Extra   : 0 - 0
+
+TPIDRx_ELy = {1: 0xfffffff7914052b0  0: 0x0000000000000000  0ro: 0x0000000000000000 }
+CORE 0 is the one that panicked. Check the full backtrace for details.
+Compressor Info: 0% of compressed pages limit (OK) and 0% of segments limit (OK) with 0 swapfiles and OK swap space
+Panicked task 0xfffffff79154a838: 1 pages, 1 threads: pid 1: init
+Panicked thread: 0xfffffff7914052b0, backtrace: 0xfffffffaf415b360, tid: 169
+		  lr: 0xfffffff007368ef0  fp: 0xfffffffaf415b3f0
+		  lr: 0xfffffff0075b7160  fp: 0xfffffffaf415b410
+		  lr: 0xfffffff0075a4780  fp: 0xfffffffaf415b480
+		  lr: 0xfffffff0075a3698  fp: 0xfffffffaf415b630
+		  lr: 0xfffffff0075a2818  fp: 0xfffffffaf415b640
+		  lr: 0xfffffff0073682dc  fp: 0xfffffffaf415bb10
+		  lr: 0xfffffff00736989c  fp: 0xfffffffaf415bcc0
+		  lr: 0xfffffff00736819c  fp: 0xfffffffaf415bce0
+		  lr: 0xfffffff007a60740  fp: 0xfffffffaf415be20
+		  lr: 0xfffffff007a2cc44  fp: 0xfffffffaf415be60
+		  lr: 0xfffffff007a86cd0  fp: 0xfffffffaf415bea0
+		  lr: 0xfffffff00735ba64  fp: 0xfffffffaf415bef0
+		  lr: 0xfffffff0075a2c54  fp: 0xfffffffaf415bf00
+		  lr: 0xfffffff0075a2a88  fp: 0xfffffffaf415bf20
+		  lr: 0xfffffff0075a966c  fp: 0x0000000000000000
+
+CPU event history @ 0000000119c251de: (CPD cycles: 0)
+ 00000001175ccffe: PLATFORM_PANIC 0
+
+      PMOC    €          0   ˆ       kcd_c_type                                        0   ˆ       kcd_c_totalout                  z                 0   ˆ       kcd_c_totalin                   L              X¢Y    €       Hbf``0 â â’ÄäìâŒü’øÌ¼ø´œÄôbˆ8Œdgyícƒh    ÿÿb@ÜÄ €¢¿ 3,ˆD ë   ÿÿbÊ qƒ@qeqIjn<Ğ˜’TlöƒìC    ÿÿÂĞw?L|nbq6\º~    ÿÿäd` ÊöÀU 2    ÿÿRB“gG•f    ÿÿ@“gp@U    ÿÿâÊ7 …Z€\‹Ê3ó¼S‹òRsÂR‹Š3óóŒÍÍõõÌ¬ÂSS\R“ÍŒ¬ŒŒ­LMBCœ#3k…¬ÌÜÜJ«Š¼R]°&İŒÄìÌüb}§POıü¤,}×0Wÿ _W¿xÇ _3“x'g_#cs°ı    ÿÿr‡º·ÌÃ$    ÿÿLRQRÄ ]/à¸€3ì3­œ¤…±@a«WğÔ†µò‘÷H^ ÉäYâïO—ËÏ
+èújô×¬¶z„B›§Ek}zlvæz›U_šmƒİ‡Lã_'aÊÕÊ~ïfRwNI6ŒS0×7µƒÃBçJ¸¶h®j¥V6Á#-I BÛZí%zÈb¹v›'Ä"7×™kiƒ3Ò·°zñ1Ø^úNh=øˆòÉV!H!„Ü©XXD?YŒ´cn¦J<ÄR{x¹«±¤ştJÅŸ’ÂÈ°sòB–Vé¯ÿ±¥5W)˜ô¿±ÿ  ÿÿ2²€¸ˆA ˆ™Á,   ÿÿ2R@ÜÄ  -÷@=p    ÿÿ2²€¸ˆA`{ÔŞcIl   ÿÿbâd` ÒíP‘{{Ní÷åda`ÉAqºT’ ÅˆE   ÿÿŠ	 ‰3íC    ÿÿÒ r€¤×ˆØ?üÿÿ_ïúõşf“åûÚ_®ø}@	$    ÿÿbêo 2@024(€
+>xÏfEVÊFV‡ÌfAæ ±³Á0¾¹l@SæF İ# d5 1<gf` a    ÿÿR„Êw@¸(q   ÿÿÒB“‡*ƒS    ÿÿ‚…_*T„¨    ÿÿbò€ 0u*ŸƒÃñB³/˜†Èâ&E²Q$ã?zˆ3E€Q0k£¢Áê2³ïÛ³ìd8ˆs D@'P¡İ Ä æÌíé©ù¥%ñÅÉ‰yAHI y
+@õhzÊT ñ›®´ˆY
+   ÿÿrR¡4   ÿÿÒ@œå£‡   ÿÿB?˜:¨r†õÖD…L=ÄU0Ú1F ·!f}”#.ü2SrR”ĞtÏÅ~¸LĞ J 1ÈÍ"œÀ¸Eõ?   ÿÿŠƒ ,œ    ÿÿ‚…o:D˜=|   ÿÿB_˜ºMsa4T;Nª]UjZvÖôÏVøP”¸ğ-ô)À& °®IÍKÌKN/É(JMLAµ7Wøî‚j©…$    ÿÿ2aá    ÿÿò€8ˆA =ü    ÿÿB¿°*†çX8@åä‡U–D¥Oµ ¨F(%“5üÀ*&¾`#*§$¦ææçé¥¤¦¥«vİ”ÔÄœœüäÄ`³ÕFì<\á—ÃQ¿cjø   ÿÿ“¥   ÿÿ‚…_&”~    ÿÿB?˜:‡g¤…Ôx&JCJÇÿÿ9¡üX†X0kã/’Â’ètÍÚäl4ğsq….]@	 fblù   ÿÿŠƒ@&„b    ÿÿ‚…o”¾    ÿÿB_˜º	Oi¾°ôy‘‡¸üMŸĞğM­HN¶¿ˆKš`S;|   ÿÿ†#,œ    ÿÿ‚…/,ÖÑÃ   ÿÿB_˜º4ß…ÉI¿IÀänùB}I˜¢vø   ÿÿ‚…/,œ    ÿÿ‚…oÔ)èá   ÿÿB_˜:†—7ÁåjA¥QåëJ˜ÅP{^·F`-_ãâÀ*.ú—~!	Ø!ÉÉ‰‡¤e¨DR¸Â÷T <¨$@     ÿÿ2s 4   ÿÿ‚…_.”~    ÿÿB?˜º¯$IªŸ Æ,_íìÁJ:~ĞüŸ¬¥Š*ãuT~‘njYj^I1ÌFü4®ğÃ¥K(! Ä PáÄl?   ÿÿŠƒ ,œ    ÿÿ‚…oD£ş   ÿÿB_˜º~ éÓ×†¨ô	5`øÂÊ×qÄ…oqn‘^QjrNbf®•Ìhj‡/   ÿÿÚ'    ÿÿ‚…o>T=ı   ÿÿB_˜º:úàôK¬Wv1ATB)†uåRXò?C ‚ÀDâÂ×Ó?8µ¨,395$µ(73/±$5„*íSYˆsì* (¥ ¤€˜ˆAé7B>œ¾*"!íu-Áiwş9{,Ÿ3-
+L   ÿÿêX8   ÿÿ²€¸ˆA =ü   ÿÿB˜º€COÀæğ¸ƒiˆnÜä1FT9=O,áÏ ì½FƒNÌ .üı×âòÄ`ÿÕ|by¸Ò·Ô€«,¨&   ÿÿraá    ÿÿò€¸ˆA =ü    ÿÿB¿°*hø]'.ü~(B5B)‡ üá·°¤ğKËÌIOv¬JRQí!ÄÃ~YĞøÄŠj   ÿÿrK 4   ÿÿ‚…_)”~    ÿÿB?˜:høm".ü _jOBşğÛX	? ú@ÌÄ ÀÉÉÀà ¤€ é~éÉ1RH\á'5D-ü    ÿÿŠÃÂ   ÿÿ‚…_T=ü    ÿÿB?˜:†Ù´iÿÃêÿ‹=Ä¥?hıŸœ_”ª›˜—˜SY’™\LB WøAƒƒÒ Š 1#‹pbÖÿ    ÿÿŠƒ ,œ    ÿÿ‚…o9D#   ÿÿB_˜:—çàrqÃ_¢ÊG&¨PêŠ^$ÖòQA¬â`3qáLŸ‰é©Àò1>=±(	ÈŒOÎÏÉIM.AµWøJ@5¨lAÕ	   ÿÿraá    ÿÿò€¸ˆA =}   ÿÿB¿
+°*†5ììàúıÁI?¢ÂÏ-üÒ§b«ßàõûÃ©D‡´ù_œœl˜¦§AHE(üœQ   ÿÿr+ 4   ÿÿ‚…_%”~    ÿÿB?˜ºÈ-O¸v-;®°ûQáÇ†~¹Óñ‡ßÇyØÃ—E¡îßËe@)    ÿÿÒ0w   ÿÿ‚ù·
+*î_    ÿÿB÷/LT9Ñ”Ì+°Z˜·¯ç7ƒ“š,ËÀ koOÌ`Ü· á 
+89QëOçü¼´ÌtH+0^İÏĞÀÄ1@¦œ +üÄâÁz/o†¹b”* b^ •g¸Úƒ6’fàt²ÿ4˜nÙ ¡cìÏ€ùOAèÄc`º B_x	i?Îh…ğaíH u`    ÿÿÒ°x    ÿÿ‚Å_5T=ş    ÿÿB?˜:†«7Áö*ÔØi¨vœÔéHT©C{,±–—±±`…{ˆ‹¿pë]!91'G!#3=CAÙÕ"<\ñ·—¢ñ1ª    ÿÿraá    ÿÿò€¸*~    ÿÿB?˜:É•¤åwÏDF¨êg’Öğƒõ‡~ş¾Eùù%.ù¹‰™y(VÅÁ~;ø Úu@„    ÿÿ²aá    ÿÿ‚…_T=ü    ÿÿB?˜:‡×OÀéîÃ*K¢ÒÌ	L0”şœP>,ü63U~ ëëÌüø¢Ô‚¢Ìü¢Ì’ÌªÔxH’D³WøáR¯” bPj •b­Qü   ÿÿŠƒ ,œ    ÿÿ‚…o?D£>   ÿÿB_˜º=H}>eŠùPc0¨yÌ¨B­W´ğ¦Ï‰ØÃWx¨Aw×Fµ   ÿÿraî   ÿÿò€xƒ zz   ÿÿB÷ï°*`½‘Ì öoÂ†B¢üË„–Ú¯á÷ïÂBÒü+
+uW‰”¥    ÿÿÒ 4   ÿÿ‚ùw"”î_    ÿÿB÷/LÔ¿
+‰óï>F¨PÊõ~ÿ^ì!Í¿BPs•Ğü   ÿÿŠÃÜ   ÿÿ‚ùwTİ¿    ÿÿB÷/LİŠFÒÒó:4ÿ~¾‰ß¿C±—·¸Ò³ ÔıF²P”   ÿÿÒ0w   ÿÿ‚ùw2Tİ¿    ÿÿB÷/L]Ã¬np:~@dşíGóoÓmüş¨Aš îç‘€2    ÿÿÒ0w   ÿÿ‚ùw
+Tİ¿    ÿÿB÷/LİÕwIòï\4ÿÊßÅïßq¤ù¿ëÄ¡R    ÿÿÒS 4   ÿÿ‚ùw*”î_    ÿÿB÷/LİXHzvj"ª¼ZÈµ JıÙf‚·|^hHš¡æ:¤ Ú   ÿÿraî   ÿÿ‚ùwTİ¿    ÿÿB÷/Lİ8ˆÎ5åß[Ü¨îØÔiŒ×¿IóoÔø£q¨ö    ÿÿraî   ÿÿ‚ùw:Tİ¿    ÿÿB÷/L‡²>Iõ/ª;¸vâß‹>¤ùWjüGT{    ÿÿraî   ÿÿ‚ùwTİ¿    ÿÿB÷/Lİß§Ë¯ï ö×ÜW¿Ü,P Ô‰ìñÏV±Ñ
+»99QûƒÀö\njn~QeqIbIiq¼!ª5y¸Ê{m¨NKYT#    ÿÿrg@i    ÿÿ‚…ßL(=ü    ÿÿB?˜:‹'öË‹	D…ŸZz‘Ûš^¡öÃÚÃÏ`¯ÏÑÃÏÙÍÓ'>8Ä1$8>È5À?(j±®ğƒĞÍ†j   ÿÿraá    ÿÿ‚…ß,¨8zø   ÿÿB?˜ºŒÔ‡àpXÚFµÁ›æÕ,¦XËXúû8¸ğ+NÎHM‰/-HI,I/È/O-r“ó‹R‹vãcá
+?7¨¦\4Í    ÿÿòaá    ÿÿ‚…ß<¨8zø   ÿÿB?˜º‚ğşšX¹Ó˜ ÂPŠaâ>3,áÇÁ K«ˆ¿´¢ÄÜÔb…’|…’ŒT…‚Ä¼Ô¬öãÄ~ÒPyh5€| fbN†ùhp:ªˆ„¤#-Án	ŸÀyLïÙ|LçL‹Ó@í`    ÿÿÒ°p   ÿÿ‚ÅÇ|¨8z|    ÿÿB˜ºÊU¤ÅÇh†‡Å‡éüñ±Ğß nQèå–ø°RHTÈHÍ)H-BÒ‡‹‰+>¡bÑ4* ù@ÌÄÄÄGÍÔx    ÿÿêX8   ÿÿ²€xƒ zø   ÿÿBÿ`U¤†¿)4à¡ãiüá¿Ñj`Ã_êÏ(£€ &7ü   ÿÿê`’   ÿÿ‚…ÿB(=ü   ÿÿB˜:RÃ¿†b,ükÏàÿ‡S‰kOĞ*ıóCÃ#JÃ( Ã ˆÉ    ÿÿêX8   ÿÿ‚…ÿ°(fú   ÿÿB˜º2ªàö+TAê4àaá¿ùª;–ú€^lÆş¸Êy¨Öğ¡:EÈu b &¦¼hè_.¯L‚Ğ¡©(å8   ÿÿšKÀ$   ÿÿ‚…ßR(=ı   ÿÿB?˜:RÃ¯-ıZ^Ç~ç‘~P÷—Ñ8ü    ÿÿÚ    ÿÿ‚…ß2¨8zø   ÿÿB?˜:RÃ/-üfÜÀ~¯boàJ°`ó†1 şQ Ò@ÌÄÔH    ÿÿš°p    ÿÿ‚…ßrˆ0Fı   ÿÿB?˜:RÃo&ZøŞÂ~7’~‚P÷«Ğ8ü    ÿÿÚ    ÿÿ‚…ß
+¨8zú   ÿÿB?˜:“(M’Ê¿
+%ˆLP{VşÁ~ïa?ôö°\”›˜5•t
+WzÎ‡Æ·;ª™@®³1¾ô¼„?¥Ü*    ÿÿÒ+ 4   ÿÿ‚…ÿ*(=ü   ÿÿB˜ºÎÏ!å´˜†jÇIıg†H)@UÄ}õÀZÿD3DƒU<	ú@ÌÄ €şa¾ñ‰é©ù¥%ñ©%©Ey‰9ñ™ù%E©‰)`\á¯Õ§Äj    ÿÿraá    ÿÿ‚…ßj¨8zø   ÿÿB?˜:…I¾àpƒÑ¨¶`òö± ŠM2Ä~òò`…W—~AáW”Z\\Z”Šj‘<\ágÕ_¹	Õ     ÿÿraá    ÿÿò€xƒ zø   ÿÿB¿5`U,ìàüÿAØ‡¨ô·šŸ ÚØ¿ãO?~ùIY©É%ñÀìrÅŸôÀNÁ~‚P‡ò²Â\¡   ÿÿr×@i    ÿÿ‚…ßZ(=ü    ÿÿB?˜º3aOÀáÖâFTøÙ0A-€RÎ?ñ‡ßÆ_ØÃ—Å¡æ~cFµ   ÿÿraî   ÿÿ‚ùwTİ¿    ÿÿB÷/LİHy¥àD\yeoŒê&O¬ù^^1coïqrBÚPã€ù-9?œåò‹P­ Š‡+ü” ñ³‹Õ    ÿÿraá    ÿÿ‚…ßz¨8zø   ÿÿB?˜º†ë7!åUQéE–Õ(áÇ’º9A`cqáÉ^
+É‰99
+ÙÀâ>5GAÙlq®ğS„j÷@3   ÿÿòaá    ÿÿ‚ñaÊ    ÿÿ2€˜*ÀÌ	e@)    ÿÿÒ Ò
+@’7bB    ÿÿbêo *a éF†
+pDLFVÊ1:À\Hbƒ2Ñ¢ *
+133/³.€‡t P¾ˆaà9Ğ`    ÿÿR„Êw@¸èv   ÿÿÒB“‡*ƒS    ÿÿrƒÊ·@E¡ô  1   ÿÿrâ€ØßG§    ÿÿ² êW 
+6 11    ÿÿÒ*J ZÂ¤-zGmC    ÿÿ/ Ä+¡Ö —7    ÿÿB/o`ê Ê‰¦æı&@À¬¦¢Å€ËÍ¶äÁ¬»H«Ÿ~C´1|º5Ji i fb1N €ü  æb üœ&3pù9g”n„ĞìËÀâ.gé9+ÀtÊ.S0¢¦;´ tÎ4   ÿÿš+!   ÿÿÒŒP   ÿÿŠÚ) d÷BùLp‚q   ÿÿ‚ÅT}zù   ÿÿÒ *T b¼!    ÿÿÂQ~5p24à-¿8PM†ºUÊ•¥yÙyùåyXåA‚ 5 Á	ñ’Jäò   ÿÿÒ‚Êw É#3   ÿÿrƒÊ·@aî™   ÿÿrâ€˜ß•G§    ÿÿ² êW 
+6 1ØøCÒ%„‡I   ÿÿÒ
+% -aÒ£å0h    ÿÿ‚¥ÿP{X€ñ…    ÿÿbò€ 0uÃ‡õ6à|	ã¢PUL‰…¤ ° ÃÊ§‡SI+Ÿ€Z±    ÿÿŠÂÜ   ÿÿ‚ñ!â    ÿÿbÒ@ÜÄ P\’˜œ]œ‘__“_œY•
+‡“P0>   ÿÿb2€¸ˆA ¡¿$±8»ØØ-Í+Ë@zd    ÿÿÂ£?Ø£JA7ÁY3   ÿÿ’æ„ä¯n¨8ÈyP¶ƒ$šcâ    ÿÿ’‚ªï€ªÉlT²°S    ÿÿÃí¾üÒ’ø´œÄ

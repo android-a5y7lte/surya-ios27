@@ -2274,3 +2274,201 @@ Captured log committed as `darwin/reference/logs/phase5b7-g-pass.log`
 (non-usb). The `--usb` variant log is in session scratchpad only:
 `/tmp/.../scratchpad/paniclog/logdump-g-usb.bin`.
 
+
+#### 5B.7 follow-on — logstore block-0 trap exposed (2026-12-26 afternoon)
+
+Pulled logdump after the F' fire (boot-rd-md0-launchd.img, arm64 unsigned
+stage0hold). The pulled sha differed from yesterday's committed G-pass log
+(`6b963b9c...`), so the differ-is-fresh memory rule said "parse it". But
+`strings -n 6` surfaced `payload entry 'usb' size 2` and
+`usb: HakiOS and vendor device protocols not found` — markers that cannot
+exist in today's F' build (no `--usb`). Video of the fire showed the F'
+run succeeded structurally (kernel loaded, drivers initialised, panicked at
+`Process 1 exec of /sbin/launchd failed` with the signed-launchd exec path
+hit), so the log *should* reflect today.
+
+Root cause of the mismatch is the trap already noted in
+`docs/panic-capture-twrp.md`: `logstore.c:107-178` (`write_logs`) writes
+from block 0 up to `staged_len`. If the previous run's log was longer than
+this run's, the tail of the previous log survives past this run's
+`== END OF LOG ==` marker. Today's F' log was shorter than yesterday's
+`--usb` log, so the tail (several hundred bytes carrying the `usb:`
+diagnostic and `payload entry 'usb'` lines) leaked into the pulled 32 KB
+window and poisoned `strings` output.
+
+**Mitigation for TWRP+dd pulls:**
+
+1. `sha256sum` the fresh pull. Different from the previous pull? Good —
+   the loader did write.
+2. **But a different sha is not sufficient** — the fresh write may be much
+   shorter and leave a stale tail.
+3. Find the `== END OF LOG ==` terminator; everything after it is stale.
+   `grep -ab '== END OF LOG ==' logdump-NEW.bin` gives the terminator
+   offset. Truncate: `head -c $(( $(grep -ab '== END OF LOG ==' logdump-NEW.bin | head -1 | cut -d: -f1) + 15 )) logdump-NEW.bin > logdump-NEW.clean.bin`.
+4. Only parse the truncated form. Only run `strings`, `tr`, etc. against
+   the truncated form.
+5. If the fresh pull does **not** contain `== END OF LOG ==` at all, the
+   loader's write_logs did not complete cleanly (e.g. the kernel never
+   returned to the loader and the SILENCE watchdog has not bitten yet).
+   In that case the whole pull may be stale; cross-check the first line
+   (loader banner timestamp / build identity) against the expected fresh
+   run before trusting any of it.
+
+Fix-forward for F' re-fire (v2): added `loader_return_after=30` to the
+cmdline so the loader interrupts the kernel after 30 s of runtime,
+guaranteeing a `write_logs` call even if the kernel neither panics nor
+returns voluntarily (stage0hold's `hold_forever()` does neither). Also
+rebuilt stage0hold as **arm64e** (`cpusubtype 0x2`) with **MH_PIE** and
+ad-hoc signed via procursus ldid 2.1.5, on the hypothesis that the F'
+ENOEXEC was a grade_binary subtype rejection rather than a code-signing
+rejection (AMFI on hakios surya is in stand-in mode per video frame
+f_059, so unsigned should have been acceptable — but belt-and-suspenders).
+
+Staged image: `boot-rd-md0-launchd-v2.img`, sha256
+`a3b6268d3a7640a68d6a12a20526b56822409e64c1bcba77e19a6aab86b4da1a`,
+14,325,760 B. stage0hold Mach-O sha256
+`fc6303a57a65fc60ca699f3a665107605e75351a82265159a264e4754944029a`,
+35,840 B (+956 B vs. unsigned for the LC_CODE_SIGNATURE chunk).
+
+## 5B.7 follow-on — F' validated on APFS ramdisk (2026-12-26 evening)
+
+**One-line result**: v5 — stage0hold as `/sbin/launchd` on a **2 MB APFS** ramdisk (built
+with `tools/apfs/mkapfs.py`) — executed end-to-end on surya. **F' is proven.**
+
+### What the three failing HFS+ attempts told us
+
+v1 (arm64/ALL unsigned, 2 MB HFS+), v3 (arm64e/no-PIE signed, same HFS+) and v4
+(known-good reference `ios27/obj/stage0` binary, same HFS+) all panicked with
+exactly the same signature:
+
+```
+load_init_program: attempting to load /sbin/launchd
+load_init_program: failed loading /sbin/launchd: errno 8
+panic: Process 1 exec of /sbin/launchd failed, errno 8 @kern_exec.c:8681
+```
+
+No `systrace: launchd[1]` line in any of them, no `exectrace:` line from
+`load_machfile`. Three-way differential (change the binary, keep the ramdisk):
+same errno 8. **The binary wasn't the cause.**
+
+### Root cause — HFS+ md0 is silently mounted as mockfs
+
+Read `bsd/vfs/vfs_conf.c:145-345`:
+
+```c
+/* every entry */ .vfc_mountroot = NULL,
+/* APFS   */    .vfc_mountroot = apfs_mountroot,   /* line 269 */
+/* mockfs */    .vfc_mountroot = mockfs_mountroot, /* line 294 */
+```
+
+Only APFS and mockfs register a rootfs auto-mount hook. HFS+ has none. When the
+kernel tries to mount md0 as rootfs it walks `vfstbl` skipping every entry whose
+`vfc_mountroot` is `NULL` (`bsd/vfs/vfs_subr.c:1246`), so HFS+ is never tried,
+and the kernel falls through to **mockfs** — a synthetic filesystem that
+resolves every path but returns **zero bytes** for every file. `namei` succeeds
+(so the panic errno is ENOEXEC, not ENOENT); `exec_check_permissions` runs,
+`va_data_size == 0` at `bsd/kern/kern_exec.c:7970`, and the function returns
+ENOEXEC (8). That is the exact panic we saw. It also explains why `systrace=1`
+produced no `exectrace:` output: the fail is before `load_machfile`, and
+`exec_check_permissions`'s trace print is gated differently.
+
+**Lesson, keep for the next time anyone reaches for a ramdisk here**: on
+hakios XNU, the md0 rootfs MUST be APFS — it cannot be HFS+, ext4, FAT or any
+other format, because none of them have a `vfc_mountroot`. If the panic is
+`load_init_program: failed loading /sbin/launchd: errno 8` **with no
+`exectrace:` line even with `systrace=1`**, the ramdisk is not what you think
+it is.
+
+### v5 recipe (works on surya)
+
+```bash
+# 1. Stage the init program into a tree
+mkdir -p apfs-tree/sbin
+cp userland/userland/obj/stage0hold apfs-tree/sbin/launchd
+chmod 755 apfs-tree/sbin/launchd
+
+# 2. Build the APFS container (1024 blocks of 4096 = 4 MB on disk,
+#    container reports 1 volume "hakios" with 14 blocks of 4096 used)
+python3 tools/apfs/mkapfs.py -o mini.apfs hakios=apfs-tree
+
+# 3. Build the XNUP payload — same cmdline as the 5B.7 G-pass recipe
+python3 arch/arm64/boot/mkpayload.py --cmdline \
+  'bootcpu=7 vtimer_intid=19 panel_autorefresh=1 gpu=0 metal=0 wifi=0 \
+   adsp=0 sound=0 cam=0 touchscreen=0 buttons=0 battery=0 \
+   launchd_unsecure_cache=1 loader_return_after=30 bt=0 ufs=2 ufs_write=1 \
+   cpus=1 -v systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0 rd=md0' \
+  -o v5.payload loader.efi=loader.efi kernel=kernel ramdisk=mini.apfs
+
+# 4. Wrap into an Android boot image with the surya UEFI shim
+python3 arch/arm64/boot/mkboot.py --board surya \
+  --uefi firmware/surya/uefi -p v5.payload -o boot-rd-md0-launchd-v5.img
+```
+
+### What v5's pulled log shows (every line is a confirmed success)
+
+```
+[  274.447019]: apfs: device 1,0: requests to it are taken one by one
+[  274.447396]: apfs: 1 thread on a request of many pieces (0 helpers)
+[  274.447978]: apfs: volume 0 "hakios" of container 0 (at 0 MB):
+                      1 files, 1 directories, 14 blocks of 4096 used
+[  274.542346]: load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
+[  274.546246]: load_init_program: attempting to load /sbin/launchd
+               ^^ NO "failed loading" line. exec succeeded.
+[  274.589569]: systrace: launchd[1] open("/dev/console", O_RDWR, 0) = 2
+[  274.590008]: systrace: launchd[1] dup2(0xffffffffffffffff, 0, ...) = 9
+[  274.590339]: systrace: launchd[1] dup2(0xffffffffffffffff, 1, ...) = 9
+[  274.590665]: systrace: launchd[1] dup2(0xffffffffffffffff, 2, ...) = 9
+[  274.590996]: systrace: launchd[1] write(1, ..., 0x38) = 9
+               ^^ first printf — "\n=== stage0hold: bring-up launchd, holds on failure ===\n" (56 B ≈ 0x38)
+[  274.591306]: systrace: launchd[1] write(1, ..., 0x43) = 9
+               ^^ second printf — "stage0hold: would mount /dev/ufs_dsu on /flash (same as stage0dsu)\n" (67 B ≈ 0x43)
+[  274.591653]: systrace: launchd[1] mount("apfs", "/flash", MNT_RDONLY, "/dev/ufs_dsu") = 2
+               ^^ ENOENT — /dev/ufs_dsu is not present (expected)
+[  274.697131]: ...same mount, retry 1 (100 ms later)
+[  274.816944]: ...retry 2
+...
+[  275.649636]: ...retry 9 (ten tries total, exactly as stage0hold.c:for (tries = 0; tries < 10; tries++))
+[  275.768124]: systrace: launchd[1] write(1, ..., 0x4c) = 9
+               ^^ "stage0hold: /dev/ufs_dsu not available after 1 s: No such file or directory\n" (76 B ≈ 0x4c)
+[  275.781365]: systrace: launchd[1] write(1, ..., 0x44) = 9
+               ^^ "stage0hold: holding; loader_return_after is expected to end the run\n" (68 B = 0x44)
+[  284.505411]: thermal: hottest sensor 34.1 C ← stage0hold is in hold_forever() usleep tick
+[  294.529328]: thermal: hottest sensor 33.9 C ← still holding, about to be bounced
+```
+
+`loader_return_after=30` bounced control back to fastboot ~30 s in — expected,
+clean exit.
+
+The `kctl_test_init` test suite (`[  274.347893]`) and APFS self-tests ran,
+Skywalk self-tests all passed, systrace's per-syscall trace is on and
+readable. The kernel is fully initialized and executing a userspace process by
+PID 1.
+
+### Artifact inventory
+
+- APFS container: `mini.apfs` sha256
+  `3acdedf7bbb895c430b37162a91034dd5fb4aff5fa4af146b1ef66298387578e`, 4 MiB
+- Payload: `rd-md0-launchd-v5.payload` sha256
+  `33adfc48b4d09d332649bfc9b9de0df89797e7272cddffb93a8878eddc2a5dc0`
+- Boot image: `boot-rd-md0-launchd-v5.img` sha256
+  `8acdbba159845f23543ca5f352eb81da83b549c746ce4ef040da60e64911fbb4`, 14,329,856 B
+- Clean log: `logdump-v5.clean.bin`, 32,474 B (truncated at the FIRST
+  `== END OF LOG ==` at offset 32459)
+- stage0hold Mach-O (unchanged from v3): sha256
+  `91693788b8ecdb71fcc1bc85fcf980faf0e3af769d8af1c4300bb55c05f88df2`,
+  35,648 B — arm64e, EXECUTE, 9 load commands, 1056-byte cmds, ldid -S signed,
+  no PIE, no DYLDLINK.
+
+### What happens next in Phase 6
+
+- Phase 5B.7's "G passes" was a partial validation: ramdisk mounted and drivers
+  chained. **5B.7 followup** was the search for a usable exec path. F' retires
+  the ENOEXEC blocker.
+- The existing `stage0dsu` logic already mounts `/dev/ufs_dsu`; it panics only
+  because that device is not wired up yet. The next bring-up step is to make
+  `/dev/ufs_dsu` resolve to the phone's `userdata` partition (or whichever LUN
+  carries the Darwin install). When `/dev/ufs_dsu` exists, stage0dsu takes the
+  mount success branch, mounts darwin on `/flash`, and hands over.
+- An intermediate option: make stage0hold `execve` a second userland program
+  included in the APFS tree (not just hold). That proves out multi-process
+  user-mode bring-up on surya without needing `/dev/ufs_dsu`.

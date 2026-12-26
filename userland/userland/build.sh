@@ -178,7 +178,7 @@ else
 	# (process 1 and the first programs: init/ at the top of the repository; their libc: lib/libmini)
 	$CC -I../../lib/libmini -c ../../lib/libmini/mini.c -o obj/mini.o
 	$CC -c ../../lib/libmini/start.S -o obj/start.o
-	for prog in init child stage0 stage0dsu var_store; do
+	for prog in init child stage0 stage0dsu stage0hold var_store; do
 		$CC -I../../lib/libmini $LD -o obj/$prog.new ../../init/$prog.c obj/mini.o obj/start.o
 		# keep the old file (and its time stamp) when nothing changed: system.apfs depends on stage0
 		cmp -s obj/$prog.new obj/$prog && rm obj/$prog.new || mv obj/$prog.new obj/$prog

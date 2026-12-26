@@ -234,35 +234,94 @@ payload entry. The ramdisk image needs to be mountable — the
 full system image + cryptexes.
 
 For a **minimum-smoke test** that validates the drivers chain without a
-full image, pass a 2 MB HFS+ volume as the ramdisk:
+full image, use a 2 MB **APFS** container as the ramdisk — NOT HFS+, ext4,
+or FAT (see "Phase 5B.7 followup" below for why):
 
 ```sh
-dd if=/dev/zero of=mini-hfs.img bs=1024 count=2048
-mkfs.hfsplus -v G mini-hfs.img    # hfsprogs on Debian/Ubuntu
+# Stage a tree with a known-good /sbin/launchd shim (static Mach-O,
+# arm64 or arm64e, ad-hoc signed with `ldid -S`; see stage0hold.c in a
+# userland tree for a drop-in).
+mkdir -p mini-tree/sbin
+cp obj/stage0hold mini-tree/sbin/launchd
+chmod 755 mini-tree/sbin/launchd
+
+# Build the APFS container. The volume name is whatever the port wants;
+# "hakios" matches build.sh:770 for the main root.apfs.
+python3 tools/apfs/mkapfs.py -o mini.apfs hakios=mini-tree
 
 python3 arch/arm64/boot/mkpayload.py \
-    --cmdline "... ufs=2 ufs_write=1 rd=md0 …" \
+    --cmdline "... ufs=2 ufs_write=1 rd=md0 systrace=1 loader_return_after=30 …" \
     -o mini.payload \
     loader.efi=arch/arm64/boot/loader.efi \
     kernel=path/to/kernel \
-    ramdisk=mini-hfs.img
+    ramdisk=mini.apfs
 
 python3 arch/arm64/boot/mkboot.py --board YOUR_BOARD \
     --uefi firmware/YOUR_BOARD/uefi -p mini.payload -o boot.img
 ```
 
-Expected: `bsd_init: calling devfs_kernel_mount`, `ufs: N partitions of the
-phone's storage...`, `media: disk0, ...` all fire. A later panic from
-`/sbin/launchd` exec failing on the empty volume is fine — it is downstream
-of the root-mount block.
+Expected (clean path): `bsd_init: calling devfs_kernel_mount`, `ufs: N
+partitions of the phone's storage...`, `media: disk0, ...`,
+`apfs: volume 0 "hakios" ...`, and then
+`systrace: launchd[1] open(...)` and the shim's own syscalls — PID 1
+userspace is running. `loader_return_after=N` returns control to fastboot
+cleanly after N seconds, so logdump is pullable from TWRP.
 
-## Verified on surya 2026-12-25
+## Verified on surya 2026-12-25 — plus a correction from 2026-12-26
 
-The 2 MB HFS+ + `rd=md0` recipe above was fired on surya and all three
-target prints (`bsd_init: calling devfs_kernel_mount`, `media: disk0, ...`,
-`ufs: 76 partitions ...`) appeared in logdump. The downstream panic moved
-to `Process 1 exec of /sbin/launchd failed, errno 8 @kern_exec.c:8681` as
-expected — ENOEXEC on the empty HFS+ volume, post-drivers-init.
+**2026-12-25 (Phase 5B.7 G pass)**: the 2 MB HFS+ + `rd=md0` recipe was
+fired on surya and all three target prints (`bsd_init: calling
+devfs_kernel_mount`, `media: disk0, ...`, `ufs: 76 partitions ...`)
+appeared in logdump. The downstream panic landed at
+`Process 1 exec of /sbin/launchd failed, errno 8 @kern_exec.c:8681`.
+
+**At the time this was read as "ENOEXEC on the empty HFS+ volume,
+post-drivers-init"**. That reading is wrong. See the followup below.
+
+## Phase 5B.7 followup — the HFS+ ramdisk is a trap (surya 2026-12-26)
+
+The 2 MB HFS+ recipe above **cannot** actually boot a userspace program.
+`bsd/vfs/vfs_conf.c:145-345` registers `vfc_mountroot` on only two
+filesystems:
+
+```c
+.vfc_mountroot = apfs_mountroot,    /* line 269 */
+.vfc_mountroot = mockfs_mountroot,  /* line 294 */
+```
+
+Every other entry has `.vfc_mountroot = NULL`, and `vfs_mountroot` in
+`bsd/vfs/vfs_subr.c:1246` skips NULL hooks. HFS+ is never tried; the
+rootfs mount falls through to **mockfs**, a synthetic filesystem that
+resolves every path but returns **zero bytes** for every file.
+`namei` succeeds (so the `/sbin/launchd` panic errno is ENOEXEC, not
+ENOENT), `exec_check_permissions` runs, hits
+`bsd/kern/kern_exec.c:7970`:
+
+```c
+if (vap->va_data_size == 0) {
+    return ENOEXEC;
+}
+```
+
+and the kernel panics at `kern_exec.c:8681`. **This is independent of the
+init binary.** On surya 2026-12-26 the three-way differential — v1 built
+arm64 unsigned, v3 built arm64e signed with `ldid -S`, v4 known-good
+reference `obj/stage0` from a sister port — all three produced byte-for-
+byte-identical panics. Swapping HFS+ → APFS with the identical v3 binary
+executed cleanly (log: `darwin/reference/logs/phase6-fprime-v5-userspace-exec.log`).
+
+**Signature of this specific bug** (pattern to recognize across ports):
+
+- panic: `Process 1 exec of /sbin/launchd failed, errno 8 @kern_exec.c:8681`
+- ramdisk is anything other than APFS (HFS+, ext4, FAT, raw dd of a disk, ...)
+- **NO `exectrace:` line even with `systrace=1`**, because the fail is
+  before `load_machfile`'s trace point. (If you *do* see `exectrace:` with
+  ENOEXEC, it is a real Mach-O problem — a different bug.)
+- Changing the init binary does not change the error.
+
+**Fix**: build the ramdisk with `tools/apfs/mkapfs.py` as shown above.
+Every hakios ecosystem port using a non-APFS ramdisk for bring-up hits
+this; the knob to turn is the ramdisk format, not the Mach-O.
 
 ## Credit
 

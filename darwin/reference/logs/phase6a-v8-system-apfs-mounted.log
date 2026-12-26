@@ -1,0 +1,461 @@
++--------------------------------------------------+
+|  HakiOS                                          |
++--------------------------------------------------+
+  Open XNU boot environment
+
+XNULOADER v3  |  UEFI recovery
+CurrentEL=1 MIDR=51df805e MMFR0=101122 CNTFRQ=19200000 image=c387f000
+display 1080 x 2400 at 9c000000
+platform surya
+device Xiaomi POCO X3 NFC
+watchdog: status ret=ffffffffffffffff ctl=0 since_pet=0; set_time=ffffffffffffffff enable=ffffffffffffffff pet=ffffffffffffffff
+payload entry 'loader.efi' size 19200
+payload entry 'kernel' size 13abc50
+payload entry 'ramdisk' size 400000
+payload entry 'cmdline' size 11a
+kernel va fffffff007004000..fffffff00893fc50 entry fffffff0075a64a8
+largest free block f4000000 size 108000000
+phys window f4000000 size 108000000, claim status 0
+low DMA memory bb87f000
+kernel loaded at pa f7004000..f8940000
+pac: the kernel has no __DATA,__pac_keys section: no keys, nothing to sign
+ramdisk at pa f8940000 size 400000
+ufs: firmware table 0: 76b6bdfa-2acd-4462-9e3f-cb58c969d937 at ca386fd0
+ufs: firmware table 1: fc1bcdb0-7d31-49aa-936a-a460d9dd083 at c9d84598
+ufs: firmware table 2: ee4e5898-3914-4259-9d6e-dc7bd7943cf at c9d84718
+ufs: firmware table 3: 5ad34ba-6f02-4214-952e-4da0398e2bb9 at ca36c180
+ufs: firmware table 4: 7739f24c-93d7-11d4-9a3a-090273fc14d at c9d80018
+ufs: firmware table 5: 4c19049f-4137-4dd3-9c10-8b97a83ffdfa at ca36cb28
+ufs: firmware table 6: 49152e77-1ada-4764-b7a2-7afefed95e8b at ca36db78
+ufs: firmware table 7: 8868e871-e4f1-11d3-bc22-080c73c8881 at c7210018
+ufs: firmware table 8: eb9d2d31-2d88-11d3-9a16-090273fc14d at c71b0000
+ufs: firmware table 9: f2fd1544-9794-4a2c-992e-e5bbcf20e394 at c7190000
+ufs: unit 0: path 1.4[c145088609be55438bc130d64ff8e63a]
+ufs: unit 1: path 1.4[77d4908da339384aab9e586ff69ed051]
+ufs: unit 2: path 1.4[6858f8edec87774f9cda5f10df2fe601]
+ufs: unit 3: path 1.4[2490e61aeb8af84dbc980032dbdf5024]
+ufs: unit 4: path 1.4[85193fd307f1854abe3868dc7ad32cea]
+ufs: unit 5: path 1.4[5fd0a14b8e083f48a97eb19b9ccf59b0]
+ufs: darwin (LBA 24877052..30119930 of unit 0): its blocks from 2042368 on may be written this run
+ufs: block service: 76 partitions and 6 units, page c47ea000, buffer c3aa6000 of 4096 KB
+return slot patched at f75a77f0, checkpoint 0
+identity: serial number Q527H5TY4K, ECID bb34ff726602a (a random one: another device at every boot; identity= keeps one, tools/identity.py)
+cores for the kernel, in the order it takes them: 700 600 500 400 300 200 100
+device tree f8d40000 len 4b38, boot_args f8d50000, top f8d54000
+cmdline: debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 bootcpu=7 vtimer_intid=19 panel_autorefresh=1 gpu=0 metal=0 wifi=0 adsp=0 sound=0 cam=0 touchscreen=0 buttons=0 battery=0 launchd_unsecure_cache=1 loader_return_after=30 bt=0 ufs=2 ufs_write=1 cpus=1 root_darwin=1 -v systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0 rd=md0
+the kernel will run on core 700 (this is core 0)
+jumping to f75a64a8
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+core 700: the firmware answers 0 to the request to start it
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+2 s: the kernel has logged 1841 bytes, heartbeat 1, crumb 56; the last of it:
+h (same as stage0dsu)
+stage0hold: mounted /dev/ufs_darwin; holding (would have switched root)
+stage0hold: holding; loader_return_after is expected to end the run
+tl: h at 203297891 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+4 s: the kernel has logged 1997 bytes, heartbeat 1, crumb 56; the last of it:
+e run
+tl: h at 203297891 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 204298989 hottest 337 sensor 24 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 205300083 hottest 331 sensor 24 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+6 s: the kernel has logged 2153 bytes, heartbeat 1, crumb 56; the last of it:
+gpu 0
+tl: h at 205300083 hottest 331 sensor 24 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 206301174 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 207302267 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+8 s: the kernel has logged 2309 bytes, heartbeat 1, crumb 56; the last of it:
+gpu 0
+tl: h at 207302267 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 208303357 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 209304449 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+10 s: the kernel has logged 2465 bytes, heartbeat 1, crumb 56; the last of it:
+gpu 0
+tl: h at 209304449 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 210305538 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 211306630 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+12 s: the kernel has logged 2677 bytes, heartbeat 2, crumb 56; the last of it:
+5,2995 asked 1497,300 gpu 0
+tl: h at 212307719 hottest 339 sensor 1 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 33.9 C (thermal=1: looking only)
+tl: h at 213323921 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+14 s: the kernel has logged 2833 bytes, heartbeat 2, crumb 56; the last of it:
+only)
+tl: h at 213323921 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 214325015 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 215326109 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+16 s: the kernel has logged 2989 bytes, heartbeat 2, crumb 56; the last of it:
+gpu 0
+tl: h at 215326109 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 216327200 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 217328295 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+18 s: the kernel has logged 3145 bytes, heartbeat 2, crumb 56; the last of it:
+gpu 0
+tl: h at 217328295 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 218329386 hottest 341 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 219330480 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+20 s: the kernel has logged 3300 bytes, heartbeat 2, crumb 56; the last of it:
+ gpu 0
+tl: h at 219330480 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 220331569 hottest 336 sensor 1 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 221332662 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+22 s: the kernel has logged 3591 bytes, heartbeat 3, crumb 56; the last of it:
+
+--- end of kept lines ---
+tl: h at 222333751 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 33.7 C (thermal=1: looking only)
+tl: h at 223349584 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+24 s: the kernel has logged 3747 bytes, heartbeat 3, crumb 56; the last of it:
+only)
+tl: h at 223349584 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 224350680 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 225351775 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+pac: CORE200-PROBEv6 pacib_zero=0 pacib_real=0 pacia_zero=0 (fault lr 1aac2370073e3604)
+ufs: 0 writes into darwin, 0 bytes (the data volume's not read back, flushed 0 times apart); 0 refused
+kernel returned: log at f7e7d140, 23064 bytes
+log: 32768 bytes written to logdump (0), flushed (0), read back the same (0)
+
+== KERNEL LOG ==
+cmdpanel: no pingpong does tear checks: the panel was not left in command mode, nothing done
+GenericARMPE: all 1 processors are running (R): the scheduler is told
+adreno: gcc is at 0x100000
+adreno: dispcc is at 0xaf00000
+adreno: intf1 is at 0xae6b000
+MiniIOSurface: scanout: 4 pieces of 5904 KB below 4 GB put aside for the window server's 828x1792 frames, the first at 0xfaa7c000
+board: surya (Xiaomi POCO X3 NFC, sm7150): cpufreq-epss buttons-pmic display-scan battery-pm6150 gpu-a618
+rtc: the PM6150's RTC (slave 0, registers 0x6000, channel 2, type 0x7) reads 97522038 s; the calendar reads 1797452635, 1699930597 s more: hw.rtc_seconds
+backlight: board surya, backend none, level 600
+thermal: surya: trip 70.0 C, clear 62.0 C, critical 95.0 C; the groups at rows 6 0, floors 3 0 (thermal=1: looking only)
+tl: h at 202296505 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 33.4 C (thermal=1: looking only)
+MiniIOMobileFramebuffer: flipping: the pipe as the firmware left it: size 0x9600438 xy 0 stride 4320, pixel extension 0 0 0x9600438, scaler 0
+MiniIOMobileFramebuffer: flipping: 2 frames of 10240 KB at 0x9c000000 0xfc18c000 0, shown through the pipe at 0xae05000 (its flush bit 0 in the control path at 0xae02000)
+MiniIOMobileFramebuffer: flipping: the interface's interrupt status 0xa00 before the first flip
+MiniFairPlay: the service is up
+hakios: user exception esr=0x92000047 far=0x100004678 pc=0x100002b78 lr=0x100003c0c sp=0x16fdffdd0 ia key zero
+
+=== stage0hold: bring-up launchd, holds on failure ===
+stage0hold: would mount /dev/ufs_darwin on /flash (same as stage0dsu)
+stage0hold: mounted /dev/ufs_darwin; holding (would have switched root)
+stage0hold: holding; loader_return_after is expected to end the run
+tl: h at 203297891 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 204298989 hottest 337 sensor 24 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 205300083 hottest 331 sensor 24 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 206301174 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 207302267 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 208303357 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 209304449 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 210305538 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 211306630 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 212307719 hottest 339 sensor 1 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 33.9 C (thermal=1: looking only)
+tl: h at 213323921 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 214325015 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 215326109 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 216327200 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 217328295 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 218329386 hottest 341 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 219330480 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 220331569 hottest 336 sensor 1 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 221332662 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+--- kept lines (dtouch, hakios26, exec), again ---
+--- end of kept lines ---
+tl: h at 222333751 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 33.7 C (thermal=1: looking only)
+tl: h at 223349584 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 224350680 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 225351775 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 226352865 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 227353960 hottest 334 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 228355053 hottest 331 sensor 16 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 229356147 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 230357240 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 231358333 hottest 331 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+--- loader_return_after expired ---
+
+--- kernel message buffer ---
+[  201.855761]:  vm_cache_geometry_colors: 4
+[  201.855780]: do_cacheid() - 131072 bytes Unknown cache (I:65536 D:65536 (separate)), 16-way assoc, 64 bytes/line
+[  201.855814]: [processor_init] processor 0 belongs to processor set 0 of type 1
+[  201.857528]: kprintf initialized
+[  201.857986]: initialize_screen: b=9C000000, w=00000438, h=00000960, r=000010E0, d=00000000
+[  201.858091]: pe_arm_init_interrupts: args: 0xfffffff007e06fa0
+[  201.858118]: pe_arm_map_interrupt_controller: soc_phys:  0x400000
+[  201.858145]: pe_arm_map_interrupt_controller: failed to find the interrupt-controller.
+[  201.858179]: pe_arm_init_debug: failed to find cpu-debug-interface
+[  201.858305]: gic: v3, distributor 0xfffffff120064000, cpu 0's redistributor 0xfffffff120154000, virtual timer on PPI 19
+[  201.858378]: Darwin Kernel Version 12377.121.6: Wed Dec 16 20:23:55 UTC 2026; jimmy:xnu-12377-hakios/BUILD/obj/DEVELOPMENT_ARM64_BCM2837
+[  201.858422]: scale_setup: max_mem_actual 0x107f00000 sane_size 0x10316f000 serverperfmode 0 scale 2 base 512 -> task_max 1024 thread_max 5120
+[  202.002844]: pmap_startup() init/release time: 130862 microsec
+[  202.002875]: vm_page_bootstrap: 264177 free pages, 6095 wired pages
+[  202.032146]: VM bootstrap: 60 maps, 256 entries and 64 nodes available
+[  202.032178]: Enable all vm_debug options with boot-arg vm_debug=1
+[  202.032288]: Maximum number of VM swap files: 5
+[  202.032736]: gIOKitPageableFixed     : 0xfffffff1222b4000 - 0xfffffff1822b4000 (1536M)
+[  202.032771]: bsd_pageable            : 0xfffffff1822b4000 - 0xfffffff1834fc000 (18M)
+[  202.032797]: ipc_kernel_copy_map     : 0xfffffff1834fc000 - 0xfffffff183cfc000 (8M)
+[  202.032822]: zones                   : 0xfffffff183cfc000 - 0xfffffff783cfc000 (24G)
+[  202.032846]: bufferhdr               : 0xfffffff783cfc000 - 0xfffffff783fe4000 (2976K)
+[  202.032871]: compressor              : 0xfffffff783fe4000 - 0xfffffff88bf2c000 (4223M)
+[  202.032895]: mb                      : 0xfffffff88bf2c000 - 0xfffffff891f2c000 (96M)
+[  202.032919]: ipc_kernel_map          : 0xfffffff891f2c000 - 0xfffffff893f2c000 (32M)
+[  202.032943]: kmem_ptr_range_0        : 0xfffffff893f2c000 - 0xfffffff9a1d04000 (4317M)
+[  202.032967]: zone_meta               : 0xfffffff9a1d04000 - 0xfffffff9a414c000 (36M)
+[  202.032990]: kmem_data_shared_range  : 0xfffffff9a414c000 - 0xfffffffab1f24000 (4317M)
+[  202.033015]: kmem_io                 : 0xfffffffab1f24000 - 0xfffffffaf1f24000 (1024M)
+[  202.033039]: kmem_data_private_range : 0xfffffffaf1f24000 - 0xfffffffbffcfc000 (4317M)
+[  202.033073]: vm: "vm_compressor_mode" is 2
+[  202.033194]: zone_init: map VM    0xfffffff183cfc000:0xfffffff26a360000 (3686M, 3686M usable)
+[  202.033259]: zone_init: map RO    0xfffffff26a360000:0xfffffff2b7034000 (1228M, 1228M usable)
+[  202.033313]: zone_init: map GEN0  0xfffffff2b7034000:0xfffffff39d698000 (3686M, 3686M usable)
+[  202.033367]: zone_init: map GEN1  0xfffffff39d698000:0xfffffff483cfc000 (3686M, 3686M usable)
+[  202.033419]: zone_init: map GEN2  0xfffffff483cfc000:0xfffffff56a364000 (3686M, 3686M usable)
+[  202.033471]: zone_init: map GEN3  0xfffffff56a364000:0xfffffff6509cc000 (3686M, 3686M usable)
+[  202.033540]: zone_init: map DATA  0xfffffff6509cc000:0xfffffff783cfc000 (4915M, 4915M usable)
+[  202.033592]: zone_init: metadata  0xfffffff9a1d14000:0xfffffff9a3514000 (24M)
+[  202.033615]: zone_init: metabits  0xfffffff9a3514000:0xfffffff9a413c000 (12M)
+[  202.033637]: zone_init: extra     0:0 (0B)
+[  202.034442]: Unable to find vm tag  for btlog
+[  202.034732]: VM bootstrap done: 58 maps, 232 entries and 60 nodes left
+[  202.084530]: IOKit IOMD setownership ENABLED
+[  202.084572]: ATM subsystem is initialized
+[  202.086946]: standard timeslicing quantum is 10000 us
+[  202.086969]: standard background quantum is 2500 us
+[  202.087011]: Scheduler: Default of edge
+[  202.087032]: Setting scheduler priority decay band limit 18
+[  202.087620]: OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
+[  202.087643]: OSLog stream verification: 0
+[  202.088038]: Log queues configured: slot count: 9, per-slot size: 32768, total size: 294912
+[  202.088114]: Long logs support configured: size: 16384
+[  202.088311]: Firehose configured: 16 chunks, 8 io pages
+[  202.088334]: [trap_telemetry] trap_telemetry_init
+[  202.089407]: BANK subsystem is initialized
+[  202.089653]: mig_table_max_displ = 90 mach_kobj_count = 381
+[  202.090579]: EXT_PANICLOG: Initializing list
+[  202.102163]: suspend_cluster_powerdown_locked>calling sched_update_powered_cores to suspend powerdown
+[  202.102216]: EXT_PANICLOG: Initializing list
+[  202.102240]: kdp_core zlib memory 0x8000
+[  202.102761]: Registered coredump handler for kernel
+[  202.102781]: Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
+[  202.102814]: Initializing serial KDP
+[  202.131994]: iBoot version: iBoot-8422.100.650
+[  202.132155]: iBoot Stage 2 version: 
+[  202.150776]: IONVRAM.cpp:start:1447 - ...
+[  202.151288]: IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
+[  202.151581]: IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
+[  202.152200]: IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, commonPartitionSize - 0x1fd0, systemPartitionOffset - 0xffffffff, systemPartitionSize - 0
+[  202.152945]: IONVRAMCHRPHandler.cpp:unserializeVariables:584 - _commonSize 0x1fd0, _systemSize 0
+[  202.153323]: IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
+[  202.154721]: minicrypto: registered (md5, sha1, sha2, hmac, aes-ecb/cbc/ctr, hmac-drbg prng); no xts/gcm, no RSA; des, 3des and chacha20-poly1305 refused
+[  202.155336]: ulock_initialize>thread_max=5120, ull_hash_buckets=2048
+[  202.155545]: vm: creating swapout thread
+[  202.155753]: vm: creating swapfile creation thread
+[  202.155982]: vm: creating swapfile GC thread
+[  202.157554]: lockdown_mode: lockdown mode in nvram is off
+[  202.158120]: calling mpo_policy_init for vnguard
+[  202.158296]: Security policy loaded: Guarded vnode policy (vnguard)
+[  202.158537]: calling mpo_policy_init for AMFI
+[  202.158685]: Security policy loaded: Apple Mobile File Integrity (stand-in) (AMFI)
+[  202.158984]: calling mpo_policy_init for Sandbox
+[  202.159145]: Security policy loaded: Seatbelt sandbox policy (stand-in) (Sandbox)
+[  202.173017]: No POST boot-arg set.
+[  202.178795]: GenericARMPE: no time given: the calendar starts at 1797452635, this kernel's build
+[  202.180311]: PMRD: PMTraceWorker 0xf20d9e230d049dc9
+[  202.182020]: PMRD: power event 7 args 0xf20d9e230d063949 0x0
+[  202.182495]: PMRD: changePowerStateWithTagToPriv(ON_STATE, 10001)
+[  202.183007]: PMRD: PowerChangeOverride (OFF_STATE->ON_STATE, f, 0x2) tag 0x20064
+[  202.183081]: IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+[  202.183434]: IOServicePH::systemPowerChange to 0x30
+[  202.184225]: IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+[  202.184513]: PMRD: tellChangeUp OFF_STATE->ON_STATE
+[  202.184547]: PMRD: PowerChangeDone: OFF_STATE->ON_STATE
+[  202.184560]: PMRD: Force re-evaluating aggressiveness
+[  202.184573]: PMRD: changePowerStateWithTagToPriv(ON_STATE, 30002)
+[  202.184601]: PMRD: adjustPowerState ON_STATE, asap 0, idleSleepEnabled 0, _aotNow 0
+[  202.184623]: PMRD: changePowerStateWithTagToPriv(ON_STATE, 40008)
+[  202.184672]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x2) tag 0x30002
+[  202.184693]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  202.184725]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x2) tag 0x40008
+[  202.184743]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  202.184915]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x2) tag 0x10001
+[  202.184938]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  202.184955]: PMRD: power event 7 args 0xf20d9e230d063f89 0x0
+[  202.184990]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x302) tag 0x50064
+[  202.185155]: PMRD: sysPowerDownHandler message kIOMessageSystemCapabilityChange
+[  202.185174]: PMRD: sysPowerDownHandler cap 0 -> f (flags 0)
+[  202.185198]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  202.191928]: GenericARMPE: platform "N104AP"
+[  202.192417]: cpu_start() cpu: 0
+[  202.192581]: GenericARMCPU: cpu 0 (phys id 0x700) registered
+[  202.193271]: Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the University of California. All rights reserved.
+
+[  202.193757]: bsd_init: calling kauth_init
+[  202.193779]: bsd_init: calling process_name
+[  202.193793]: bsd_init: calling get_bsdthread_info
+[  202.193803]: MAC Framework successfully initialized
+[  202.194606]: bsd_init: calling chgproccnt
+[  202.194620]: bsd_init: calling kmem_suballoc
+[  202.194701]: bsd_init: calling bsd_bufferinit
+[  202.200335]: using 5306 buffer headers and 4701 cluster IO buffer headers
+[  202.200733]: bsd_init: calling IOKitInitializeTime
+[  202.200865]: clock_initialize_calendar system does not have monotonic clock
+[  202.200888]: bsd_init: calling vfsinit
+[  202.202477]: ktriage_register_subsystem_strings: set subsystem 8 strings
+[  202.202975]: bsd_init: calling proc_uuid_policy_init()
+[  202.202989]: bsd_init: calling mbinit
+[  202.203015]: mbinit: done [96 MB total pool size, (64/32) split]
+[  202.203295]: bsd_init: calling knote_init
+[  202.203306]: bsd_init: calling eventhandler_init
+[  202.203316]: bsd_init: calling aio_init
+[  202.203326]: New aio workqueue implementation selected
+[  202.203560]: bsd_init: calling pshm_cache_init
+[  202.203570]: bsd_init: calling psem_cache_init
+[  202.203739]: bsd_init: calling nwk_wq_init
+[  202.203863]: bsd_init: calling dlil_init
+[  202.203910]: SK: netagent is enabled by default for this platform
+[  202.205450]: DLIL: running SUM16 self-tests ... PASSED
+[  202.211362]: dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+[  202.212091]: dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+[  202.212496]: bsd_init: calling socketinit
+[  202.212552]: bsd_init: calling domaininit
+[  202.213447]: igmp_init: initializing
+[  202.213772]: mld_init: initializing
+[  202.213975]: bsd_init: calling skywalk_init
+[  202.214297]: SK[0]: skmem_region_init              seg_size 16384, md_seg_size 16384, drv_buf_seg_size 65536 [eff 65536], usr_buf_seg_size 16384
+[  202.220642]: SK[0]: nx_fsw_prov_init               initializing com.apple.nexus.flowswitch
+[  202.220670]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de3d30 (com.apple.nexus.flowswitch) dom flowswitch
+[  202.220747]: SK[0]: nx_upipe_prov_init             initializing com.apple.nexus.upipe
+[  202.220765]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de53e0 (com.apple.nexus.upipe) dom upipe
+[  202.220834]: SK[0]: nx_kpipe_prov_init             initializing com.apple.nexus.kpipe
+[  202.220851]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de5df8 (com.apple.nexus.kpipe) dom kpipe
+[  202.220919]: SK[0]: nx_netif_prov_init             initializing com.apple.nexus.netif
+[  202.220937]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de47d8 (com.apple.nexus.netif) dom netif
+[  202.221002]: SK[0]: nx_netif_prov_init             initializing com.apple.nexus.netif.compat
+[  202.221019]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de48e8 (com.apple.nexus.netif.compat) dom netif
+[  202.221159]: SK[0]: ch_redzone_init                __ch_umd_redzone_cookie: 0x172cc70ccecf18eb
+[  202.221689]: SK[0]: netns_init                     initializing global namespaces
+[  202.221884]: SK[0]: netns_init                     initialized netns
+[  202.221934]: SK[0]: protons_init                   initialized protons
+[  202.221949]: SK[0]: flowidns_init                  initialized flow ID namespace
+[  202.222051]: Skywalk: running self-tests
+[  202.222060]: Skywalk: sk_copy64_8 ... PASSED
+[  202.222073]: Skywalk: sk_copy32_8 ... PASSED
+[  202.222121]: Skywalk: sk_copy64_16 ... PASSED
+[  202.222134]: Skywalk: sk_copy32_16 ... PASSED
+[  202.222146]: Skywalk: sk_copy64_20 ... PASSED
+[  202.222158]: Skywalk: sk_copy64_24 ... PASSED
+[  202.222170]: Skywalk: sk_copy64_32 ... PASSED
+[  202.222182]: Skywalk: sk_copy32_32 ... PASSED
+[  202.222194]: Skywalk: sk_copy64_40 ... PASSED
+[  202.222207]: Skywalk: sk_copy64_64x ... PASSED
+[  202.222219]: Skywalk: sk_copy64_32x ... PASSED
+[  202.222231]: Skywalk: sk_copy64_8x ... PASSED
+[  202.222243]: Skywalk: sk_copy64_4x ... PASSED
+[  202.222255]: Skywalk: sk_zero_16 ... PASSED
+[  202.222267]: Skywalk: sk_zero_32 ... PASSED
+[  202.222279]: Skywalk: sk_zero_48 ... PASSED
+[  202.222291]: Skywalk: sk_zero_128 ... PASSED
+[  202.222449]: Skywalk: memcmp mask ... PASSED
+[  202.226721]: bsd_init: calling memorystatus_init
+[  202.227309]: bsd_init: calling sysctl_mib_init
+[  202.227328]: bsd_init: calling bsd_autoconf
+[  202.227337]: bsd_autoconf: calling kminit
+[  202.237688]: bsd_init: calling loopattach
+[  202.237980]: ifclassq instance 0xfffffff56a2f3e00 createdigmp_domifattach: called for ifp lo
+[  202.238072]: igmp_domifattach: allocated igmp_ifinfo for ifp lo
+[  202.238086]: mld_domifattach: called for ifp lo0
+[  202.238102]: mld_domifattach: allocated mld_ifinfo for ifp lo0
+[  202.238115]: ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+[  202.238606]: lo0: attached
+[  202.238621]: bsd_init: calling ether_family_init
+[  202.238706]: SK[0]: nxdom_prov_ext_init            initializing com.apple.feth
+[  202.238727]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff39d6c2b00 (com.apple.feth) dom netif
+[  202.238911]: SK[0]: nxdom_prov_ext_init            initializing com.apple.headless
+[  202.238932]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff39d6c3120 (com.apple.headless) dom netif
+[  202.239727]: SK[0]: nxdom_prov_ext_init            initializing com.apple.utun
+[  202.239746]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff39d6c1b40 (com.apple.utun) dom netif
+[  202.239823]: SK[0]: nxdom_prov_ext_init            initializing com.apple.ipsec
+[  202.239840]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff39d6c32e0 (com.apple.ipsec) dom netif
+[  202.239952]: SK[0]: nxdom_prov_ext_init            initializing com.apple.redirect
+[  202.239968]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff39d6c3820 (com.apple.redirect) dom netif
+[  202.239991]: kctl_test_init ctl_sendsize 262144 ctl_recvsize 2097152kctl_test_register: OK kctlref 0xb000b kctlid b ctl_sendsize 262144 ctl_recvsize 2097152bsd_init: calling net_init_run
+[  202.240116]: skip attaching fsw to lo0 using legacy TX model
+[  202.241310]: Reinit'd ND information for interface lo0
+[  202.241535]: bsd_init: calling inittodr
+[  202.241547]: bsd_init: calling setconf
+[  202.243832]: Added memory device md0/rmd0 (01000000/0E000000) at FFFFFFF008940000 for 0000000000400000
+[  202.244260]: BSD root: md0, major 1, minor 0
+[  202.244419]: bsd_init: vfs_mountroot
+[  202.244910]: spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x0), isssd is (0)
+[  202.246770]: apfs: device 1,0: requests to it are taken one by one (apfs_cheap=0: put together)
+[  202.247149]: apfs: 1 thread on a request of many pieces (0 helpers)
+[  202.247734]: apfs: volume 0 "hakios" of container 0 (at 0 MB): 1 files, 4 directories, 14 blocks of 4096 used
+[  202.248289]: resume_cluster_powerdown_locked>calling sched_update_powered_cores to resume powerdown
+[  202.250797]: MiniIOMobileFramebuffer: display 828x1792 on a panel of 1080x2400 (4320 bytes per row)
+[  202.251208]: adreno: gcc is at 0x100000
+[  202.251416]: adreno: dispcc is at 0xaf00000
+[  202.251582]: adreno: intf1 is at 0xae6b000
+[  202.281133]: bsd_init: calling VFS_ROOT
+[  202.281227]: bsd_init: calling devfs_kernel_mount
+[  202.283155]: board: surya (Xiaomi POCO X3 NFC, sm7150): cpufreq-epss buttons-pmic display-scan battery-pm6150 gpu-a618
+[  202.284539]: rtc: the PM6150's RTC (slave 0, registers 0x6000, channel 2, type 0x7) reads 97522038 s; the calendar reads 1797452635, 1699930597 s more: hw.rtc_seconds
+[  202.292186]: media: disk0, 21474832384 bytes in blocks of 4096 (MobileGestalt's TotalDiskCapacity)
+[  202.292574]: ufs: 76 partitions of the phone's storage as /dev/ufs_NAME and /dev/rufs_NAME, read only, through the loader's page at c47ea000 and its 4096 KB buffer
+[  202.293373]: ufs: 4 threads serve the requests that do not wait (ufs_workers=0: each in the thread that asks)
+[  202.293796]: ufs: nothing takes writes: this board's file does not say which partition is the port's own (storage { })
+[  202.294239]: ufs: nothing takes writes: darwin is not among the partitions
+[  202.294610]: backlight: board surya, backend none, level 600
+[  202.294958]: thermal: surya: trip 70.0 C, clear 62.0 C, critical 95.0 C; the groups at rows 6 0, floors 3 0 (thermal=1: looking only)
+[  202.295701]: bsd_init: calling siginit
+[  202.295714]: bsd_init: calling bsd_utaskbootstrap
+[  202.296532]: thermal: hottest sensor 33.4 C (thermal=1: looking only)
+[  202.297278]: bsd_init: calling mountroot_post_hook
+[  202.297293]: bsd_init: done
+[  202.297305]: resume_cluster_powerdown_locked>calling sched_update_powered_cores to resume powerdown
+[  202.298580]: vm: initializing swap
+[  202.298693]: vm: starting swapout thread
+[  202.298825]: vm: starting swapfile creation thread
+[  202.298996]: vm: starting swapfile GC thread
+[  202.299143]: VM Swap Subsystem is ON
+[  202.299506]: vm_pageout_iothread_internal: WARN: failed to bind thread to pset type; does the hardware topology match expectations?
+[  202.300118]: Failed to open swap file 2
+[  202.300249]: low swap: failed to create swapfile
+[  202.300259]: low swap: failed to create swapfile
+[  202.342708]: No POST boot-arg set.
+[  202.343019]: bsd_init: bsd_do_post - done
+[  202.344147]: load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
+[  202.348805]: load_init_program: attempting to load /sbin/launchd
+[  202.359434]: MiniIOMobileFramebuffer: panel scan: a refresh every 16662 us, read out in 8100 us (3375 ns a line): frames go to the panel between its readouts, the window server's refresh is the panel's
+[  202.390820]: spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x0), isssd is (0)
+[  202.398904]: apfs: device 2,16: requests to it are taken one by one (apfs_cheap=0: put together)
+[  202.401159]: apfs: volume 0 "System" of container 0 (at 0 MB): 228730 files, 39229 directories, 1951420 blocks of 4096 used
+[  212.307743]: thermal: hottest sensor 33.9 C (thermal=1: looking only)
+[  222.333774]: thermal: hottest sensor 33.7 C (thermal=1: looking only)
+
+== END OF LOG =

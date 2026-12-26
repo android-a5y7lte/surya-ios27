@@ -2472,3 +2472,134 @@ PID 1.
 - An intermediate option: make stage0hold `execve` a second userland program
   included in the APFS tree (not just hold). That proves out multi-process
   user-mode bring-up on surya without needing `/dev/ufs_dsu`.
+
+## Phase 6-A — iOS 27 rootfs mounted on /flash (2026-12-26 night)
+
+Reread of the F' v5 systrace flipped the win story. v5 ran stage0hold but
+every userspace syscall silently failed:
+
+- `open("/dev/console") = 2` wasn't fd 2 — it was errno 2 (ENOENT)
+- stage0hold.c's `int fd = open(...);` doesn't check for < 0, so dup2(-1, 0)
+  ran and returned 9 (EBADF); every write(1, …) returned 9 too; **no byte
+  ever reached the console**. systrace was recording syscall ENTRY, not
+  success.
+- Root cause: kernel log shows `devfs_kernel_mount: kernel_mount failed: 2`
+  — the APFS ramdisk has no `/dev` directory, so `namei("/dev")` returns
+  ENOENT and devfs doesn't mount. Without devfs, no `/dev/console` and no
+  `/dev/ufs_*` nodes exist.
+
+### v6, v7 cycles — mount target missing
+
+- v6 added `root_darwin=1` cmdline arg → stage0hold tries `/dev/ufs_darwin`
+  instead of `/dev/ufs_dsu`. Same ENOENT because `/dev/*` still didn't exist
+  (and separately, `/flash` was missing as a mount target too).
+- v7 added `/flash` dir to the APFS tree. Same ENOENT — because `/dev` was
+  still missing, so `/dev/ufs_darwin` couldn't resolve as mount's `data`
+  argument.
+
+### v8 — the clean exec and mount
+
+Added `/dev` AND `/hakios` dirs to the APFS tree. Rebuilt. Fired.
+
+The kernel log went from `devfs_kernel_mount: kernel_mount failed: 2` to
+NO failure line. devfs mounted. `/dev/console` resolved. dup2 succeeded.
+write succeeded. And then:
+
+```
+[  202.246770]: apfs: device 1,0: requests to it are taken one by one      ← md0 ramdisk
+[  202.247734]: apfs: volume 0 "hakios" of container 0: 1 files, 4 dirs
+[  202.398904]: apfs: device 2,16: requests to it are taken one by one     ← /dev/ufs_darwin
+[  202.401159]: apfs: volume 0 "System" of container 0 (at 0 MB):
+                       228730 files, 39229 directories, 1951420 blocks of 4096 used
+```
+
+**The 2026-12-22 on-flash Darwin APFS write to sda17 is live.** 228,730
+files, 39,229 directories, 1,951,420 blocks of 4096 bytes = **7.46 GB**.
+That matches the write size. The hakios kernel reads and mounts it via
+`/dev/ufs_darwin` → `apfs_mountroot` on device (2,16).
+
+stage0hold prints that landed to `/dev/console`:
+
+```
+=== stage0hold: bring-up launchd, holds on failure ===
+stage0hold: would mount /dev/ufs_darwin on /flash (same as stage0dsu)
+stage0hold: mounted /dev/ufs_darwin; holding (would have switched root)
+stage0hold: holding; loader_return_after is expected to end the run
+```
+
+### v9 — readdir proves the volume is read-through, not just mounted
+
+Compiled a new variant `stage0listdir.c` (not in the init/ tree; scratchpad
+only — the production shim is still stage0hold). After mount succeeds it
+uses `getdirentries()` (libmini wrapper for `SYS_getdirentries64`) to walk
+`/flash`, `/flash/sbin`, `/flash/usr`, `/flash/System` and print the first
+20 entries of each. Fired v9. Screen output:
+
+```
+--- listing /flash (first 20 entries) ---
+  [d] usr   [d] bin   [d] sbin   [l] etc   [d] System   [l] var
+  [d] Library   [d] private   [d] dev   [d] hakios   [l] tmp   [d] Applications
+  --- 12 entries printed from /flash ---
+
+--- listing /flash/sbin (first 20 entries) ---
+  [l] mount_hfs   [l] mount_apfs   [f] fsck   [l] fsck_exfat   [f] route
+  [l] fsck_hfs   [l] fsck_apfs   [l] fsck_msdos   [f] ifconfig
+  [l] newfs_apfs   [f] umount   [f] mount_nfs   [f] launchd.darwin
+  [f] mount   [l] newfs_hfs   [f] launchd   [l] newfs_exfat
+  [l] mount_tmpfs   [l] newfs_msdos
+  --- 19 entries printed from /flash/sbin ---
+
+--- listing /flash/usr (first 20 entries) ---
+  [d] bin   [d] libexec   [d] sbin   [d] lib   [d] share
+
+--- listing /flash/System (first 20 entries) ---
+  [d] Cryptexes   [d] DriverKit   [d] Library
+```
+
+**That is canonical Darwin rootfs layout on hakios XNU on a POCO X3 NFC.**
+The `/sbin/launchd` and `/sbin/launchd.darwin` on the real iOS 27 System
+volume are visible as `[f]` (files). `/System/{Cryptexes,DriverKit,Library}`
+are the iOS 27 top-level system dirs. `/usr/{bin,libexec,sbin,lib,share}`
+is canonical Darwin.
+
+### Logs archived in the repo
+
+- `darwin/reference/logs/phase6-fprime-v5-userspace-exec.log` — v5 clean,
+  32,474 B. First PID 1 userspace exec (though its syscalls silently
+  failed; the real success was exec_mach_imgact, not IO).
+- `darwin/reference/logs/phase6a-v8-system-apfs-mounted.log` — v8 clean,
+  31,342 B. First successful mount of the on-flash iOS 27 System APFS on
+  surya hardware.
+- `darwin/reference/logs/phase6a-v9-readdir.log` — v9 clean, 32,210 B.
+  First readdir of the iOS 27 rootfs on surya hardware.
+
+### Pre-existing items to understand before Phase 7
+
+**Non-fatal PAC exception during stage0hold start-up.** v5/v6/v7/v8/v9
+all show `hakios: user exception esr=0x92000047 far=0x100004678
+pc=0x100002b78 lr=0x100003c0c sp=0x16fdffdd0 ia key zero` — a user-mode
+data abort at `pc=0x100002b78` (inside the shim's `__TEXT` segment at
+offset 0x2b78). `ia key zero` means a PAC authentication with the IA key
+all-zeros (no-PAC kernel's placeholder). The hakios user-exception handler
+catches it, the shim continues, and prints land. **But real Darwin
+launchd uses ptrauth pervasively** — if this emulation is incomplete, a
+switch_root to `/flash/sbin/launchd` will fault continuously. Investigate
+whether `osfmk/arm64/a64emu.c`'s PAC emulation path returns a sane value
+(zero-key-pass) for AUT* / BL* / BLR* instructions on this kernel before
+Phase 7 opens. Dec 16 T-v2's stage0dsu had the same signature, same pc
+offset 0x2784 (different because built differently then), and that test
+printed one line before PAC-faulting.
+
+### cmdline that produced v8 / v9 (keep for next session)
+
+```
+debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000
+bootcpu=7 vtimer_intid=19 panel_autorefresh=1 gpu=0 metal=0 wifi=0 adsp=0
+sound=0 cam=0 touchscreen=0 buttons=0 battery=0 launchd_unsecure_cache=1
+loader_return_after=30 bt=0 ufs=2 ufs_write=1 cpus=1 root_darwin=1 -v
+systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0 rd=md0
+```
+
+The APFS ramdisk must contain **/sbin/launchd + /dev + /flash + /hakios**
+(empty directories are fine for /dev, /flash, /hakios). /dev MUST exist
+for devfs_kernel_mount to succeed.

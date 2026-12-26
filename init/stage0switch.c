@@ -72,6 +72,14 @@ main(int argc, char **argv, char **envp)
 	for (tries = 0; tries < 10; tries++) {
 		if (mount("apfs", "/flash", MNT_RDONLY, (void *)root_dev) == 0) {
 			printf("stage0switch: mounted %s on /flash\n", root_dev);
+#ifdef STAGE0_DEVFS
+			if (mount("devfs", "/flash/dev", 0, NULL) != 0) {
+				printf("stage0switch: mount devfs on /flash/dev failed: %d %s\n",
+				    errno, strerror(errno));
+			} else {
+				printf("stage0switch: mounted devfs on /flash/dev\n");
+			}
+#endif
 			if (chroot("/flash") != 0) {
 				printf("stage0switch: chroot(/flash) failed: %s\n", strerror(errno));
 				hold_forever();

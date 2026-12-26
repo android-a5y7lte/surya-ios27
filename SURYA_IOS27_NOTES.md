@@ -2740,3 +2740,114 @@ much more startup code before giving up).
 **Phase 7.3 target identified**: next fire (v11) mounts devfs on
 `/flash/dev` between the APFS mount and chroot so launchd.darwin's
 `open("/dev/null")` resolves to the devfs console/null devices.
+
+### v11 — Darwin Bootstrapper 7.0.0 RUNS, 3 daemons spawned (2026-12-26 late night)
+
+Compiled stage0switch with `-DSTAGE0_DEVFS -DTARGET='"/sbin/launchd.darwin"'`.
+Added one line between APFS mount and chroot:
+
+```c
+mount("devfs", "/flash/dev", 0, NULL);
+```
+
+**Result**: no panic for 225+ seconds. Darwin Bootstrapper 7.0.0 ran
+15 boot tasks on surya hardware, spawned 3 daemons, all running real
+Apple arm64e binaries from the on-flash iOS 27 Darwin APFS.
+
+stage0switch output on console:
+
+```
+=== stage0switch: chroot and exec real launchd ===
+stage0switch: target is /sbin/launchd.darwin under /dev/ufs_darwin
+stage0switch: mounted /dev/ufs_darwin on /flash
+stage0switch: mounted devfs on /flash/dev     ← devfs mount SUCCEEDED
+stage0switch: chroot OK, execve(/sbin/launchd.darwin) ...
+```
+
+Then Darwin Ignition Sequence 1.0.0 ran:
+
+```
+libignition: 1: Darwin Ignition Sequence Version 1.0.0: Tue Oct 13 2026; libignition-64~29988/libignition_core/RELEASE_ARM64E
+libignition: 1:   program             : launchd.darwin
+libignition: 1:   hardware target     : n104ap             ← iPhone 11 Pro emulated
+libignition: 1:   rootfs mount flags  : 0x4001001
+libignition: 1:   stage count         : 0x7
+libignition: 1:        hello: commence primary ignition
+libignition: 1:        hello: hello from launchd.darwin.1
+libignition: 1:      preboot: mounting preboot
+libignition: 1: failed to lookup preboot: 25     ← ENOTTY, preboot vol missing
+libignition: 1: ignition boot failed: 25
+```
+
+Ignition stage 2 failed (no preboot volume in our environment), but
+**launchd.darwin didn't give up** — it continued past ignition
+failure to its own bootstrap. Then **Darwin Bootstrapper 7.0.0**
+took over:
+
+```
+com.apple.xpc.launchd: hello, launchd UUID: B6C82430-974D-3E03-AE51-F9AFD8EEC778
+com.apple.xpc.launchd: Darwin Bootstrapper Version 7.0.0: Wed Oct  7 2026
+                       root:libxpc_executables-3298.42.1~13/launchd/RELEASE_ARM64E
+com.apple.xpc.launchd: boot-args = debug=0x8 ... (same as our cmdline)
+com.apple.xpc.launchd: (system) entering ondemand mode
+com.apple.xpc.launchd: (system) created
+```
+
+**15 boot tasks ran** (fsck, mount-phase-1, data-protection,
+finish-obliteration, detect-installed-roots, select-boot-mode,
+commit-boot-mode, restore-datapartition, mount-phase-2,
+init-with-data-volume, fixup-mobile-tmp — each with `(task) <Notice>:
+Doing boot task`). All completed without panic. fixup-mobile-tmp
+reported `could not set create /private/var/mobile/tmp:
+Read-only file system` — expected, because we mounted
+`/dev/ufs_darwin` as `MNT_RDONLY`.
+
+**Three child daemons spawned by launchd** (real Apple binaries):
+
+- **PID 8**: `MSUEarlyBootTask` — Mobile Software Update early boot;
+  opens `/System/Library/FeatureFlags/Unified/*.plist` and
+  `/Library/Preferences/FeatureFlags/*.plist` (all return ENOENT
+  because those paths aren't populated on our minimal /flash).
+- **PID 10**: `MobileAssetEarly` — looks for `libSecureMAHelper.dylib`,
+  `libdispatch.dylib`, `/System/Cryptexes/OS/usr/lib/system/*`.
+- **PID 11**: `cc_fips_test` — FIPS cryptographic self-test; made
+  `sysctl` (mib 2 490) and `connect()` syscalls.
+
+The log ended at 225 s uptime (log ring-buffer flush, not a shutdown).
+**System was still running when Jimmy force-rebooted to fastboot** —
+launchd.darwin and its daemons continuing to open plists /
+dylibs / do sysctls / open sockets.
+
+Validations from v11:
+- devfs mount from userspace via `mount("devfs", "/flash/dev", 0, NULL)` — WORKS
+- chroot across a userspace devfs mount — WORKS
+- Mach-O load via dyld + shared cache for secondary processes — WORKS
+- `fork` / `exec` from launchd on this kernel — WORKS
+- Sandbox (stand-in) + AMFI (stand-in) MAC policies — WORKS for multi-process
+- iOS 27 arm64e binary signature acceptance under `launchd_unsecure_cache=1` — WORKS
+- `sysctl`, `connect`, `proc_info`, `crossarch_trap`, `shared_region_check_np`,
+  `access`, `open_nocancel`, `stat64`, `mkdir` — all exercised by multiple
+  processes, kernel services them all
+- hakios user-exception PAC emulator — survived launchd.darwin's load + 3
+  daemons' loads without panic
+
+Log archived:
+`darwin/reference/logs/phase7-v11-darwin-bootstrapper-ran.log` (152,390 B).
+
+### What Phase 7 needs next
+
+The missing /flash subtrees we hit ENOENT on are:
+
+- `/flash/private/preboot/` — for ignition stage 2; standard iOS has a
+  preboot APFS volume with per-system-root subdirs. We can stub by
+  creating a /private/preboot directory with the right UUID subdir.
+- `/flash/var/db/timezone/` — tzdata, timezone/UTC and timezone/posixrules.
+  Could mount a stub.
+- `/flash/System/Library/FeatureFlags/Unified/*.plist` — feature flag
+  plists; usually in the IPSW extraction but may not have been included
+  in Dec 22 write.
+- `/flash/private/var/mobile/tmp` — currently RO fails.
+- `/flash/private/var/cores/` — coredump target.
+
+Also writable mount would help: either `mount("apfs", "/flash", 0, ...)`
+or a secondary overlay.

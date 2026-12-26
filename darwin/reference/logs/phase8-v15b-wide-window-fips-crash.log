@@ -1,0 +1,1369 @@
++--------------------------------------------------+
+|  HakiOS                                          |
++--------------------------------------------------+
+  Open XNU boot environment
+
+XNULOADER v3  |  UEFI recovery
+CurrentEL=1 MIDR=51df805e MMFR0=101122 CNTFRQ=19200000 image=c387f000
+display 1080 x 2400 at 9c000000
+platform surya
+device Xiaomi POCO X3 NFC
+watchdog: status ret=ffffffffffffffff ctl=0 since_pet=0; set_time=ffffffffffffffff enable=ffffffffffffffff pet=ffffffffffffffff
+payload entry 'loader.efi' size 19200
+payload entry 'kernel' size 13abc50
+payload entry 'resident' size 400000
+payload entry 'ramdisk' size 400000
+payload entry 'cmdline' size 166
+kernel va fffffff007004000..fffffff00893fc50 entry fffffff0075a64a8
+largest free block f4000000 size 108000000
+phys window f4000000 size 108000000, claim status 0
+low DMA memory bb87f000
+resident image from the payload: 400000 bytes
+kernel loaded at pa f7004000..f8940000
+pac: the kernel has no __DATA,__pac_keys section: no keys, nothing to sign
+ramdisk at pa f8940000 size 400000
+resident image at pa fc000000 size 400000: it is the root (md0), the payload ramdisk is md1
+ufs: firmware table 0: 76b6bdfa-2acd-4462-9e3f-cb58c969d937 at ca386fd0
+ufs: firmware table 1: fc1bcdb0-7d31-49aa-936a-a460d9dd083 at c9d84598
+ufs: firmware table 2: ee4e5898-3914-4259-9d6e-dc7bd7943cf at c9d84718
+ufs: firmware table 3: 5ad34ba-6f02-4214-952e-4da0398e2bb9 at ca36c180
+ufs: firmware table 4: 7739f24c-93d7-11d4-9a3a-090273fc14d at c9d80018
+ufs: firmware table 5: 4c19049f-4137-4dd3-9c10-8b97a83ffdfa at ca36cb28
+ufs: firmware table 6: 49152e77-1ada-4764-b7a2-7afefed95e8b at ca36db78
+ufs: firmware table 7: 8868e871-e4f1-11d3-bc22-080c73c8881 at c7210018
+ufs: firmware table 8: eb9d2d31-2d88-11d3-9a16-090273fc14d at c71b0000
+ufs: firmware table 9: f2fd1544-9794-4a2c-992e-e5bbcf20e394 at c7190000
+ufs: unit 0: path 1.4[c145088609be55438bc130d64ff8e63a]
+ufs: unit 1: path 1.4[77d4908da339384aab9e586ff69ed051]
+ufs: unit 2: path 1.4[6858f8edec87774f9cda5f10df2fe601]
+ufs: unit 3: path 1.4[2490e61aeb8af84dbc980032dbdf5024]
+ufs: unit 4: path 1.4[85193fd307f1854abe3868dc7ad32cea]
+ufs: unit 5: path 1.4[5fd0a14b8e083f48a97eb19b9ccf59b0]
+ufs: darwin (LBA 24877052..30119930 of unit 0): its blocks from 2042368 on may be written this run
+ufs: block service: 76 partitions and 6 units, page c47ea000, buffer c3aa6000 of 4096 KB
+return slot patched at f75a77f0, checkpoint 0
+identity: serial number LB7UAVL346, ECID 363011efd73ea (a random one: another device at every boot; identity= keeps one, tools/identity.py)
+cores for the kernel, in the order it takes them: 700 600 500 400 300 200 100
+device tree fc400000 len 4b6c, boot_args fc410000, top fc414000
+cmdline: debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 bootcpu=7 vtimer_intid=19 panel_autorefresh=1 gpu=0 metal=0 wifi=0 adsp=0 sound=0 cam=0 touchscreen=0 buttons=0 battery=0 launchd_unsecure_cache=1 loader_return_after=300 bt=0 ufs=2 ufs_write=1 cpus=1 root_darwin=1 -v systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0 rd=md0
+the kernel will run on core 700 (this is core 0)
+jumping to f75a64a8
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+core 700: the firmware answers 0 to the request to start it
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+2 s: the kernel has logged 5735 bytes, heartbeat 1, crumb 56; the last of it:
+eboot: 25
+libignition: 1:      preboot: failed to get preboot device: 25
+libignition: 1:      preboot: ignition failed: 25
+libignition: 1: ignition boot failed: 25
+dyld[1]: ignite() returned 25
+dyld[1]: result from check_np(): -1, errno 12
+
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+4 s: the kernel has logged 5961 bytes, heartbeat 1, crumb 56; the last of it:
+ -1, errno 12
+tl: h at 202656104 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+dyld[1]: dyld cache mapped system-wide: customer, auth GOTs: unmapped
+tl: h at 203657361 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+6 s: the kernel has logged 7361 bytes, heartbeat 1, crumb 56; the last of it:
+.xpc.launchd|2026-12-16 20:24:00.486459 (system) <Notice>: created
+com.apple.xpc.launchd|2026-12-16 20:24:00.507971 (exclaves-boot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-12-16 20:24:00.509425 (fsck) <Notice>: Doing boot task
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+8 s: the kernel has logged 7517 bytes, heartbeat 1, crumb 56; the last of it:
+k
+com.apple.xpc.launchd|2026-12-16 20:24:00.509425 (fsck) <Notice>: Doing boot task
+tl: h at 206660057 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 207663855 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+10 s: the kernel has logged 7865 bytes, heartbeat 1, crumb 56; the last of it:
+fsck: not booting main or diagnostic OS. Skipping fsck on OS container
+com.apple.xpc.launchd|2026-12-16 20:24:03.399538 (mount-phase-1) <Notice>: Doing boot task
+tl: h at 209666230 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+12 s: the kernel has logged 8286 bytes, heartbeat 2, crumb 56; the last of it:
+lesystem info
+mount: data volume missing, but not required in env: 0
+com.apple.xpc.launchd|2026-12-16 20:24:05.657975 (data-protection) <Notice>: Doing boot task
+tl: h at 211684481 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+14 s: the kernel has logged 8591 bytes, heartbeat 2, crumb 56; the last of it:
+97,300 gpu 0
+init_data_protection: No SEP present on this device
+com.apple.xpc.launchd|2026-12-16 20:24:07.237143 (finish-obliteration) <Notice>: Doing boot task
+tl: h at 213696141 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+16 s: the kernel has logged 8747 bytes, heartbeat 2, crumb 56; the last of it:
+ task
+tl: h at 213696141 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 214697176 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 215715999 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+18 s: the kernel has logged 10264 bytes, heartbeat 2, crumb 56; the last of it:
+rtition) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-12-16 20:24:12.346826 (restore-datapartition) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-12-16 20:24:12.369249 (mount-phase-2) <Notice>: Doing boot task
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+20 s: the kernel has logged 10535 bytes, heartbeat 2, crumb 56; the last of it:
+sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+failed to get filesystem info
+failed to get filesystem info
+mount: data volume missing, but not required in env: 0
+tl: h at 219759443 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+22 s: the kernel has logged 11197 bytes, heartbeat 3, crumb 56; the last of it:
+
+tl: h at 221791304 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+handle_overprovisioning:1652: Couldn't get whole media size: -536870208
+mount_phase_two:2362: Overprovision setup failed - error e00002c0 (errno 6). Ignoring...
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+24 s: the kernel has logged 11864 bytes, heartbeat 3, crumb 56; the last of it:
+-16 20:24:17.328183 (fixup-mobile-tmp) <Notice>: Finished boot task
+com.apple.xpc.launchd|2026-12-16 20:24:17.328325 (MSUEarlyBootTask) <Notice>: Doing boot task
+tl: h at 223808562 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+pac: CORE200-PROBEv6 pacib_zero=0 pacib_real=0 pacia_zero=0 (fault lr 1aac2370073e3604)
+ufs: 0 writes into darwin, 0 bytes (the data volume's not read back, flushed 0 times apart); 0 refused
+kernel returned: log at f7e7d140, 159123 bytes
+log: 167936 bytes written to logdump (0), flushed (0), read back the same (0)
+
+== KERNEL LOG ==
+cmdpanel: no pingpong does tear checks: the panel was not left in command mode, nothing done
+GenericARMPE: all 1 processors are running (R): the scheduler is told
+adreno: gcc is at 0x100000
+adreno: dispcc is at 0xaf00000
+adreno: intf1 is at 0xae6b000
+MiniIOSurface: scanout: 4 pieces of 5904 KB below 4 GB put aside for the window server's 828x1792 frames, the first at 0xfdf94000
+board: surya (Xiaomi POCO X3 NFC, sm7150): cpufreq-epss buttons-pmic display-scan battery-pm6150 gpu-a618
+rtc: the PM6150's RTC (slave 0, registers 0x6000, channel 2, type 0x7) reads 97535489 s; the calendar reads 1797452635, 1699917146 s more: hw.rtc_seconds
+backlight: board surya, backend none, level 600
+thermal: surya: trip 70.0 C, clear 62.0 C, critical 95.0 C; the groups at rows 6 0, floors 3 0 (thermal=1: looking only)
+tl: h at 200647462 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 34.4 C (thermal=1: looking only)
+lowdma: 10240 KB at 0xc2e7c000 (120820 KB left)
+MiniIOMobileFramebuffer: flipping: buffer 1 from the loader's memory below 4 GB at 0xc2e7c000
+MiniIOMobileFramebuffer: flipping: the pipe as the firmware left it: size 0x9600438 xy 0 stride 4320, pixel extension 0 0 0x9600438, scaler 0
+MiniIOMobileFramebuffer: flipping: 2 frames of 10240 KB at 0x9c000000 0xc2e7c000 0, shown through the pipe at 0xae05000 (its flush bit 0 in the control path at 0xae02000)
+MiniIOMobileFramebuffer: flipping: the interface's interrupt status 0xa00 before the first flip
+MiniFairPlay: the service is up
+hakios: user exception esr=0x92000047 far=0x100004288 pc=0x100002994 lr=0x100003a28 sp=0x16fdffdd0 ia key zero
+
+=== stage0switch v14: chroot + exec real launchd (with /var overlay) ===
+stage0switch_v14: target is /sbin/launchd.darwin under /dev/ufs_darwin + /dev/md1 overlay
+stage0switch_v14: mounted /dev/ufs_darwin on /flash
+stage0switch_v14: mounted devfs on /flash/dev
+stage0switch_v14: mounted /dev/md1 on /flash/private/var (writable)
+stage0switch_v14: chroot OK, execve(/sbin/launchd.darwin) ...
+hakios: user exception esr=0x82000007 far=0x1008fbbcc pc=0x1008fbbcc lr=0x0 sp=0x16f65fda0 ia key zero
+hakios: user exception esr=0x82000007 far=0x1009060c4 pc=0x1009060c4 lr=0x1008fda64 sp=0x16f65f6f0 ia key zero
+hakios: user exception esr=0x92000007 far=0x100998318 pc=0x1008fb634 lr=0x1008fb624 sp=0x16f65f620 ia key zero
+hakios: user exception esr=0x82000007 far=0x100902670 pc=0x100902670 lr=0x1008fbcd0 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x92000007 far=0x1009e8004 pc=0x10090274c lr=0x1008fbfb4 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x92000007 far=0x1009b0000 pc=0x1008fbfe8 lr=0x1008fbfb4 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x9200004f far=0x1009b0000 pc=0x1008fc028 lr=0x1008fbfb4 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x92000007 far=0x1009b4008 pc=0x1008fbfe8 lr=0x1008fbfb4 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x9200004f far=0x1009b4008 pc=0x1008fc028 lr=0x1008fbfb4 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x92000007 far=0x1009b8020 pc=0x1008fbfe8 lr=0x1008fbfb4 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x9200004f far=0x1009b8020 pc=0x1008fc028 lr=0x1008fbfb4 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x92000007 far=0x1009bc010 pc=0x1008fbfe8 lr=0x1008fbfb4 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x9200004f far=0x1009bc010 pc=0x1008fc028 lr=0x1008fbfb4 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x92000007 far=0x1009c0010 pc=0x1008fbfe8 lr=0x1008fbfb4 sp=0x16f65f730 ia key zero
+hakios: user exception esr=0x9200004f far=0x1009c0010 pc=0x1008fc028 lr=0x1008fc024 sp=0x16f65f730 ia key zero
+Darwin Ignition Sequence Version 1.0.0: Tue Oct 13 20:59:49 PDT 2026; root:libignition-64~29988/libignition_core/RELEASE_ARM64E
+libignition: 1: arguments           :
+libignition: 1:   ignition level    : 0x5
+libignition: 1:   force dylib root  : 0x0
+libignition: 1:   halt after stage  : n/a
+libignition: 1: ignition blob not available
+libignition: 1: configuration         :
+libignition: 1:   program             : launchd.darwin
+libignition: 1:   os environment      : n/a
+libignition: 1:   rd                  : n/a
+libignition: 1:   arp0                : n/a
+libignition: 1:   rp                  : n/a
+libignition: 1:   pivot src           : n/a
+libignition: 1:   root ramdisk        : 0x0
+libignition: 1:   restore             : 0x0
+libignition: 1:   root device info    : 0x0
+libignition: 1:   can haz debugger    : 0x1
+libignition: 1:   rootfs mount flags  : 0x4001001
+libignition: 1:   ecid                : 0x0
+libignition: 1:   hardware target     : n104ap
+libignition: 1:   initproc            : 0x1
+libignition: 1:   single user         : 0x0
+libignition: 1:   userspace reboot    : 0x0
+libignition: 1:   secure boot level   : 0x0
+libignition: 1:   os version          : n/a
+libignition: 1: parameters          :
+libignition: 1:   version           : 0x1
+libignition: 1:   argc              : 0x1
+libignition: 1:   log fd            : 0xffffffffffffffff
+libignition: 1:   platform          : 0x2
+tl: h at 201655547 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+libignition: 1: boot spec           :
+libignition: 1:   name              : local
+libignition: 1:   stage count       : 0x7
+libignition: 1:        hello: commence primary ignition
+libignition: 1:        hello: hello from launchd.darwin.1
+libignition: 1:      preboot: mounting preboot
+libignition: 1: failed to lookup preboot: 25
+libignition: 1:      preboot: failed to get preboot device: 25
+libignition: 1:      preboot: ignition failed: 25
+libignition: 1: ignition boot failed: 25
+dyld[1]: ignite() returned 25
+dyld[1]: result from check_np(): -1, errno 12
+tl: h at 202656104 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+dyld[1]: dyld cache mapped system-wide: customer, auth GOTs: unmapped
+tl: h at 203657361 hottest 337 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 204658317 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 205659587 hottest 341 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+com.apple.xpc.launchd|2026-12-16 20:24:00.200289 <Notice>: hello, launchd UUID: B6C82430-974D-3E03-AE51-F9AFD8EEC778
+com.apple.xpc.launchd|2026-12-16 20:24:00.352524 <Notice>: no mach port for persistent services: 2
+com.apple.xpc.launchd|2026-12-16 20:24:00.352761 <Notice>: Darwin Bootstrapper Version 7.0.0: Wed Oct  7 23:41:26 PDT 2026; root:libxpc_executables-3298.42.1~13/launchd/RELEASE_ARM64E
+com.apple.xpc.launchd|2026-12-16 20:24:00.439142 <Notice>: boot-args = debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 bootcpu=7 vtimer_intid=19 panel_autorefresh=1 gpu=0 metal=0 wifi=0 adsp=0 sound=0 cam=0 touchscreen=0 buttons=0 battery=0 launchd_unsecure_cache=1 loader_return_after=300 bt=0 ufs=2 ufs_write=1 cpus=1 root_darwin=1 -v systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0       
+com.apple.xpc.launchd|2026-12-16 20:24:00.486202 (system) <Notice>: entering ondemand mode
+com.apple.xpc.launchd|2026-12-16 20:24:00.486459 (system) <Notice>: created
+com.apple.xpc.launchd|2026-12-16 20:24:00.507971 (exclaves-boot) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-12-16 20:24:00.509425 (fsck) <Notice>: Doing boot task
+tl: h at 206660057 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 207663855 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 208664977 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+failed to get filesystem info
+fsck: not booting main or diagnostic OS. Skipping fsck on OS container
+com.apple.xpc.launchd|2026-12-16 20:24:03.399538 (mount-phase-1) <Notice>: Doing boot task
+tl: h at 209666230 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 210666806 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 34.7 C (thermal=1: looking only)
+failed to get filesystem info
+failed to get filesystem info
+mount: data volume missing, but not required in env: 0
+com.apple.xpc.launchd|2026-12-16 20:24:05.657975 (data-protection) <Notice>: Doing boot task
+tl: h at 211684481 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 212692187 hottest 350 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+init_data_protection: No SEP present on this device
+com.apple.xpc.launchd|2026-12-16 20:24:07.237143 (finish-obliteration) <Notice>: Doing boot task
+tl: h at 213696141 hottest 344 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 214697176 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 215715999 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 216716240 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+Wed Dec 16 20:24:11 2026: <unknown mode>: runningInternalBuild_block_invoke: Running on an Customer build according to OS variant [gF: 0x0000000000000000]
+Obliterator: In INIT check
+Wed Dec 16 20:24:11 2026: <unknown mode>: checkOblitNVRAMkey: IORegistryEntryGetProperty failed, may be does not exist [gF: 0x0000000000000000]
+Obliterator: No obliteration needed, continue booting, returning 0
+com.apple.xpc.launchd|2026-12-16 20:24:12.060702 (detect-installed-roots) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-12-16 20:24:12.125507 <Notice>: No cookie from system volume
+tl: h at 217735999 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+com.apple.xpc.launchd|2026-12-16 20:24:12.190486 <Notice>: No cookie: /private/preboot/4D573E325D9AC16F20FD81F8F0E64D21EA777B3ECFC2C86C7F3E9BCE2972D9D389CE88929E56B4828BBB393A1BFBE476/.roots-installed
+com.apple.xpc.launchd|2026-12-16 20:24:12.190781 (select-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-12-16 20:24:12.190928 (commit-boot-mode) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-12-16 20:24:12.191062 <Notice>: boot-mode committed: (null)
+com.apple.xpc.launchd|2026-12-16 20:24:12.191978 (restore-datapartition) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-12-16 20:24:12.346826 (restore-datapartition) <Notice>: optional boot task not present
+com.apple.xpc.launchd|2026-12-16 20:24:12.369249 (mount-phase-2) <Notice>: Doing boot task
+tl: h at 218748833 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+failed to get filesystem info
+failed to get filesystem info
+mount: data volume missing, but not required in env: 0
+tl: h at 219759443 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 220775350 hottest 354 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 35.4 C (thermal=1: looking only)
+delete_MB_snapshots:1983: Failed to get snapshot list - Operation not supported. Ignoring...
+boot_is_darwinos_ramdisk:1408: failed to look up hw.osenvironment: Invalid argument(22)
+create_and_register_exclave_path_if_needed:890: Skipping the registration of the exclaves writable storage
+tl: h at 221791304 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+handle_overprovisioning:1652: Couldn't get whole media size: -536870208
+mount_phase_two:2362: Overprovision setup failed - error e00002c0 (errno 6). Ignoring...
+com.apple.xpc.launchd|2026-12-16 20:24:16.661810 (init-with-data-volume) <Notice>: Doing boot task
+tl: h at 222796469 hottest 354 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+com.apple.xpc.launchd|2026-12-16 20:24:17.307606 (fixup-mobile-tmp) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-12-16 20:24:17.328062 (fixup-mobile-tmp) <Notice>: /private/var/mobile/tmp already exists, skipping
+com.apple.xpc.launchd|2026-12-16 20:24:17.328183 (fixup-mobile-tmp) <Notice>: Finished boot task
+com.apple.xpc.launchd|2026-12-16 20:24:17.328325 (MSUEarlyBootTask) <Notice>: Doing boot task
+tl: h at 223808562 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 224825941 hottest 350 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+MSUEarlyBootTask: MSUEarlyBootTask running
+tl: h at 225837534 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+MSUEarlyBootTask running in normal env
+main: Content from the ramdisk will be present at /private/var/MobileSoftwareUpdate//4d573e325d9ac16f20fd81f8f0e64d21ea777b3ecfc2c86c7f3e9bce2972d9d389ce88929e56b4828bbb393a1bfbe476-MSUData if it exists
+tl: h at 226856652 hottest 350 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 227877701 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 228895520 hottest 350 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+MSUEarlyBootTaskSetupACLForPath: Call to acl_set_file failed(Read-only file system)
+MSUEarlyBootTask: Set up ACL on log folder
+MSUEarlyBootTas: Set up ACL on log file
+com.apple.xpc.launchd|2026-12-16 20:24:23.871161 (MobileAssetEarlyBootTask) <Notice>: Doing boot task
+com.apple.xpc.launchd|2026-12-16 20:24:23.903738 (fips) <Notice>: Doing boot task
+tl: h at 229897930 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 230909090 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 34.7 C (thermal=1: looking only)
+About to call the FIPS_POST function in the corecrypto.dylib
+Tracing: disabled
+FIPSPOST_USER [5558226927] fipspost_post:218: [FIPSPOST][Module-ID] Apple corecrypto Module v27.0 [Apple ARM, User, Software, SL1, N/A]
+FIPSPOST_USER [5559214646] fipspost_run_post:107: PASSED: (36 ms) - fipspost_post_hmac
+FIPSPOST_USER [5560826007] fipspost_post_integrity:40: MAC generated: F0BBB5196E13FC74FEF80014965B915B0882AD557535BCAA07E34BA4959771D1
+FIPSPOST_USER [5560829957] fipspost_post_integrity:41:   In variable: AE2C707EB9149A03BA76C9B332CA5C2FBF758191271C221E28EACA40D8065C18
+FIPSPOST_USER [5560832388] fipspost_run_post:103: FAILED: fipspost_post_integrity: -74
+FIPSPOST_USER [5561018762] fipspost_run_post:107: PASSED: (7 ms) - fipspost_post_indicator
+FIPSPOST_USER [5561021261] fipspost_run_post:107: PASSED: (0 ms) - fipspost_posttl: h at 231919396 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 232938509 hottest 350 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 233945699 hottest 350 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+_aes_ecb
+FIPSPOST_USER [5636874203] fipspost_run_post:107: PASSED: (0 ms) - fipspost_posttl: h at 234953695 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+_aes_cbc
+20:24:24:730: [MobileAssetEarlyBootTask]: ============================Running aftl: h at 235960202 hottest 350 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+ter reboot============================
+tl: h at 236969816 hottest 347 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+FIPSPOST_USER [5666547665] fipspost_run_post:107: PASSED: (83 ms) - fipspost_post_rsa_sig
+FIPSPOST_USER [5699310692] fipspost_run_post:107: PASSED: (99 ms) - fipspost_post_ecdsa
+FIPSPOST_USER [5699390962] fipspost_run_post:107: PASSED: (3 ms) - fipspost_post_ecdh
+FIPSPOST_USER [5699393207] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_ccm
+FIPSPOST_USER [5699394770] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_gcm
+FIPSPOST_USER [5699396685] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_cmac
+FIPSPOST_USER [5699404401] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_hkdf
+FIPSPOST_USER [5704220423] fipspost_run_post:107: PASSED: (200 ms) - fipspost_post_pbkdf
+FIPSPOST_USER [5704227296] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_hmac
+FIPSPOST_USER [5704231766] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr
+FIPSPOST_USER [5704233446] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_kdf_ctr_cmac
+FIPSPOST_USER [5704234830] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_aes_xts
+FIPSPOST_USER [5704236845] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_drbg_ctr
+tl: h at 237977289 hottest 350 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+FIPSPOST_USER [5711536283] fipspost_run_post:107: PASSED: (304 ms) - fipspost_post_ffdh
+FIPSPOST_USER [5715548307] fipspost_run_post:107: PASSED: (167 ms) - fipspost_post_rsa_enc_dec
+FIPSPOST_USER [5715551916] fipspost_run_post:107: PASSED: (0 ms) - fipspost_post_shake
+FIPSPOST_USER [5716380318] fipspost_run_post:107: PASSED: (34 ms) - fipspost_post_mlkem
+FIPSPOST_USER [5720023896] fipspost_run_post:107: PASSED: (151 ms) - fipspost_post_mldsa
+Returned from calling the FIPS_POST function in the corecrypto.dylib: result = false
+FIPS_POST failed!
+
+== PANIC: cc_fips_test[11] exited -- no exit reason available -- (signal 0, exit status -2074 ) ==
+
+--- kept lines (dtouch, hakios26, exec) ---
+dyld[1]: ignite() returned 25
+dyld[1]: result from check_np(): -1, errno 12
+dyld[1]: dyld cache mapped system-wide: customer, auth GOTs: unmapped
+
+--- kernel message buffer ---
+x41689) = 45
+[  201.137898]: minisandbox: request 2 (first seen from launchd.darwin[1]): allowed
+[  201.237361]: systrace: launchd.darwin[1] sysctl(0x16f65dca0, 0x2, 0x16f65dc68, 0x16f65dc60) mib 0 3 = 2
+[  201.267925]: systrace: launchd.darwin[1] sysctl(0x16f65dc68, 0x2, 0x16f65e1e0, 0x16f65e1d8) mib 6 143 = 22
+[  201.283425]: systrace: launchd.darwin[1] fsctl(0x10099da69, 0x40084a6a, 0x16f65e2e8, 0x0) "/" = 25
+[  201.740600]: systrace: launchd.darwin[1] fsctl(0x10099da69, 0xc1044a50, 0x16f65d9cc, 0x0) "/" = 25
+[  201.831527]: systrace: launchd.darwin[1] open(0x10099ca2d, 0x0, 0x0, 0x0) "/System/Library/Caches/com.apple.dyld/" = 2
+[  201.846371]: systrace: launchd.darwin[1] open(0x16f65ebe8, 0x0, 0x0, 0x0) "/System/Volumes/Preboot/Cryptexes/OS//System/Library/Caches/com.apple.dyld/" = 2
+[  201.874927]: systrace: launchd.darwin[1] open(0x16f65ebe8, 0x0, 0x0, 0x0) "/private/preboot/Cryptexes/OS//System/Library/Caches/com.apple.dyld/" = 2
+[  201.890856]: shared_region: 0x41c454b0c67c551d [1(launchd.darwin)] check_np(0x16f65ef98) vm_shared_region_start_address() returned 0x1
+[  201.905632]: systrace: launchd.darwin[1] shared_region_check_np(0x16f65ef98, 0x2, 0x16f65ef50, 0x0) = 12
+[  201.936491]: systrace: launchd.darwin[1] fstatat64(0x0, 0x16f64f4f0, 0x16f64f360, 0x0) "dyld_shared_cache_arm64e_x1.development" = 2
+[  201.951751]: systrace: launchd.darwin[1] openat(0x0, 0x16f64f3f0, 0x0, 0x0) "dyld_shared_cache_arm64e_x1" = 2
+[  201.966667]: systrace: launchd.darwin[1] fstatat64(0x0, 0x16f64f4f0, 0x16f64f360, 0x0) "dyld_shared_cache_arm64e.development" = 2
+[  203.721713]: systrace: launchd.darwin[1] stat64(0x2e88d9270, 0x16f65b010, 0x16f65e9d8, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  204.121171]: launchd.darwin[1] triggered unnest of range 0x1e3800000->0x1e5800000 of DYLD shared region in VM map 0x41c454aeaceba77d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  204.152369]: launchd.darwin[1] triggered unnest of range 0x1e5800000->0x1ec600000 of DYLD shared region in VM map 0x41c454aeaceba77d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  204.782482]: systrace: launchd.darwin[1] shm_open(0x240359b4e, 0x0, 0x0, 0x16f65d930) = 2
+[  204.807119]: systrace: launchd.darwin[1] ioctl(0x2, 0x4004667a, 0x16f65d85c, 0x16f65d930) = 9
+[  204.827137]: systrace: launchd.darwin[1] ioctl(0x2, 0x40487413, 0x16f65d860, 0x16f65d930) = 9
+[  204.878598]: systrace: launchd.darwin[1] sysctl(0x16f65d0e8, 0x2, 0x16f65d188, 0x16f65d180) mib 2 490 = 2
+[  204.926212]: systrace: launchd.darwin[1] objc_bp_assist_cfg_np(0x18b730800, 0x80080018001c1050, 0x1, 0x16f65d180) = 5
+[  205.421269]: systrace: launchd.darwin[1] sysctl(0x16f65dcf8, 0x2, 0x16f65dd80, 0x16f65dd88) mib 6 144 = 22
+[  205.468001]: systrace: launchd.darwin[1] sysctl(0x16f65dd30, 0x2, 0x16f65dcf8, 0x16f65dcf0) mib 0 3 = 2
+[  205.484254]: systrace: launchd.darwin[1] access(0x2403169a2, 0x0, 0x16f65dcf8, 0x16f65dcf0) "/var/db/disableAppleInternal" = 2
+[  205.501325]: systrace: launchd.darwin[1] access(0x2403169df, 0x0, 0x16f65dcf8, 0x16f65dcf0) "/usr/share/misc/os_variant_override" = 2
+[  205.635911]: systrace: launchd.darwin[1] connect(0x0, 0x16f65cf06, 0x6a, 0x0) = 2
+[  205.664744]: systrace: launchd.darwin[1] ioctl(0x1, 0x4004667a, 0x16f65f55c, 0x0) = 9
+[  205.680598]: systrace: launchd.darwin[1] ioctl(0x1, 0x40487413, 0x16f65f560, 0x0) = 9
+[  205.706818]: systrace: launchd.darwin[1] sysctl(0x16f65f3e8, 0x2, 0x16f65f480, 0x16f65f478) mib 1 178 = 12
+[  205.735586]: systrace: launchd.darwin[1] sysctl(0x16f65f3b8, 0x2, 0x16f65f450, 0x16f65f448) mib 6 143 = 22
+[  205.751490]: systrace: launchd.darwin[1] access(0x100815912, 0x0, 0x16f65f574, 0x16f65f568) "/usr/local/share/launchd-disable-memory-limits" = 2
+[  205.919945]: systrace: launchd.darwin[1] sysctl(0x16f65f478, 0x2, 0x16f65f510, 0x16f65f508) mib 1 178 = 12
+[  206.052275]: systrace: launchd.darwin[1] persona(0x6, 0x0, 0x16f65f3d0, 0x16f65f284) = 3
+[  206.073678]: skip attaching fsw to lo0 using legacy TX model
+[  206.073822]: Reinit'd ND information for interface lo0
+[  206.074003]: Reinit'd ND information for interface lo0
+[  206.133443]: systrace: launchd.darwin[1] proc_info(0x2, 0x2, 0x19, 0x1) = 2
+[  206.150680]: systrace: fsck[2] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  206.150915]: systrace: fsck[2] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  206.784500]: systrace: fsck[2] crossarch_trap(0x0, 0x2, 0x0, 0x0) = 45
+[  206.802928]: systrace: fsck[2] crossarch_trap(0x0, 0x2, 0x0, 0x0) = 45
+[  206.828030]: systrace: fsck[2] crossarch_trap(0x0, 0x74000, 0x16f50f778, 0x41689) = 45
+[  206.859742]: systrace: fsck[2] stat64(0x1008f05c8, 0x16f50d840, 0x16f50e958, 0x40002) "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" = 2
+[  206.893457]: systrace: fsck[2] stat64(0x2e88d9270, 0x16f50af90, 0x16f50e958, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  206.910184]: systrace: fsck[2] stat64(0x16f50b18d, 0x16f50af90, 0x16f50e958, 0x40002) "/System/Cryptexes/OS/usr/lib/system/libdispatch.dylib" = 2
+[  206.926353]: systrace: fsck[2] stat64(0x2e88d9270, 0x16f50af90, 0x16f50e958, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  206.953953]: systrace: fsck[2] stat64(0x1008f0628, 0x16f50d840, 0x16f50e958, 0x40002) "/System/Library/PrivateFrameworks/APFS.framework/APFS" = 2
+[  206.973938]: systrace: fsck[2] stat64(0x1008f0678, 0x16f50d840, 0x16f50e958, 0x40002) "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit" = 2
+[  207.008248]: systrace: fsck[2] stat64(0x1008f06d0, 0x16f50d840, 0x16f50e958, 0x40002) "/usr/lib/libSystem.B.dylib" = 2
+[  207.057255]: fsck[2] triggered unnest of range 0x1e3800000->0x1e5800000 of DYLD shared region in VM map 0x41c454aeacebabbd. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  207.091334]: fsck[2] triggered unnest of range 0x1e5800000->0x1ec600000 of DYLD shared region in VM map 0x41c454aeacebabbd. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  207.128920]: systrace: fsck[2] shm_open(0x240359b4e, 0x0, 0x0, 0x16f50b570) = 2
+[  207.146285]: systrace: fsck[2] sysctl(0x16f50a888, 0x2, 0x16f50a928, 0x16f50a920) mib 2 490 = 2
+[  207.240833]: systrace: fsck[2] connect(0x3, 0x16f50a766, 0x6a, 0x0) = 2
+[  207.258175]: systrace: fsck[2] sysctl(0x16f50b4c8, 0x2, 0x16f50b550, 0x16f50b558) mib 6 144 = 22
+[  207.274856]: systrace: fsck[2] sysctl(0x16f50b500, 0x2, 0x16f50b4c8, 0x16f50b4c0) mib 0 3 = 2
+[  207.291018]: systrace: fsck[2] access(0x2403169a2, 0x0, 0x16f50b4c8, 0x16f50b4c0) "/var/db/disableAppleInternal" = 2
+[  207.307274]: systrace: fsck[2] access(0x2403169df, 0x0, 0x16f50b4c8, 0x16f50b4c0) "/usr/share/misc/os_variant_override" = 2
+[  207.330005]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  207.346593]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  207.379325]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  207.395979]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  207.415172]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  207.447524]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  207.464043]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  207.481947]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  207.498466]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  207.530985]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  207.547796]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  207.564453]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/Library/FeatureFlags/Unified/Domain/Libsystem.plist" = 2
+[  207.580967]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  207.597347]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  207.613720]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  207.631888]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  207.647861]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  207.664157]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/Library/Preferences/FeatureFlags/Domain/Libsystem.plist" = 2
+[  207.680077]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  207.696210]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  207.711919]: systrace: fsck[2] open(0x16f50ad18, 0x1000104, 0x0, 0x16f50b078) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  207.782278]: systrace: fsck[2] gettid(0x16f50b340, 0x16f50b344, 0x16f50b060, 0x16f50b048) = 3
+[  208.047367]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  208.063485]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  208.094636]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  208.110578]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  208.128396]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  208.159606]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  208.175319]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  208.191004]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  208.206597]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  208.237694]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  208.253777]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  208.269654]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  208.285423]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  208.301188]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  208.316947]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  208.756083]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  208.771850]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  208.787504]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  208.803157]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  208.818935]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  208.834597]: systrace: fsck[2] open(0x16f50acb8, 0x1000104, 0x0, 0x16f50b018) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  208.992880]: systrace: launchd.darwin[1] proc_info(0x2, 0x3, 0x19, 0x1) = 2
+[  209.010029]: systrace: mount[3] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  209.026101]: systrace: mount[3] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  209.046143]: systrace: mount[3] crossarch_trap(0x0, 0x3, 0x0, 0x0) = 45
+[  209.062150]: systrace: mount[3] crossarch_trap(0x0, 0x3, 0x0, 0x0) = 45
+[  209.079825]: systrace: mount[3] crossarch_trap(0x0, 0x74000, 0x16f607778, 0x41689) = 45
+[  209.100543]: systrace: mount[3] stat64(0x1007f8898, 0x16f605840, 0x16f606958, 0x40002) "/System/Library/PrivateFrameworks/FSKit.framework/FSKit" = 2
+[  209.118755]: systrace: mount[3] stat64(0x2e88d9270, 0x16f602f90, 0x16f606958, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  209.135334]: systrace: mount[3] stat64(0x16f60318d, 0x16f602f90, 0x16f606958, 0x40002) "/System/Cryptexes/OS/usr/lib/system/libdispatch.dylib" = 2
+[  209.151825]: systrace: mount[3] stat64(0x2e88d9270, 0x16f602f90, 0x16f606958, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  209.175860]: systrace: mount[3] stat64(0x1007f88e8, 0x16f605840, 0x16f606958, 0x40002) "/System/Library/PrivateFrameworks/LiveFS.framework/LiveFS" = 2
+[  209.214666]: systrace: mount[3] stat64(0x1007f8940, 0x16f605840, 0x16f606958, 0x40002) "/System/Library/PrivateFrameworks/UserManagementLayout.framework/UserManagementLayout" = 2
+[  209.251138]: systrace: mount[3] stat64(0x1007f89b0, 0x16f605840, 0x16f606958, 0x40002) "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" = 2
+[  209.285688]: systrace: mount[3] stat64(0x1007f8a10, 0x16f605840, 0x16f606958, 0x40002) "/System/Library/PrivateFrameworks/APFS.framework/APFS" = 2
+[  209.303459]: systrace: mount[3] stat64(0x1007f8a60, 0x16f605840, 0x16f606958, 0x40002) "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit" = 2
+[  209.338678]: systrace: mount[3] stat64(0x1007f8ab8, 0x16f605840, 0x16f606958, 0x40002) "/System/Library/Frameworks/Foundation.framework/Foundation" = 2
+[  209.374448]: systrace: mount[3] stat64(0x1007f8b10, 0x16f605840, 0x16f606958, 0x40002) "/usr/lib/libobjc.A.dylib" = 2
+[  209.392673]: systrace: mount[3] stat64(0x1007f8b48, 0x16f605840, 0x16f606958, 0x40002) "/usr/lib/libSystem.B.dylib" = 2
+[  209.443448]: mount[3] triggered unnest of range 0x1e3800000->0x1e5800000 of DYLD shared region in VM map 0x41c454aeacebaddd. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  209.479945]: mount[3] triggered unnest of range 0x1e5800000->0x1ec600000 of DYLD shared region in VM map 0x41c454aeacebaddd. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  209.520713]: systrace: mount[3] shm_open(0x240359b4e, 0x0, 0x0, 0x16f6032a0) = 2
+[  209.539880]: systrace: mount[3] sysctl(0x16f6025b8, 0x2, 0x16f602658, 0x16f602650) mib 2 490 = 2
+[  209.951141]: systrace: mount[3] connect(0x3, 0x16f602496, 0x6a, 0x0) = 2
+[  209.970361]: systrace: mount[3] sysctl(0x16f6031f8, 0x2, 0x16f603280, 0x16f603288) mib 6 144 = 22
+[  209.988741]: systrace: mount[3] sysctl(0x16f603230, 0x2, 0x16f6031f8, 0x16f6031f0) mib 0 3 = 2
+[  210.006411]: systrace: mount[3] access(0x2403169a2, 0x0, 0x16f6031f8, 0x16f6031f0) "/var/db/disableAppleInternal" = 2
+[  210.024257]: systrace: mount[3] access(0x2403169df, 0x0, 0x16f6031f8, 0x16f6031f0) "/usr/share/misc/os_variant_override" = 2
+[  210.042389]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  210.060131]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  210.094795]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  210.112372]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  210.131694]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  210.165890]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  210.183307]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  210.200737]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  210.217974]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  210.251977]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  210.269304]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  210.286877]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/Library/FeatureFlags/Unified/Domain/Libsystem.plist" = 2
+[  210.304227]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  210.321615]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  210.339004]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  210.357026]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  210.374137]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  210.391302]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/Library/Preferences/FeatureFlags/Domain/Libsystem.plist" = 2
+[  210.408484]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  210.425800]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  210.442739]: systrace: mount[3] open(0x16f602a48, 0x1000104, 0x0, 0x16f602da8) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  210.461957]: systrace: mount[3] gettid(0x16f602ec0, 0x16f602ec4, 0x16f602be0, 0x16f602bc8) = 3
+[  210.666834]: thermal: hottest sensor 34.7 C (thermal=1: looking only)
+[  210.748495]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  210.765641]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  210.798850]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  210.815544]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  210.833943]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  210.866366]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  210.882783]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  210.899255]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  210.915942]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  210.948423]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  210.965480]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  210.982138]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  210.998709]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  211.015505]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  211.032066]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  211.049764]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  211.066011]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  211.082280]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  211.098445]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  211.114615]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  211.130793]: systrace: mount[3] open(0x16f6029e8, 0x1000104, 0x0, 0x16f602d48) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  211.206028]: systrace: mount[3] sysctl(0x16f606750, 0x2, 0x16f606718, 0x16f606710) mib 0 3 = 2
+[  211.253088]: systrace: launchd.darwin[1] proc_info(0x2, 0x4, 0x19, 0x1) = 2
+[  211.269291]: systrace: seputil[4] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  211.284787]: systrace: seputil[4] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  211.304163]: systrace: seputil[4] crossarch_trap(0x0, 0x4, 0x0, 0x0) = 45
+[  211.319259]: systrace: seputil[4] crossarch_trap(0x0, 0x4, 0x0, 0x0) = 45
+[  211.335617]: systrace: seputil[4] crossarch_trap(0x0, 0x74000, 0x16f8cf758, 0x41689) = 45
+[  211.367697]: systrace: seputil[4] stat64(0x100530758, 0x16f8cd820, 0x16f8ce938, 0x40002) "/usr/lib/libz.1.dylib" = 2
+[  211.383625]: systrace: seputil[4] stat64(0x2e88d9270, 0x16f8caf70, 0x16f8ce938, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  211.398827]: systrace: seputil[4] stat64(0x16f8cb16d, 0x16f8caf70, 0x16f8ce938, 0x40002) "/System/Cryptexes/OS/usr/lib/system/libdispatch.dylib" = 2
+[  211.413961]: systrace: seputil[4] stat64(0x2e88d9270, 0x16f8caf70, 0x16f8ce938, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  211.431832]: systrace: seputil[4] stat64(0x100530788, 0x16f8cd820, 0x16f8ce938, 0x40002) "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" = 2
+[  211.464238]: systrace: seputil[4] stat64(0x1005307e8, 0x16f8cd820, 0x16f8ce938, 0x40002) "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit" = 2
+[  211.496161]: systrace: seputil[4] stat64(0x100530840, 0x16f8cd820, 0x16f8ce938, 0x40002) "/System/Library/PrivateFrameworks/MSUDataAccessor.framework/MSUDataAccessor" = 2
+[  211.529980]: systrace: seputil[4] stat64(0x1005308a8, 0x16f8cd820, 0x16f8ce938, 0x40002) "/usr/lib/libc++.1.dylib" = 2
+[  211.545709]: systrace: seputil[4] stat64(0x1005308d8, 0x16f8cd820, 0x16f8ce938, 0x40002) "/usr/lib/libSystem.B.dylib" = 2
+[  211.742743]: seputil[4] triggered unnest of range 0x1e3800000->0x1e5800000 of DYLD shared region in VM map 0x41c454aeacebaffd. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  211.778588]: systrace: seputil[4] shm_open(0x240359b4e, 0x0, 0x0, 0x16f8cb540) = 2
+[  211.795148]: systrace: seputil[4] sysctl(0x16f8ca858, 0x2, 0x16f8ca8f8, 0x16f8ca8f0) mib 2 490 = 2
+[  211.816106]: systrace: seputil[4] connect(0x3, 0x16f8ca736, 0x6a, 0x0) = 2
+[  211.832600]: systrace: seputil[4] sysctl(0x16f8cb498, 0x2, 0x16f8cb520, 0x16f8cb528) mib 6 144 = 22
+[  211.848660]: systrace: seputil[4] sysctl(0x16f8cb4d0, 0x2, 0x16f8cb498, 0x16f8cb490) mib 0 3 = 2
+[  211.864181]: systrace: seputil[4] access(0x2403169a2, 0x0, 0x16f8cb498, 0x16f8cb490) "/var/db/disableAppleInternal" = 2
+[  211.879815]: systrace: seputil[4] access(0x2403169df, 0x0, 0x16f8cb498, 0x16f8cb490) "/usr/share/misc/os_variant_override" = 2
+[  211.895920]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  211.912109]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  211.943722]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  211.975538]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  212.009373]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  212.041588]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  212.057952]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  212.074824]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  212.091179]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  212.123212]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  212.139705]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  212.156174]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/Library/FeatureFlags/Unified/Domain/Libsystem.plist" = 2
+[  212.172535]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  212.188786]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  212.204999]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  212.221861]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  212.238030]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  212.254098]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/Library/Preferences/FeatureFlags/Domain/Libsystem.plist" = 2
+[  212.270163]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  212.286275]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  212.302320]: systrace: seputil[4] open(0x16f8cace8, 0x1000104, 0x0, 0x16f8cb048) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  212.320695]: systrace: seputil[4] gettid(0x16f8cb310, 0x16f8cb314, 0x16f8cb030, 0x16f8cb018) = 3
+[  212.339038]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  212.355387]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  212.387710]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  212.420381]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  212.454783]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  212.487792]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  212.504748]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  212.521875]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  212.538921]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  212.572910]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  212.590228]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  212.607339]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  212.624348]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  212.641363]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  212.658094]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  212.675678]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  212.692332]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  212.708942]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  212.725146]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  212.741393]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  212.757314]: systrace: seputil[4] open(0x16f8cad18, 0x1000104, 0x0, 0x16f8cb078) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  212.834778]: systrace: launchd.darwin[1] proc_info(0x2, 0x5, 0x19, 0x1) = 2
+[  212.851615]: systrace: mobile_obliterat[5] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  212.867629]: systrace: mobile_obliterat[5] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  212.887150]: systrace: mobile_obliterat[5] crossarch_trap(0x0, 0x5, 0x0, 0x0) = 45
+[  212.902511]: systrace: mobile_obliterat[5] crossarch_trap(0x0, 0x5, 0x0, 0x0) = 45
+[  212.919066]: systrace: mobile_obliterat[5] crossarch_trap(0x0, 0x74000, 0x16ef63758, 0x41689) = 45
+[  212.944970]: systrace: mobile_obliterat[5] stat64(0x100e9cbb8, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/IOMobileFramebuffer.framework/IOMobileFramebuffer" = 2
+[  212.977274]: systrace: mobile_obliterat[5] stat64(0x2e88d9270, 0x16ef5ef70, 0x16ef62938, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  212.992719]: systrace: mobile_obliterat[5] stat64(0x16ef5f16d, 0x16ef5ef70, 0x16ef62938, 0x40002) "/System/Cryptexes/OS/usr/lib/system/libdispatch.dylib" = 2
+[  213.023217]: systrace: mobile_obliterat[5] stat64(0x2e88d9270, 0x16ef5ef70, 0x16ef62938, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  213.045245]: systrace: mobile_obliterat[5] stat64(0x100e9cc28, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/MobileSystemServices.framework/MobileSystemServices" = 2
+[  213.081169]: systrace: mobile_obliterat[5] stat64(0x100e9cc98, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/AppleNVMe.framework/AppleNVMe" = 2
+[  213.117520]: systrace: mobile_obliterat[5] stat64(0x100e9ccf0, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/AppleKeyStore.framework/AppleKeyStore" = 2
+[  213.152209]: systrace: mobile_obliterat[5] stat64(0x100e9cd50, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/UserManagementLayout.framework/UserManagementLayout" = 2
+[  213.185083]: systrace: mobile_obliterat[5] stat64(0x100e9cdc0, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/apfs_boot_mount.framework/apfs_boot_mount" = 2
+[  213.220815]: systrace: mobile_obliterat[5] stat64(0x100e9ce28, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/MediaKit.framework/MediaKit" = 2
+[  213.257257]: systrace: mobile_obliterat[5] stat64(0x100e9ce80, 0x16ef61820, 0x16ef62938, 0x40002) "/usr/lib/libarchive.2.dylib" = 2
+[  213.276366]: systrace: mobile_obliterat[5] stat64(0x100e9ceb8, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/Frameworks/Foundation.framework/Foundation" = 2
+[  213.308708]: systrace: mobile_obliterat[5] stat64(0x100e9cf10, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/MSUDataAccessor.framework/MSUDataAccessor" = 2
+[  213.342837]: systrace: mobile_obliterat[5] stat64(0x100e9cf78, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/Bom.framework/Bom" = 2
+[  213.378310]: systrace: mobile_obliterat[5] stat64(0x100e9cfc8, 0x16ef61820, 0x16ef62938, 0x40002) "/usr/lib/libamsupport.dylib" = 2
+[  213.404036]: systrace: mobile_obliterat[5] stat64(0x100e9d000, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/ServiceManagement.framework/ServiceManagement" = 2
+[  213.441139]: systrace: mobile_obliterat[5] stat64(0x100e9d068, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/APFS.framework/APFS" = 2
+[  213.475973]: systrace: mobile_obliterat[5] stat64(0x100e9d0b8, 0x16ef61820, 0x16ef62938, 0x40002) "/usr/lib/libz.1.dylib" = 2
+[  213.493751]: systrace: mobile_obliterat[5] stat64(0x100e9d0e8, 0x16ef61820, 0x16ef62938, 0x40002) "/usr/lib/libc++.1.dylib" = 2
+[  213.511242]: systrace: mobile_obliterat[5] stat64(0x100e9d118, 0x16ef61820, 0x16ef62938, 0x40002) "/usr/lib/libFDR.dylib" = 2
+[  213.531454]: systrace: mobile_obliterat[5] stat64(0x100e9d148, 0x16ef61820, 0x16ef62938, 0x40002) "/usr/lib/libutil.dylib" = 2
+[  213.551043]: systrace: mobile_obliterat[5] stat64(0x100e9d178, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" = 2
+[  213.585476]: systrace: mobile_obliterat[5] stat64(0x100e9d1d8, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" = 2
+[  213.619980]: systrace: mobile_obliterat[5] stat64(0x100e9d230, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/Frameworks/ImageIO.framework/ImageIO" = 2
+[  213.661494]: systrace: mobile_obliterat[5] stat64(0x100e9d280, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit" = 2
+[  213.698494]: systrace: mobile_obliterat[5] stat64(0x100e9d2d8, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/Frameworks/IOSurface.framework/IOSurface" = 2
+[  213.733482]: systrace: mobile_obliterat[5] stat64(0x100e9d330, 0x16ef61820, 0x16ef62938, 0x40002) "/usr/lib/libMobileGestalt.dylib" = 2
+[  213.755953]: systrace: mobile_obliterat[5] stat64(0x100e9d368, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/PrivateFrameworks/MobileKeyBag.framework/MobileKeyBag" = 2
+[  213.794319]: systrace: mobile_obliterat[5] stat64(0x100e9d3c8, 0x16ef61820, 0x16ef62938, 0x40002) "/System/Library/Frameworks/Security.framework/Security" = 2
+[  213.837183]: systrace: mobile_obliterat[5] stat64(0x100e9d418, 0x16ef61820, 0x16ef62938, 0x40002) "/usr/lib/libSystem.B.dylib" = 2
+[  213.855932]: systrace: mobile_obliterat[5] stat64(0x100e9d450, 0x16ef61820, 0x16ef62938, 0x40002) "/usr/lib/libobjc.A.dylib" = 2
+[  213.942149]: mobile_obliterat[5] triggered unnest of range 0x1e3800000->0x1e5800000 of DYLD shared region in VM map 0x41c454aeacebb21d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  213.979734]: mobile_obliterat[5] triggered unnest of range 0x1e5800000->0x1ec600000 of DYLD shared region in VM map 0x41c454aeacebb21d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  214.021280]: systrace: mobile_obliterat[5] shm_open(0x240359b4e, 0x0, 0x0, 0x16ef5f390) = 2
+[  214.041257]: systrace: mobile_obliterat[5] sysctl(0x16ef5e6a8, 0x2, 0x16ef5e748, 0x16ef5e740) mib 2 490 = 2
+[  214.931885]: systrace: mobile_obliterat[5] connect(0x3, 0x16ef5e586, 0x6a, 0x0) = 2
+[  214.952018]: systrace: mobile_obliterat[5] sysctl(0x16ef5f2e8, 0x2, 0x16ef5f370, 0x16ef5f378) mib 6 144 = 22
+[  214.971513]: systrace: mobile_obliterat[5] sysctl(0x16ef5f320, 0x2, 0x16ef5f2e8, 0x16ef5f2e0) mib 0 3 = 2
+[  214.990344]: systrace: mobile_obliterat[5] access(0x2403169a2, 0x0, 0x16ef5f2e8, 0x16ef5f2e0) "/var/db/disableAppleInternal" = 2
+[  215.009321]: systrace: mobile_obliterat[5] access(0x2403169df, 0x0, 0x16ef5f2e8, 0x16ef5f2e0) "/usr/share/misc/os_variant_override" = 2
+[  215.028529]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  215.047661]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  215.085234]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  215.123375]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  215.163562]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  215.202599]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  215.241279]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  215.280290]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  215.318875]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  215.358004]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  215.396875]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  215.435618]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/Library/FeatureFlags/Unified/Domain/Libsystem.plist" = 2
+[  215.474529]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  215.494583]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  215.514745]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  215.535550]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  215.555307]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  215.575038]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/Library/Preferences/FeatureFlags/Domain/Libsystem.plist" = 2
+[  215.613662]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  215.633622]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  215.653068]: systrace: mobile_obliterat[5] open(0x16ef5eb38, 0x1000104, 0x0, 0x16ef5ee98) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  215.674962]: systrace: mobile_obliterat[5] gettid(0x16ef5efb0, 0x16ef5efb4, 0x16ef5ecd0, 0x16ef5ecb8) = 3
+[  215.696343]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  215.716146]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  215.754310]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  215.792807]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  215.833102]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  215.872027]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  215.911356]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  215.951139]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  215.991486]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  216.032497]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  216.073607]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  216.114820]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  216.156196]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  216.177388]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  216.198231]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  216.219928]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  216.240518]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  216.261080]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  216.301389]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  216.322312]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  216.342776]: systrace: mobile_obliterat[5] open(0x16ef5eb68, 0x1000104, 0x0, 0x16ef5eec8) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  216.745180]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef634f0) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  216.785930]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef634f0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  216.826691]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  216.867692]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  216.910748]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  216.953329]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  216.995789]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  217.038696]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  217.081332]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  217.125031]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  217.169094]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  217.213078]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/Library/FeatureFlags/Unified/Domain/CoreFoundation.plist" = 2
+[  217.257019]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  217.279766]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  217.302216]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  217.326311]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  217.348363]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  217.370366]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/Library/Preferences/FeatureFlags/Domain/CoreFoundation.plist" = 2
+[  217.413166]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  217.435324]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  217.456912]: systrace: mobile_obliterat[5] open(0x16ef62218, 0x1000104, 0x0, 0x16ef62578) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  217.628072]: systrace: launchd.darwin[1] stat64(0x101448280, 0x16f771da0, 0x1, 0x16f7717e8) "//.DarwinDepot" = 2
+[  217.670968]: systrace: launchd.darwin[1] stat64(0x101448280, 0x16f771da0, 0x1, 0x16f7717e8) "//.roots-installed" = 2
+[  217.692944]: systrace: launchd.darwin[1] stat64(0x100e8b2e0, 0x16f771d80, 0x16f771d70, 0x16f771d68) "/private/preboot/4D573E325D9AC16F20FD81F8F0E64D21EA777B3ECFC2C86C7F3E9BCE2972D9D389CE88929E56B4828BBB393A1BFBE476/.roots-installed" = 2
+[  217.804568]: systrace: launchd.darwin[1] posix_spawn(0x16f771ec4, 0x101840120, 0x16f771880, 0x100e8bdd0) "/usr/libexec/HorizonSetup" = 2
+[  217.965079]: systrace: launchd.darwin[1] proc_info(0x2, 0x7, 0x19, 0x1) = 2
+[  217.987250]: systrace: mount[7] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  218.008623]: systrace: mount[7] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  218.032989]: systrace: mount[7] crossarch_trap(0x0, 0x7, 0x0, 0x0) = 45
+[  218.054050]: systrace: mount[7] crossarch_trap(0x0, 0x7, 0x0, 0x0) = 45
+[  218.076665]: systrace: mount[7] crossarch_trap(0x0, 0x74000, 0x16f8cf778, 0x41689) = 45
+[  218.099090]: systrace: mount[7] stat64(0x100530898, 0x16f8cd840, 0x16f8ce958, 0x40002) "/System/Library/PrivateFrameworks/FSKit.framework/FSKit" = 2
+[  218.121883]: systrace: mount[7] stat64(0x2e88d9270, 0x16f8caf90, 0x16f8ce958, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  218.142786]: systrace: mount[7] stat64(0x16f8cb18d, 0x16f8caf90, 0x16f8ce958, 0x40002) "/System/Cryptexes/OS/usr/lib/system/libdispatch.dylib" = 2
+[  218.163564]: systrace: mount[7] stat64(0x2e88d9270, 0x16f8caf90, 0x16f8ce958, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  218.185210]: systrace: mount[7] stat64(0x1005308e8, 0x16f8cd840, 0x16f8ce958, 0x40002) "/System/Library/PrivateFrameworks/LiveFS.framework/LiveFS" = 2
+[  218.227013]: systrace: mount[7] stat64(0x100530940, 0x16f8cd840, 0x16f8ce958, 0x40002) "/System/Library/PrivateFrameworks/UserManagementLayout.framework/UserManagementLayout" = 2
+[  218.268300]: systrace: mount[7] stat64(0x1005309b0, 0x16f8cd840, 0x16f8ce958, 0x40002) "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" = 2
+[  218.309594]: systrace: mount[7] stat64(0x100530a10, 0x16f8cd840, 0x16f8ce958, 0x40002) "/System/Library/PrivateFrameworks/APFS.framework/APFS" = 2
+[  218.330899]: systrace: mount[7] stat64(0x100530a60, 0x16f8cd840, 0x16f8ce958, 0x40002) "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit" = 2
+[  218.371938]: systrace: mount[7] stat64(0x100530ab8, 0x16f8cd840, 0x16f8ce958, 0x40002) "/System/Library/Frameworks/Foundation.framework/Foundation" = 2
+[  218.413003]: systrace: mount[7] stat64(0x100530b10, 0x16f8cd840, 0x16f8ce958, 0x40002) "/usr/lib/libobjc.A.dylib" = 2
+[  218.433730]: systrace: mount[7] stat64(0x100530b48, 0x16f8cd840, 0x16f8ce958, 0x40002) "/usr/lib/libSystem.B.dylib" = 2
+[  218.463801]: mount[7] triggered unnest of range 0x1e3800000->0x1e5800000 of DYLD shared region in VM map 0x41c454aeacebb54d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  218.505670]: mount[7] triggered unnest of range 0x1e5800000->0x1ec600000 of DYLD shared region in VM map 0x41c454aeacebb54d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  218.552056]: systrace: mount[7] shm_open(0x240359b4e, 0x0, 0x0, 0x16f8cb2a0) = 2
+[  218.574110]: systrace: mount[7] sysctl(0x16f8ca5b8, 0x2, 0x16f8ca658, 0x16f8ca650) mib 2 490 = 2
+[  218.601094]: systrace: mount[7] connect(0x3, 0x16f8ca496, 0x6a, 0x0) = 2
+[  218.623144]: systrace: mount[7] sysctl(0x16f8cb1f8, 0x2, 0x16f8cb280, 0x16f8cb288) mib 6 144 = 22
+[  218.644484]: systrace: mount[7] sysctl(0x16f8cb230, 0x2, 0x16f8cb1f8, 0x16f8cb1f0) mib 0 3 = 2
+[  218.665184]: systrace: mount[7] access(0x2403169a2, 0x0, 0x16f8cb1f8, 0x16f8cb1f0) "/var/db/disableAppleInternal" = 2
+[  218.685827]: systrace: mount[7] access(0x2403169df, 0x0, 0x16f8cb1f8, 0x16f8cb1f0) "/usr/share/misc/os_variant_override" = 2
+[  218.707074]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  218.727995]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  218.769034]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  218.789751]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  218.812239]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  218.852920]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  218.873612]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  218.894197]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  218.914485]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  218.954390]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  218.974802]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  218.994972]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/Library/FeatureFlags/Unified/Domain/Libsystem.plist" = 2
+[  219.014989]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  219.035111]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  219.054834]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  219.075423]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  219.095305]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  219.115129]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/Library/Preferences/FeatureFlags/Domain/Libsystem.plist" = 2
+[  219.134959]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  219.154740]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  219.174315]: systrace: mount[7] open(0x16f8caa48, 0x1000104, 0x0, 0x16f8cada8) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  219.196919]: systrace: mount[7] gettid(0x16f8caec0, 0x16f8caec4, 0x16f8cabe0, 0x16f8cabc8) = 3
+[  219.218652]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  219.238750]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  219.277634]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  219.297430]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  219.318978]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  219.357910]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  219.377507]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  219.397051]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  219.416415]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  219.454495]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  219.473858]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  219.493252]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  219.512576]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  219.531792]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  219.550606]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  219.570428]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  219.588977]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  219.607490]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  219.626103]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  219.644458]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  219.662520]: systrace: mount[7] open(0x16f8ca9e8, 0x1000104, 0x0, 0x16f8cad48) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  219.741608]: systrace: mount[7] sysctl(0x16f8ce750, 0x2, 0x16f8ce718, 0x16f8ce710) mib 0 3 = 2
+[  219.773333]: systrace: apfs_boot_util[7] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  219.791566]: systrace: apfs_boot_util[7] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  219.813403]: systrace: apfs_boot_util[7] crossarch_trap(0x0, 0x7, 0x0, 0x0) = 45
+[  219.831257]: systrace: apfs_boot_util[7] crossarch_trap(0x0, 0x7, 0x0, 0x0) = 45
+[  219.850577]: systrace: apfs_boot_util[7] crossarch_trap(0x0, 0x74000, 0x16f0bf728, 0x41689) = 45
+[  219.876807]: systrace: apfs_boot_util[7] stat64(0x100d405c8, 0x16f0bd7f0, 0x16f0be908, 0x40002) "/System/Library/PrivateFrameworks/APFS.framework/APFS" = 2
+[  219.913918]: systrace: apfs_boot_util[7] stat64(0x2e88d9270, 0x16f0baf40, 0x16f0be908, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  219.931955]: systrace: apfs_boot_util[7] stat64(0x16f0bb13d, 0x16f0baf40, 0x16f0be908, 0x40002) "/System/Cryptexes/OS/usr/lib/system/libdispatch.dylib" = 2
+[  219.967960]: systrace: apfs_boot_util[7] stat64(0x2e88d9270, 0x16f0baf40, 0x16f0be908, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  219.987086]: systrace: apfs_boot_util[7] stat64(0x100d40618, 0x16f0bd7f0, 0x16f0be908, 0x40002) "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit" = 2
+[  220.022620]: systrace: apfs_boot_util[7] stat64(0x100d40670, 0x16f0bd7f0, 0x16f0be908, 0x40002) "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" = 2
+[  220.057941]: systrace: apfs_boot_util[7] stat64(0x100d406d0, 0x16f0bd7f0, 0x16f0be908, 0x40002) "/usr/lib/libSystem.B.dylib" = 2
+[  220.083427]: apfs_boot_util[7] triggered unnest of range 0x1e3800000->0x1e5800000 of DYLD shared region in VM map 0x41c454aeacebb76d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  220.119793]: apfs_boot_util[7] triggered unnest of range 0x1e5800000->0x1ec600000 of DYLD shared region in VM map 0x41c454aeacebb76d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  220.159963]: systrace: apfs_boot_util[7] shm_open(0x240359b4e, 0x0, 0x0, 0x16f0bb520) = 2
+[  220.178994]: systrace: apfs_boot_util[7] sysctl(0x16f0ba838, 0x2, 0x16f0ba8d8, 0x16f0ba8d0) mib 2 490 = 2
+[  220.201765]: systrace: apfs_boot_util[7] connect(0x3, 0x16f0ba716, 0x6a, 0x0) = 2
+[  220.220561]: systrace: apfs_boot_util[7] sysctl(0x16f0bb478, 0x2, 0x16f0bb500, 0x16f0bb508) mib 6 144 = 22
+[  220.238754]: systrace: apfs_boot_util[7] sysctl(0x16f0bb4b0, 0x2, 0x16f0bb478, 0x16f0bb470) mib 0 3 = 2
+[  220.256520]: systrace: apfs_boot_util[7] access(0x2403169a2, 0x0, 0x16f0bb478, 0x16f0bb470) "/var/db/disableAppleInternal" = 2
+[  220.274082]: systrace: apfs_boot_util[7] access(0x2403169df, 0x0, 0x16f0bb478, 0x16f0bb470) "/usr/share/misc/os_variant_override" = 2
+[  220.292170]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  220.309791]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  220.344196]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  220.378608]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  220.415246]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  220.450862]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  220.469000]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  220.487242]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  220.522633]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  220.558635]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  220.594318]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  220.630532]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/Library/FeatureFlags/Unified/Domain/Libsystem.plist" = 2
+[  220.666450]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  220.684846]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  220.702958]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  220.721815]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  220.739589]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  220.757510]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/Library/Preferences/FeatureFlags/Domain/Libsystem.plist" = 2
+[  220.775379]: thermal: hottest sensor 35.4 C (thermal=1: looking only)
+[  220.809339]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  220.826867]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  220.844314]: systrace: apfs_boot_util[7] open(0x16f0bacc8, 0x1000104, 0x0, 0x16f0bb028) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  220.864048]: systrace: apfs_boot_util[7] gettid(0x16f0bb260, 0x16f0bb264, 0x16f0baf80, 0x16f0baf68) = 3
+[  220.883490]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  220.901366]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  220.936070]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  220.970665]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  221.007767]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  221.043840]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  221.062099]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  221.080392]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  221.116134]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  221.152269]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  221.187853]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  221.223399]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  221.259263]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  221.277813]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  221.295922]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  221.314954]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  221.332912]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  221.350813]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  221.385257]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  221.403051]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  221.420661]: systrace: apfs_boot_util[7] open(0x16f0bac68, 0x1000104, 0x0, 0x16f0bafc8) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  221.442947]: systrace: apfs_boot_util[7] getattrlistbulk(0x3, 0x16f0bf1e0, 0x16f0bd9e0, 0x1000) = 45
+[  221.479208]: systrace: apfs_boot_util[7] sysctl(0x16f0bd890, 0x2, 0x16f0bd858, 0x16f0bd850) mib 0 3 = 2
+[  221.496527]: systrace: apfs_boot_util[7] sysctl(0x16f0bc108, 0x2, 0x16f0bc270, 0x16f0bc268) mib 6 143 = 22
+[  221.558189]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bede0) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  221.593357]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bede0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  221.628470]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  221.663811]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  221.700663]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  221.736640]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  221.754839]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  221.772985]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  221.808813]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  221.845030]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  221.881605]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  221.918980]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/Library/FeatureFlags/Unified/Domain/CoreFoundation.plist" = 2
+[  221.956521]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  221.976003]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  221.995189]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  222.015333]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  222.034509]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  222.053660]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/Library/Preferences/FeatureFlags/Domain/CoreFoundation.plist" = 2
+[  222.090542]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  222.109588]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  222.128359]: systrace: apfs_boot_util[7] open(0x16f0bca68, 0x1000104, 0x0, 0x16f0bcdc8) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  222.229166]: systrace: launchd.darwin[1] access(0x2403169a2, 0x0, 0x1, 0x16f7717e8) "/var/db/disableAppleInternal" = 2
+[  222.267331]: systrace: launchd.darwin[1] access(0x2403169df, 0x0, 0x1, 0x16f7717e8) "/usr/share/misc/os_variant_override" = 2
+[  222.286463]: systrace: launchd.darwin[1] open(0x10081556d, 0x0, 0x0, 0x0) "/private/etc/com.apple.xpc.launchd.limits.plist" = 2
+[  222.758259]: systrace: launchd.darwin[1] open(0x10080615e, 0x0, 0x0, 0x16f771998) "/System/Library/LaunchDaemons/com.apple.jetsamproperties.NonUI.plist" = 2
+[  222.796625]: systrace: launchd.darwin[1] open(0x101448680, 0x0, 0x0, 0x16f771998) "/AppleInternal/Library/LaunchDaemons/com.apple.jetsamproperties.N104.plist" = 2
+[  222.835484]: systrace: launchd.darwin[1] open(0x101448680, 0x0, 0x0, 0x16f771998) "/System/Library/LaunchDaemons/com.apple.jetsamproperties.N104.plist" = 2
+[  222.894885]: systrace: launchd.darwin[1] mkdirat(0xfffffffe, 0x10080d0b2, 0x1ff, 0x16f7717e8) "/private/var/mobile/tmp" = 17
+[  222.966799]: systrace: launchd.darwin[1] proc_info(0x2, 0x8, 0x19, 0x1) = 2
+[  223.008652]: systrace: MSUEarlyBootTask[8] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  223.029145]: systrace: MSUEarlyBootTask[8] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  223.053480]: systrace: MSUEarlyBootTask[8] crossarch_trap(0x0, 0x8, 0x0, 0x0) = 45
+[  223.073979]: systrace: MSUEarlyBootTask[8] crossarch_trap(0x0, 0x8, 0x0, 0x0) = 45
+[  223.095722]: systrace: MSUEarlyBootTask[8] crossarch_trap(0x0, 0x74000, 0x16f767758, 0x41689) = 45
+[  223.122928]: systrace: MSUEarlyBootTask[8] stat64(0x1006987f8, 0x16f765820, 0x16f766938, 0x40002) "/usr/lib/libpartition2_dynamic.dylib" = 2
+[  223.145723]: systrace: MSUEarlyBootTask[8] stat64(0x2e88d9270, 0x16f762f70, 0x16f766938, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  223.166381]: systrace: MSUEarlyBootTask[8] stat64(0x16f76316d, 0x16f762f70, 0x16f766938, 0x40002) "/System/Cryptexes/OS/usr/lib/system/libdispatch.dylib" = 2
+[  223.206909]: systrace: MSUEarlyBootTask[8] stat64(0x2e88d9270, 0x16f762f70, 0x16f766938, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  223.237642]: systrace: MSUEarlyBootTask[8] stat64(0x100698838, 0x16f765820, 0x16f766938, 0x40002) "/System/Library/PrivateFrameworks/MobileSoftwareUpdate.framework/MobileSoftwareUpdate" = 2
+[  223.281613]: systrace: MSUEarlyBootTask[8] stat64(0x1006988a8, 0x16f765820, 0x16f766938, 0x40002) "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit" = 2
+[  223.323098]: systrace: MSUEarlyBootTask[8] stat64(0x100698900, 0x16f765820, 0x16f766938, 0x40002) "/System/Library/PrivateFrameworks/APFS.framework/APFS" = 2
+[  223.363998]: systrace: MSUEarlyBootTask[8] stat64(0x100698950, 0x16f765820, 0x16f766938, 0x40002) "/usr/lib/libMobileGestalt.dylib" = 2
+[  223.384843]: systrace: MSUEarlyBootTask[8] stat64(0x100698988, 0x16f765820, 0x16f766938, 0x40002) "/System/Library/Frameworks/Foundation.framework/Foundation" = 2
+[  223.425550]: systrace: MSUEarlyBootTask[8] stat64(0x1006989e0, 0x16f765820, 0x16f766938, 0x40002) "/usr/lib/libobjc.A.dylib" = 2
+[  223.446341]: systrace: MSUEarlyBootTask[8] stat64(0x100698a18, 0x16f765820, 0x16f766938, 0x40002) "/usr/lib/libSystem.B.dylib" = 2
+[  223.467023]: systrace: MSUEarlyBootTask[8] stat64(0x100698a50, 0x16f765820, 0x16f766938, 0x40002) "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" = 2
+[  223.506986]: systrace: MSUEarlyBootTask[8] stat64(0x100698ab0, 0x16f765820, 0x16f766938, 0x40002) "/System/Library/PrivateFrameworks/MediaKit.framework/MediaKit" = 2
+[  223.557201]: MSUEarlyBootTask[8] triggered unnest of range 0x1e3800000->0x1e5800000 of DYLD shared region in VM map 0x41c454aeacebb98d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  223.598744]: MSUEarlyBootTask[8] triggered unnest of range 0x1e5800000->0x1ec600000 of DYLD shared region in VM map 0x41c454aeacebb98d. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  223.644508]: systrace: MSUEarlyBootTask[8] shm_open(0x240359b4e, 0x0, 0x0, 0x16f763390) = 2
+[  223.666565]: systrace: MSUEarlyBootTask[8] sysctl(0x16f7626a8, 0x2, 0x16f762748, 0x16f762740) mib 2 490 = 2
+[  223.744003]: systrace: MSUEarlyBootTask[8] connect(0x3, 0x16f762586, 0x6a, 0x0) = 2
+[  223.766355]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  223.787583]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  223.829040]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  223.869814]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  223.912736]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  223.954444]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  223.995722]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  224.037239]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  224.078764]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  224.120446]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  224.161828]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  224.203678]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/Library/FeatureFlags/Unified/Domain/Libsystem.plist" = 2
+[  224.246188]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  224.267989]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  224.289746]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  224.312147]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  224.333667]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  224.355102]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/Library/Preferences/FeatureFlags/Domain/Libsystem.plist" = 2
+[  224.397227]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  224.418726]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  224.440091]: systrace: MSUEarlyBootTask[8] open(0x16f762b38, 0x1000104, 0x0, 0x16f762e98) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  224.463936]: systrace: MSUEarlyBootTask[8] gettid(0x16f763040, 0x16f763044, 0x16f762d60, 0x16f762d48) = 3
+[  224.740967]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  224.762512]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  224.804590]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  224.846612]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  224.890336]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  224.932656]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  224.975151]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  225.017441]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  225.059560]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  225.102220]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  225.144827]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  225.187736]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  225.231265]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  225.253498]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  225.275654]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  225.298692]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  225.320675]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  225.342626]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  225.385681]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  225.407771]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  225.429738]: systrace: MSUEarlyBootTask[8] open(0x16f762bf8, 0x1000104, 0x0, 0x16f762f58) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  225.460207]: systrace: MSUEarlyBootTask[8] access(0x10069d348, 0x0, 0x7, 0x16f762f58) "/usr/appleinternal/bin/snapshottool" = 2
+[  225.483115]: systrace: MSUEarlyBootTask[8] posix_spawn(0x16f7659ec, 0x10069dd79, 0x16f7658d0, 0x16f7671b0) "/usr/local/bin/snapshottool" = 2
+[  225.593415]: systrace: MSUEarlyBootTask[8] open(0x1b3f4ca84, 0x20002000, 0x0, 0x16f7671b0) "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist" = 2
+[  225.641394]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f7671b0) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  225.684400]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f7671b0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  225.727473]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  225.770561]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  225.815349]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  225.859148]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  225.902705]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  225.946157]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  225.989428]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  226.033194]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  226.077198]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  226.121517]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/Library/FeatureFlags/Unified/Domain/CoreFoundation.plist" = 2
+[  226.166269]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  226.189138]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  226.212042]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  226.235628]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  226.258391]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  226.280914]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/Library/Preferences/FeatureFlags/Domain/CoreFoundation.plist" = 2
+[  226.324768]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  226.347130]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  226.369402]: systrace: MSUEarlyBootTask[8] open(0x16f764958, 0x1000104, 0x0, 0x16f764cb8) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  226.497292]: systrace: MSUEarlyBootTask[8] stat64(0x16f765b60, 0x16f765d20, 0xcb, 0x408) "/private/var/MobileSoftwareUpdate//4d573e325d9ac16f20fd81f8f0e64d21ea777b3ecfc2c86c7f3e9bce2972d9d389ce88929e56b4828bbb393a1bfbe476-MSUData" = 2
+[  226.542009]: systrace: MSUEarlyBootTask[8] mkdir(0x10069d7b1, 0x1ed, 0xcb, 0x408) "/var/MobileSoftwareUpdate/Controller/MSUEarlyBootTask" = 17
+[  226.632814]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x408) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  226.676922]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x408) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  226.721363]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  226.765471]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  226.811385]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  226.857007]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  226.902377]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  226.947924]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  226.993435]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  227.039398]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  227.084839]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  227.130266]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  227.176162]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  227.199507]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  227.222686]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  227.246917]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  227.269860]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  227.292908]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  227.337712]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  227.360498]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  227.382955]: systrace: MSUEarlyBootTask[8] open(0x16f764e58, 0x1000104, 0x0, 0x16f7651b8) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  227.412782]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f7651b8) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  227.456649]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f7651b8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  227.500925]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  227.545081]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  227.590479]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  227.634621]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  227.678820]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  227.723010]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  227.766896]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  227.811349]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  227.855249]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  227.899394]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  227.943445]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  227.966107]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  227.988306]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  228.011332]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  228.033356]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  228.055679]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  228.099246]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  228.121884]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  228.144055]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  228.166320]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  228.209956]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  228.253905]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  228.298077]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  228.343373]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  228.387443]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  228.431483]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  228.475373]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  228.519120]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  228.563364]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  228.607391]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  228.651167]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  228.695111]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  228.717711]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  228.740024]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  228.762985]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  228.784965]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  228.807059]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  228.850752]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  228.873189]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  228.895713]: systrace: MSUEarlyBootTask[8] open(0x16f764e08, 0x1000104, 0x0, 0x16f765168) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  229.039105]: systrace: MSUEarlyBootTask[8] getattrlist(0x16f760918, 0x16f7601c0, 0x16f7604e0, 0x388) "/flash/private/var" = 2
+[  229.106940]: systrace: MSUEarlyBootTask[8] getattrlist(0x16f765aa0, 0x16f7657c0, 0x16f7657b8, 0x8) "/var/MobileSoftwareUpdate/Controller/MSUEarlyBootTask" = 22
+[  229.172475]: systrace: MSUEarlyBootTask[8] chmod_extended(0x100f74390, 0xffffff9b, 0xffffff9b, 0xffffffff) = 30
+[  229.238802]: systrace: MSUEarlyBootTask[8] stat64(0x10069d850, 0x16f765d70, 0x2b, 0xffffffff) "/var/MobileSoftwareUpdate/Controller/MSUEarlyBootTask/MSUEarlyBootTask.log" = 2
+[  229.282333]: systrace: MSUEarlyBootTask[8] open_nocancel(0x10069d850, 0x20a, 0x1b6, 0xffffffff) "/var/MobileSoftwareUpdate/Controller/MSUEarlyBootTask/MSUEarlyBootTask.log" = 30
+[  229.326057]: systrace: MSUEarlyBootTask[8] stat64(0x16f765a80, 0x16f765b70, 0x1b6, 0xffffffff) "/var/MobileSoftwareUpdate/Controller/MSUEarlyBootTask/MSUEarlyBootTask.log" = 2
+[  229.391144]: systrace: MSUEarlyBootTask[8] open_nocancel(0x10069d850, 0x20a, 0x1b6, 0xffffffff) "/var/MobileSoftwareUpdate/Controller/MSUEarlyBootTask/MSUEarlyBootTask.log" = 30
+[  229.494670]: systrace: MobileAssetEarly[10] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  229.494926]: systrace: MobileAssetEarly[10] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  229.499108]: systrace: MobileAssetEarly[10] crossarch_trap(0x0, 0xa, 0x0, 0x0) = 45
+[  229.499316]: systrace: MobileAssetEarly[10] crossarch_trap(0x0, 0xa, 0x0, 0x0) = 45
+[  229.567090]: systrace: MobileAssetEarly[10] crossarch_trap(0x0, 0x74000, 0x16eca7748, 0x41689) = 45
+[  229.569786]: systrace: MobileAssetEarly[10] stat64(0x101158708, 0x16eca5810, 0x16eca6928, 0x40002) "/usr/lib/libSecureMAHelper.dylib" = 2
+[  229.571619]: systrace: MobileAssetEarly[10] stat64(0x2e88d9270, 0x16eca2f60, 0x16eca6928, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  229.571714]: systrace: MobileAssetEarly[10] stat64(0x16eca315d, 0x16eca2f60, 0x16eca6928, 0x40002) "/System/Cryptexes/OS/usr/lib/system/libdispatch.dylib" = 2
+[  229.571784]: systrace: MobileAssetEarly[10] stat64(0x2e88d9270, 0x16eca2f60, 0x16eca6928, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  229.659247]: systrace: MobileAssetEarly[10] stat64(0x101158748, 0x16eca5810, 0x16eca6928, 0x40002) "/System/Library/Frameworks/Foundation.framework/Foundation" = 2
+[  229.659604]: systrace: MobileAssetEarly[10] stat64(0x1011587a0, 0x16eca5810, 0x16eca6928, 0x40002) "/usr/lib/libobjc.A.dylib" = 2
+[  229.659870]: systrace: MobileAssetEarly[10] stat64(0x1011587d8, 0x16eca5810, 0x16eca6928, 0x40002) "/usr/lib/libSystem.B.dylib" = 2
+[  229.660134]: systrace: MobileAssetEarly[10] stat64(0x101158810, 0x16eca5810, 0x16eca6928, 0x40002) "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" = 2
+[  229.660394]: systrace: MobileAssetEarly[10] stat64(0x101158870, 0x16eca5810, 0x16eca6928, 0x40002) "/usr/lib/libMobileGestalt.dylib" = 2
+[  229.791251]: MobileAssetEarly[10] triggered unnest of range 0x1e3800000->0x1e5800000 of DYLD shared region in VM map 0x41c454aeacebbcbd. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  229.791558]: MobileAssetEarly[10] triggered unnest of range 0x1e5800000->0x1ec600000 of DYLD shared region in VM map 0x41c454aeacebbcbd. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  229.921765]: systrace: MobileAssetEarly[10] shm_open(0x240359b4e, 0x0, 0x0, 0x16eca32d0) = 2
+[  229.922945]: systrace: MobileAssetEarly[10] sysctl(0x16eca25e8, 0x2, 0x16eca2688, 0x16eca2680) mib 2 490 = 2
+[  229.953275]: systrace: launchd.darwin[1] proc_info(0x2, 0xb, 0x19, 0x1) = 2
+[  230.018735]: systrace: cc_fips_test[11] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  230.018977]: systrace: cc_fips_test[11] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  230.023135]: systrace: cc_fips_test[11] crossarch_trap(0x0, 0xb, 0x0, 0x0) = 45
+[  230.023336]: systrace: cc_fips_test[11] crossarch_trap(0x0, 0xb, 0x0, 0x0) = 45
+[  230.138751]: systrace: cc_fips_test[11] crossarch_trap(0x0, 0x74000, 0x16f2c7768, 0x41689) = 45
+[  230.174641]: systrace: cc_fips_test[11] stat64(0x100b384d8, 0x16f2c5830, 0x16f2c6948, 0x40002) "/usr/lib/system/libcorecrypto.dylib" = 2
+[  230.200154]: systrace: MobileAssetEarly[10] connect(0x3, 0x16eca24c6, 0x6a, 0x0) = 2
+[  230.201598]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  230.201718]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.201921]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  230.202056]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  230.204076]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.204294]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.204371]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.204659]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  230.204737]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.204922]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.205006]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.205136]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/Library/FeatureFlags/Unified/Domain/Libsystem.plist" = 2
+[  230.205217]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  230.205386]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  230.205462]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  230.206318]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  230.206404]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  230.206571]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/Library/Preferences/FeatureFlags/Domain/Libsystem.plist" = 2
+[  230.206659]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  230.206835]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  230.206919]: systrace: MobileAssetEarly[10] open(0x16eca2a78, 0x1000104, 0x0, 0x16eca2dd8) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  230.212071]: systrace: MobileAssetEarly[10] gettid(0x16eca2ef0, 0x16eca2ef4, 0x16eca2c10, 0x16eca2bf8) = 3
+[  230.218002]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  230.218129]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.218344]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  230.218422]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  230.220369]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.220579]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.220655]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.220858]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  230.220936]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.221217]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.221308]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.221411]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  230.221492]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  230.221670]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  230.221746]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  230.222777]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  230.222864]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  230.223078]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  230.223169]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  230.223354]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  230.223439]: systrace: MobileAssetEarly[10] open(0x16eca2a18, 0x1000104, 0x0, 0x16eca2d78) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  230.297172]: systrace: MobileAssetEarly[10] stat64(0x16eca7380, 0x16eca7470, 0x7, 0x16eca2d78) "/var/MobileSoftwareUpdate/Controller/MSUEarlyBootTask/MSUEarlyBootTask.log" = 2
+[  230.317732]: systrace: MobileAssetEarly[10] gettid(0x16eca6f40, 0x16eca6f44, 0x16eca6640, 0x408) = 3
+[  230.346367]: systrace: MobileAssetEarly[10] persona(0x6, 0x0, 0x16eca701c, 0x16eca6fe4) = 3
+[  230.346454]: systrace: MobileAssetEarly[10] gettid(0x16eca6fc0, 0x16eca6fc4, 0x16eca701c, 0x16eca6fe4) = 3
+[  230.347502]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6fe4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  230.347609]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6fe4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.347822]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  230.347900]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  230.349340]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.349533]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.349609]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.349812]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  230.349888]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.350063]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.350147]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.350251]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/Unified/Domain/CoreFoundation.plist" = 2
+[  230.350342]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  230.350502]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  230.350576]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  230.351453]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  230.351546]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  230.351741]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/Library/Preferences/FeatureFlags/Domain/CoreFoundation.plist" = 2
+[  230.351832]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  230.352006]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  230.352089]: systrace: MobileAssetEarly[10] open(0x16eca6748, 0x1000104, 0x0, 0x16eca6aa8) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  230.352258]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca6aa8) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  230.352360]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca6aa8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.352538]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  230.352612]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  230.353982]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.354180]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.354255]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.354447]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  230.354520]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.354691]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.354776]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.354865]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/Unified/Domain/CoreFoundation.plist" = 2
+[  230.354941]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  230.355096]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  230.355170]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  230.356086]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  230.356169]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  230.356311]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/Library/Preferences/FeatureFlags/Domain/CoreFoundation.plist" = 2
+[  230.356397]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  230.356565]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  230.356648]: systrace: MobileAssetEarly[10] open(0x16eca6288, 0x1000104, 0x0, 0x16eca65e8) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  230.356857]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca65e8) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  230.356959]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca65e8) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.357136]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  230.357212]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  230.380156]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.380383]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.380464]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.380664]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  230.380740]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.380917]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.381003]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.381113]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/Unified/Domain/CoreFoundation.plist" = 2
+[  230.381195]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  230.381362]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  230.381436]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  230.382430]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  230.382516]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  230.382663]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/Library/Preferences/FeatureFlags/Domain/CoreFoundation.plist" = 2
+[  230.382749]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  230.382916]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  230.382999]: systrace: MobileAssetEarly[10] open(0x16eca5dc8, 0x1000104, 0x0, 0x16eca6128) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  230.387151]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6128) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  230.387256]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6128) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.387443]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  230.387518]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  230.388923]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.389117]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.389191]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  230.389391]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  230.389467]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  230.389638]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  230.824958]: systrace: cc_fips_test[11] stat64(0x2e88d9270, 0x16f2c2f80, 0x16f2c6948, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  230.909119]: thermal: hottest sensor 34.7 C (thermal=1: looking only)
+[  231.511991]: systrace: cc_fips_test[11] stat64(0x16f2c317d, 0x16f2c2f80, 0x16f2c6948, 0x40002) "/System/Cryptexes/OS/usr/lib/system/libdispatch.dylib" = 2
+[  231.512093]: systrace: cc_fips_test[11] stat64(0x2e88d9270, 0x16f2c2f80, 0x16f2c6948, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  231.512402]: systrace: cc_fips_test[11] stat64(0x100b38518, 0x16f2c5830, 0x16f2c6948, 0x40002) "/usr/lib/libSystem.B.dylib" = 2
+[  231.514265]: cc_fips_test[11] triggered unnest of range 0x1e3800000->0x1e5800000 of DYLD shared region in VM map 0x41c454aeacebbedd. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  231.514559]: cc_fips_test[11] triggered unnest of range 0x1e5800000->0x1ec600000 of DYLD shared region in VM map 0x41c454aeacebbedd. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  231.539396]: systrace: cc_fips_test[11] shm_open(0x240359b4e, 0x0, 0x0, 0x16f2c5e90) = 2
+[  231.540679]: systrace: cc_fips_test[11] sysctl(0x16f2c51a8, 0x2, 0x16f2c5248, 0x16f2c5240) mib 2 490 = 2
+[  231.544966]: systrace: cc_fips_test[11] connect(0x3, 0x16f2c5086, 0x6a, 0x0) = 2
+[  231.546382]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x4) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  231.546501]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x4) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  231.546702]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  231.546782]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  231.548782]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  231.548986]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  231.549062]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  231.549349]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  231.549427]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  231.549610]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  231.549694]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  231.549833]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/Library/FeatureFlags/Unified/Domain/Libsystem.plist" = 2
+[  231.549920]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  231.550091]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  231.550166]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  231.551009]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  231.551093]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  231.551255]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/Library/Preferences/FeatureFlags/Domain/Libsystem.plist" = 2
+[  231.551407]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  231.551586]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  231.551670]: systrace: cc_fips_test[11] open(0x16f2c5638, 0x1000104, 0x0, 0x16f2c5998) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  232.372118]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  233.022869]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  233.022997]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  233.023225]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  233.023306]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  233.024461]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  233.024550]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  233.024726]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  233.024818]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  233.024994]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  233.025079]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  233.025260]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/GlobalDisclosures.plist" = 2
+[  233.025369]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  233.025549]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/ProfilesDisclosures.plist" = 2
+[  233.025625]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/SettingsDisclosures.plist" = 2
+[  233.027053]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x0) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  233.027256]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  233.027333]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/SettingsDisclosures.plist" = 2
+[  233.027528]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/GlobalDisclosures.plist" = 2
+[  233.027604]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/AppleInternal/Library/FeatureFlags/GlobalDisclosureOverrides.plist" = 2
+[  233.027776]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/ProfilesDisclosures.plist" = 2
+[  233.027861]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/SettingsDisclosures.plist" = 2
+[  233.027953]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/Domain/Foundation.plist" = 2
+[  233.028029]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/Global.plist" = 2
+[  233.028185]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/Profiles.plist" = 2
+[  233.028261]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Unified/Settings.plist" = 2
+[  233.050763]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Profiles.plist" = 2
+[  233.050869]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/System/Library/FeatureFlags/Settings.plist" = 2
+[  233.051042]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/Domain/Foundation.plist" = 2
+[  233.051133]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/Global.plist" = 2
+[  233.051310]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/Profiles.plist" = 2
+[  233.051396]: systrace: MobileAssetEarly[10] open(0x16eca61f8, 0x1000104, 0x0, 0x16eca6558) "/Library/Preferences/FeatureFlags/Settings.plist" = 2
+[  233.468776]: systrace: MobileAssetEarly[10] gettid(0x16eca6740, 0x16eca6744, 0x200, 0x1019e8988) = 3
+[  233.490901]: systrace: MobileAssetEarly[10] stat64(0x16eca63d6, 0x16eca6340, 0x1, 0x1019e8988) "/var/root" = 2
+[  233.951085]: systrace: MobileAssetEarly[10] stat64(0x1933a4e78, 0x16eca4c00, 0x3ff, 0x40001) "/var/db/timezone/icutz" = 2
+[  237.436789]: systrace: MobileAssetEarly[10] open(0x1b3f4ca84, 0x20002000, 0x0, 0x40001) "/private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist" = 2
+[  238.036239]: systrace: MobileAssetEarly[10] open_nocancel(0x16eca501e, 0x1100000, 0x0, 0x40001) "/System/Library/CoreServices/SystemVersion.bundle" = 2
+[  238.112811]: systrace: MobileAssetEarly[10] stat64(0x16eca6646, 0x16eca65b0, 0x0, 0x40001) "/System/Library/CoreServices/SystemVersion.bundle" = 2
+[  238.268138]: systrace: MobileAssetEarly[10] open_nocancel(0x16eca501e, 0x1100000, 0x0, 0x40001) "/System/Library/CoreServices/SystemVersion.bundle" = 2
+[  238.334556]: pid 11 exited -- no exit reason available -- (signal 0, exit -2074)
+[  238.334660]: coredump (cc_fips_test, pid 11): writing core to /private/var/cores/cc_fips_test.core
+[  238.334820]: coredump (cc_fips_test, pid 11): failed to open core dump file /private/var/cores/cc_fips_test.core: error 30
+[  238.334870]: coredump (cc_fips_test, pid 11): core dump failed: error 30
+
+[  238.334907]: Failed to generate core file for pid: 11: error 30, took 0.000 seconds
+
+--- panic buffer ---
+panic(cpu 0 caller 0xfffffff007a6720c): cc_fips_test[11] exited -- no exit reason available -- (signal 0, exit status -2074 )
+Debugger message: panic
+Device: N104AP
+Hardware Model: iPhone12,1
+ECID: 000363011EFD73EA
+Boot args: debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 bootcpu=7 vtimer_intid=19 panel_autorefresh=1 gpu=0 metal=0 wifi=0 adsp=0 sound=0 cam=0 touchscreen=0 buttons=0 battery=0 launchd_unsecure_cache=1 loader_return_after=300 bt=0 ufs=2 ufs_write=1 cpus=1 root_darwin=1 -v systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0 rd=md0
+Memory ID: 0x0
+OS release type: User
+OS version: 24B119
+Kernel version: Darwin Kernel Version 12377.121.6: Wed Dec 16 20:23:55 UTC 2026; jimmy:xnu-12377-hakios/BUILD/obj/DEVELOPMENT_ARM64_BCM2837
+Kernel UUID: 2ED7D77C-0F83-34A7-BE86-61E9A8FBC022
+Boot session UUID: 8DACE481-CDFF-42D9-ADEA-0E4F891C762B
+iBoot version: iBoot-8422.100.650
+iBoot Stage 2 version: 
+secure boot?: NO
+roots installed: 0
+Paniclog version: 15
+Kernel text base:  0xfffffff007004000
+mach_absolute_time: 0x156627492
+Epoch Time:        sec       usec
+  Boot    : 0x6b22f35b 0x00000000
+  Sleep   : 0x00000000 0x00000000
+  Wake    : 0x00000000 0x00000000
+  Calendar: 0x6b22f381 0x000bdc07
+
+Zone info:
+  Zone map: 0xfffffff2ae8f8000 - 0xfffffff8ae8f8000
+  . VM    : 0xfffffff2ae8f8000 - 0xfffffff394f5c000
+  . RO    : 0xfffffff394f5c000 - 0xfffffff3e1c30000
+  . GEN0  : 0xfffffff3e1c30000 - 0xfffffff4c8294000
+  . GEN1  : 0xfffffff4c8294000 - 0xfffffff5ae8f8000
+  . GEN2  : 0xfffffff5ae8f8000 - 0xfffffff694f60000
+  . GEN3  : 0xfffffff694f60000 - 0xfffffff77b5c8000
+  . DATA  : 0xfffffff77b5c8000 - 0xfffffff8ae8f8000
+  Metadata: 0xfffffffaf9b30000 - 0xfffffffafb330000
+  Bitmaps : 0xfffffffafb330000 - 0xfffffffafbf2c000
+  Extra   : 0 - 0
+
+TPIDRx_ELy = {1: 0xfffffff4c80609a0  0: 0x0000000000000000  0ro: 0x00000001f149e960 }
+CORE 0 is the one that panicked. Check the full backtrace for details.
+Compressor Info: 0% of compressed pages limit (OK) and 0% of segments limit (OK) with 0 swapfiles and OK swap space
+Panicked task 0xfffffff4c82be838: 102 pages, 1 threads: pid 11: cc_fips_test
+Panicked thread: 0xfffffff4c80609a0, backtrace: 0xfffffffaf9aeb070, tid: 201
+		  lr: 0xfffffff007368ef0  fp: 0xfffffffaf9aeb100
+		  lr: 0xfffffff0075b7160  fp: 0xfffffffaf9aeb120
+		  lr: 0xfffffff0075a4780  fp: 0xfffffffaf9aeb190
+		  lr: 0xfffffff0075a3698  fp: 0xfffffffaf9aeb340
+		  lr: 0xfffffff0075a2818  fp: 0xfffffffaf9aeb350
+		  lr: 0xfffffff0073682dc  fp: 0xfffffffaf9aeb820
+		  lr: 0xfffffff00736989c  fp: 0xfffffffaf9aeb9d0
+		  lr: 0xfffffff007369960  fp: 0xfffffffaf9aeb9f0
+		  lr: 0xfffffff007a6720c  fp: 0xfffffffaf9aebb30
+		  lr: 0xfffffff007a6672c  fp: 0xfffffffaf9aebcc0
+		  lr: 0xfffffff007a6643c  fp: 0xfffffffaf9aebcd0
+		  lr: 0xfffffff007bf8174  fp: 0xfffffffaf9aebd60
+		  lr: 0xfffffff0075a35b4  fp: 0xfffffffaf9aebf10
+		  lr: 0xfffffff0075a2818  fp: 0xfffffffaf9aebf20
+		  lr: 0x000000024032c1ac  fp: 0x0000000000000000
+
+CPU event history @ 00000001584d291c: (CPD cycles: 0)
+ 0000000155329f62: PLATFORM_PANIC 0
+
+        PMOC    €          0   ˆ       kcd_c_type                                        0   ˆ       kcd_c_totalout                  µ                 0   ˆ       kcd_c_totalin                   €X              X¢Y    €       Hbf``0 â â’ÄäìâŒü’øÌ¼ø´œÄôbˆ8Œdgyícƒh    ÿÿb@ÜÄ €¢¿ 3,ˆD ë   ÿÿbÊ qƒ@qeqIjn<Ğ˜’TlöƒìC    ÿÿÂĞw?L|nbq6\º~    ÿÿäd` ÊöÀU 2    ÿÿRB“gG•f    ÿÿ@“gp@U    ÿÿâÊ7 …Z€\‹Ê3ó¼S‹òRsÂR‹Š3óóŒÍÍõõÌ¬ÂSS\R“ÍŒ¬ŒŒ­LMBCœ#3k…¬ÌÜÜJ«Š¼R]°&İŒÄìÌüb}§POıü¤,}×0Wÿ _W¿xÇ _3“x'g_#cs°ı    ÿÿr‡º·Ìc`02q24´„r€   ÿÿ¬Rím!Mè,Pé’VJúƒY_@½ƒ«1¹tŠ®ÔÑú.‰ÔÊŞ3<ãüŒûŸ§İîûqÙ÷³®'3Õ5Îêıé8Ãğ8q³·ûÃÉô±¹–H8ºe“Aq[áíÈfşñ)_«†¥Û£¹hY0¬š£İ¿›…ĞWG]«ğ(Ü’İ›3”ƒ™Yi®yÌ Šm´ÚKš±kí!µ Ì–ïªµ´‘*ËØD½„]/CvBb™*E$"¬]Š£zûŠª½Â½±‡[‡VÉºÉ‘}
+qñ6°^.f›¡ğ ‚O¸Ç(Ø-šHãÒªÜó
+S>§-†D;Çáï'ïì  ÿÿ2R@ÜÄ PÄÌ`„    ÿÿ2R@ÜÄ ;9'ıp    ÿÿ2²€¸ˆA y¿‰À±$6H   ÿÿb †éqâr    ÿÿrò€ü Æşÿÿ_2FÃÌ   ÿÿj‚ñ   ÿÿ‚ÙÇG·   ÿÿÂ´¯˜¤44úïª›†kVŠ^):T|TXÒ4CÌ„Ğ ó@|    ÿÿ)˜ù    ÿÿâàD-Ÿ€úˆ2b
+   ÿÿbê rÚ¡÷öœÚ¯…™áPÜ
+(²ÇUŸW¢ LªÅ(Ãˆ!
+   ÿÿŠ ‰2ÍE    ÿÿÒ r€¤ÓˆØ? Yïúõşf“åûÚ_®ø}@	$    ÿÿbêo 2@024(€
+2É¨€YÑŸ•²‘Õ!³Y9hìlp_‚\6£)s#€î ²€330€0    ÿÿR„Êw@¸(i$   ÿÿÒB“‡*ƒS    ÿÿ‚…_*T„¨    ÿÿbò€ 0u*ŸƒÃñB³/˜†Èâ&¹–£H9qÈ3E€Q0k£¢ÁêÎ>¯>¶!äˆ#ˆs D@'P¡İ Ä æ,mÓSóKKâ‹“ó ‚$’@ó€ê;Ğô|Uc‹ôJ|åF–   ÿÿrR¡4   ÿÿ‚…_”~    ÿÿB?˜:¨r†õÖD…ŸBh +XDçâ?5Œ@æs›cr º"'ßş$.ü2SrR”àúHeà
+?³u`£ö¤ò"›	   ÿÿr`á    ÿÿ‚…_:T=ü    ÿÿB?˜ºMpƒÑÈv`cëép¢·v<	…zú‹gˆ«ãå©!*ık¿`X§æ%æ%§Æ—d¥&¦ X†‡ƒ+ü®'B4}Í‘AÑ   ÿÿò`á    ÿÿò€8ˆA =ü    ÿÿB¿°*†çX8@åà‡U–D¥¿äo ĞB€[Ì<°…_ C XÑ_&âÂ/%157?O/%5-µØtÒMIMÌÉÉON,6¶áfá
+¿w"=ÇcQİ   ÿÿ‚
+ÃÃ   ÿÿ‚…_&Ô
+ôğ   ÿÿB?˜:‡g¤…Ôx&J£§¿X†X°ÌİÄå_høA.°Ûœf~.®ğÃ¥K(! ÄŒ@,Â	,›cQË/    ÿÿŠƒ@&„b    ÿÿ‚…o”¾    ÿÿB_˜º	Oi¾°ô©+GRú„†ojEr*°J\Òû˜Úá   ÿÿ†#,œ    ÿÿ‚…/,ÖÑÃ   ÿÿB_˜º4_YQrÂ7	˜|ÁÍ¨/	SÔ_    ÿÿ‚…/,œ    ÿÿ‚…oÔ)èá   ÿÿB_˜:†—7ÁåjA¥Qåëm¨P*çÜI]PC/ââÀ*tïW>@.°—–“ìgÊZT{ñp…o'Èq@Àe@¸    ÿÿÒ9P   ÿÿ‚…_.”~    ÿÿB?˜º¯$IªŸ Æ,_íìÁJïn .ü åk.0äŠ*ãuT~‘njYj^I1ÌFü4®ğÃ¥K(! Ä PáÄ,_   ÿÿŠƒ ,œ    ÿÿ‚…/,ZÑÃ   ÿÿB_˜º~ éÓ×†¨ôùèdpĞt“ÈèéV¾¾İI\øçé¥&ç$fæZ [@$WøfAõŸE3   ÿÿòaá    ÿÿ‚…_>T=ü    ÿÿB?˜º:úàô‰f<NîT&ˆ”bxŸş ÜnG?†@ ³Ë‰?OÿàÔ¢²ÌäÔÔ¢ÜÌ¼Ä’Ôª´?¥!ÎeXP
+e@) m Äl@JŸòÑàôS	i8¸@h	vH»òÏÙ£`ùœiQ`   ÿÿêX8   ÿÿ²€¸ˆA =ü   ÿÿB˜º€COÀæğ¸ƒiˆnÜäFT¹kAúŸË‰«¿€ıÏâòÄ`ÿÕ|by¸Ò¯ Ô€4w   ÿÿŠÃÂ   ÿÿ‚…_	T=ü    ÿÿB?˜:hø]'.üò¹¡@)×8üáwwIá—–™“Ÿì8•¤¢ÚCˆ‡+ü*¡Ï¡…   ÿÿŠ—@i    ÿÿ‚…_)”~    ÿÿB?˜:høm".ü¾Cİ¡ µÇ&ø½İ		? ú@ÌÄ ÀÉÉÀà ¤€ é~éÉ1RH\á'5äÔİ03   ÿÿ‚‰ÃÂ   ÿÿ‚…_Tzø   ÿÿB?˜:†Ù´ißÃê÷¿‡ˆKĞú=9¿(U71/1§²$3¹˜„WøÁÂÖ 
+ 1(XE81ëw    ÿÿŠƒ ,œ    ÿÿ‚…o9D£|   ÿÿB_˜:—çàrqÃ_¢ÊÇ&¨PêßEyQë'y Ş3Ä…/0}$¦§ËÇøôÄ¢$ 3>9?''5¹lAWøJBu®¹j   ÿÿraá    ÿÿò€¸ˆA =}   ÿÿB¿
+°*†5ììàúıÁI?¢Â¯-üŒ›°Õïğú]ö*ÑámÅ''é©EP'Eá
+?)¨îW¨Æ    ÿÿr+ 4   ÿÿ‚…_%”~    ÿÿB?˜ºÖUI“7…qTØ}‚¨ğãC?Çüá§{{øáò¯(ÔıÑì   ÿÿŠÃÜ   ÿÿ‚ù·‡   ÿÿB÷/LÃUHO¡†¸şŞGT‡|¹bÂ´=¿Å2Ä‚]¢‡İ¿œœ¨õ¤¿§ êï)dd¦g((B}B…+ü„% ú½¾°    ÿÿò`á    ÿÿ‚…_-T=½    ÿÿB?˜º«$¦—ƒ×PœÁ £©µ¼‚·§Õ‰?Oÿ ß¢üü—üÜÄÌ<T;ˆáá
+¿Oİm|¨¦    ÿÿraá    ÿÿ‚…_T=ü    ÿÿB?˜:‡×öğ‡Uv7T;A
+5b¦?Xø½µ$.ü€å}f~|QjAQf~QfIfUj<$It	D®ğÃ¥](! ÄŒ@,Â‰YŸ   ÿÿŠƒ@˜d`    ÿÿ‚…o/”¾    ÿÿB_˜º=H}0eQåÙ&f¨PjîÕ·Xú{ˆúà¯öğÅêPs-µQí   ÿÿraî   ÿÿ‚ù·*î_    ÿÿB÷/L]@2Ø¿	
+‰ò¯ZBÚ{€aïßâò¯ÔıEZP”   ÿÿÒ0w   ÿÿ‚ù·*î_    ÿÿB÷/LÔ¿
+‰óïFF¨P*ï&~ÿò!Í¿BPsÓĞü   ÿÿŠÃÜ   ÿÿ‚ùw"Tİ¿    ÿÿB÷/LİŠFÒÒóv&¨PŠë)~ÿM'Í¿2Ps{dQí   ÿÿraî   ÿÿ‚ùwTİ¿    ÿÿB÷/L]Ã¬np:~@dşÁˆêEÏğûWv*iş„ß,j   ÿÿraî   ÿÿ‚ùw2Tİ¿    ÿÿB÷/LİÕwIòošÕ^à÷/oiş€º_Í¿    ÿÿŠÃÜ   ÿÿò€x
+ƒ º   ÿÿB÷ï°*†±ôì ÔDTyÂÕ¥Ä‹¿ã-Ÿuç‘æ_?¨¹&	¨ö    ÿÿr§@i    ÿÿ‚ùw*”î_    ÿÿB÷/Lİ8ˆÎ5åß¥\P Thõ7¼ş½[@š¡æÊÆ¡Ú   ÿÿraî   ÿÿ‚ùwTİ¿    ÿÿB÷/L‡²>Iõ/?ª;ÔJñÇïÛJÒü+
+5^ÍÕ    ÿÿraî   ÿÿ‚ùw:Tİ¿    ÿÿB÷/L¥êÇ5ë€ı§÷•DÅïc6Tw4¸|Á¿ññ`…›°û—“µ?lÏå¦ææU—$–”Ç¢ZC‡«>÷„êŒ@s7   ÿÿŠÃÂ   ÿÿò€xƒ zø   ÿÿB¿`UO í—ˆ
+¿l¨F(ÕÏ¶¥?Á‡µ‡Ï¦co¯¡‡Ÿ³›§O|pˆcHp|k€Pª5y¸Â¯ª3˜Õ    ÿÿrg@i    ÿÿ‚…ßL(=ü    ÿÿB?˜ºŒÔ‡àpXaMTøYs@-€RJ·°ç7Xú»k@\ø'g¤¦Ä—¤$–¤Æä—§¹ÉùE©Å¨öáâá
+¿p¨†.4    ÿÿòaá    ÿÿ‚…ß\¨8zø   ÿÿB?˜:İ+7ó/šñ8¹k™ RPŠ!ìÎ/,ù—ƒ–şd¯—ÓŠsS‹JòJ2R
+óRspº›®ğ“*.DÓ¤ä; 1;‹p20DÈGƒÓOE$$9¸@h	vK°øÎ3`zÏæÓ`:gZ˜j    ÿÿÒ°p   ÿÿ‚ÅÇ<¨8z|    ÿÿB˜º­'I‹vFˆ°ø¸{—@|L%.=c‰+…D…ŒÔœ‚Ô"¨ŸğQ¸âC ª)M³o Äl@LL|ÔlA    ÿÿêX8   ÿÿ‚…ÿ|ˆ0Fy   ÿÿB˜:RÃßğPŠaÏüá·``Ã_)PF) @Lnø   ÿÿêX8   ÿÿ²€xƒ zú   ÿÿBÿ`U¤†Zú7z…?üßVløóCı¥a”a Ää†?   ÿÿê`’   ÿÿ‚…ÿb(=ü   ÿÿB˜º2ªàö+TAê D	”b`tdGipBM€Õ›°‡?®òBªÿ;?ªS€\ æ bbÊ‹†şàòúÀ$šŠR   ÿÿš°p    ÿÿ²€x	ƒ zø   ÿÿB¿%`U¤†_Zú­uÂ~o-±×§¸Âlë`¨;€´s 15Â   ÿÿšKÀ$   ÿÿ‚…ßR(=ü    ÿÿB?˜:RÃ/-ü9ã?İ8ÒÂêşF‡   ÿÿÚ    ÿÿ‚…ß2á   ÿÿB?˜:RÃoZøMqÅ~H?!¨ûíi~    ÿÿ‚…,    ÿÿ‚…ßrá   ÿÿB?˜:“(M’Ê¿O`˜ ö¬z
+ÒÿPÀ	‡•²¡ØÃ¨Ğ¨¶ˆA Ø
+.ÊMÌ³É!p•\aÓzXPŒÕ ò€˜ˆñ•Kø3QÊM r0    ÿÿÒ°p   ÿÿò€x%T=ÿ   ÿÿB˜ºÎÏ!å´˜†jÇIi³@¤ *æºq`­¢¢Á*ÎªCÂ¤ş ³ 1 ‡˜o|Abzj~iI|jEIjQ^bN|f~IFQjb
+XWøë@õMcA5    ÿÿraá    ÿÿ‚…ß*¨8zø   ÿÿB?˜:…I¾àpƒÑ¨¶`ò~² Š}¿&ƒ5üääÁ
+ï—~AáW”Z\\Z”Šj‘<\ág
+Õ¯qÕ     ÿÿraá    ÿÿ‚…ßj¨8zø   ÿÿB?˜ºvpşÿ ìCTú›ÅˆêsüéïíÎÄcB8‚t P€%ıå'e¥&—ÄS°ËO|Ò›ˆ+ü¡öÍe‚Ù¡   ÿÿraá    ÿÿ‚…ß¨8zø   ÿÿB?˜º3aOÀáÖâFTø™¢¹#Çøı=„=üpùWêş	hñ   ÿÿŠÃÜ   ÿÿ‚ùw-Tİ¿    ÿÿB÷/LİHy¥àD\yµj”Ò
+Äï_Ş3Øı‹%½$çç‚³\~ªDñp…Ÿ;TwZø   ÿÿŠÃÂ   ÿÿ‚…ß:¨8zø   ÿÿB?˜º†ë7!åUQé¥u.j zˆ<@©oÁÎdb`€Õ·ºó°÷7ĞÃ’½’sr²Å}j‚²!Ô/ÄP¸Âo‚D·•±4Š1    ÿÿò`á    ÿÿ‚…ß¨8zø   ÿÿB?˜:†[¤…_¯7Ô(uÿ¹°(Ì`íXøÁÊ{ÙPÒÃ¯´8µˆ´Ğc`À~ªÌ‡öÚ#	    ÿÿ²@i    ÿÿ‚ñ¡\    ÿÿ‚…'Ø?@AfN˜„   ÿÿR R@2Õˆú@jÅ?hp>xhô¥Mï×ÙI;î10TÅ·P1˜îkÇ¼.ğçúïW    ÿÿbš× ÒÄ  ÒŒ NßTq0ßµó?+ˆıY)D;œ¹Œ!4Ìcr™”à"ÈÌœÄÒ¼äŒ½”Ä¢òÌ<4HÜN ¿ˆAÀˆŸÍa    ÿÿR„Êw@¸Pa(   ÿÿÒB“çz…	a   ÿÿrƒÊ·@u0BJ7 !    ÿÿrâ€Øß•G§    ÿÿ² êW 
+6 11    ÿÿÒ*J ZÂ¤-zGmC    ÿÿ/ Ä» Ö —?    ÿÿB/`êXC åCÁœEàòÛªz2"r8VÄ ‘üVA(åÏ„ŒŒÌ¼>Ğò§Ò^R/Q Êb–œl`a†Ì<`†ü~ˆ ”T Ò@ÌÄbœÀt8ËĞÄØy¬d?   ÿÿ²A`„b    ÿÿ‚…Çn(=<    ÿÿB˜ºÖéíàöİƒ)+ÀáÁ2	ˆCÙB$Vû€¬Pñ®;f Xx8BÅUTXŠd¯BÛL/@rAÁ*48!ù«Ìc` 6ô
+rRõ*
+’õ`¥HjYj^I!H	zy+,ÑhÈÌfì¬†@I  Ä<@
+¿“Àá§‘TÇÀ+‰€Ğ.iúÌõ›@â[â7‚é`º B÷üĞ¾Ah‹Cx€Å   ÿÿêX¸   ÿÿ¹F ˆ÷ 1 Ç   ÿÿB=`UèñÁG§X!"{m!4Èí  ¦ëíbÃâ&ªYXtïÁÚgL€ê„A$FøšE&1A/§±BE ”R bf …ï“‡ôéò>@a    ÿÿòö@i    ÿÿ‚…Ï^(=|    ÿÿB˜º£ë!î‡å_TWARP	kˆ˜  „N®b2ÑÃ–Ï.‡¥Wüù×
+bC84|¶mEu‰P^ ˆAÒ ğAÏ¿    ÿÿŠƒÀ^Å    ÿÿRÒ
+@ÌÄ²@õÜ@vC(8)e   ÿÿÒ õ     ÿÿ‚…'”Ş~    ÿÿÒ Š+ 1H½!34ˆ‹+›·jÊ?/Ù,Y¹¾©:qêŒ    ÿÿbå*2@`æ2:p8€‹"ˆrh{áŒD°!.¹‡‰ˆuà"ÈLßü¤ÌœTÇââÔ×Ä¢œJ§üü’Äâl4¥@÷ €¶      ÿÿR„Êw@¸í    ÿÿÒB“çĞIPå    ÿÿrƒÊ·@ÑÚ    ÿÿ"Ô^    ÿÿ² êW êm bğ¸éè4ƒ!m¥˜±A@î˜b    ÿÿÒR	@A m	Ô{åD=,¾Aêa¥ ¡¶Pé(     ÿÿ‚åPuèå   ÿÿB/o`êĞÎŒ*‹×'ÅÀWßO`1ØÀ\†ÍRïB@j`4DXs€ËcŞXµ<Öà„¤§.¨zDı˜›˜™§éşAå@”$T}TLô3„ofÜ+Ê‚Ê@( µ ˆE€T>™|‡”ß®FuƒÜËñã¸qã„æù¡}’îÅ=&Bè‚]²BÃêÏ„×ú”gD|…Ç›Í sM6Aè–ZÄ
+B/±ƒĞİrI¥u7Ø 0Ğ ’@ÌÄ"@÷FÈGƒÛ+‘Ö`ÚÁBGì4óçüŠÓGBÃÀô‰ -â¡Ü¶‹—Ü‚ĞZöƒù!Mz‹)D¿„„Z‹    ÿÿòN@i    ÿÿÒ@|
+ÊGO_    ÿÿBO_0uOQë3>¨~t*"²k„f€ĞNÂ~ pE¯Ï`õıÛJh}Æ€š¾ĞÓKÄ8wvc0Œ‘# ÄL@J/èõ   ÿÿŠƒÀ)Å    ÿÿÒ\P   ÿÿ‚…7”^?   ÿÿÒ Š+ 1È/†@ÌĞ°ÌŸòíIa ½úº—å‹·ª‚¤@    ÿÿb¹È a€™ËéÀ€¿~:ÍRÔ(	¦@ş¹Äz@,A 3““ãÓ2ŠãKR‹K2˜¬ {€Â@[€    ÿÿR„Êw@¸õ   ÿÿÒB“çA«Ÿ    ÿÿrƒÊ·@õ3¢ÕO    ÿÿrâ€Øß•G§    ÿÿ² êW 
+6 1Øïø4ƒ3å³ˆf	G„   ÿÿÒR	@	 m	ÔÛõõXİn @z(®Ÿön‡8â$ØHH$àP-˜Ô–ƒ40Ó*‹    ÿÿš' Ä° `áDµ    ÿÿB/?`êPU10,cDq?K0jE±‚î`.Ã:_Hh1ìRËÖOÜ`Îİ¨å‡CX…'$=uAÕ“Z?i)q€uŠŠ[‚éËŸ²¡&A( e Ä Ç‚Ê›5!ı7ëàzaã0m‚VO •ƒ b. êŸÓd.ßçÌ€Ğ	3!4OÑ2°¸N:„¶IĞ%øë    ÿÿš'!   ÿÿÒÀP    ÿÿŠÚ) dõB¸À‚“	ÆÓ    ÿÿñ€¸ˆA ¸$19»8#¿$¾ '#¾8³*"'á,0   ÿÿb’@ÜÄ €Ğ_l=Ç'ç—æ•€e Ä   ÿÿÂ£?£(51İ4ı    ÿÿ’æ„Ä7š8ˆë ‰æX    ÿÿ’‚ªï ) ‚i“Œ!$   ÿÿÃí¾üÒ’ø´œÄôbì,¯‘ Ø™íX‘ñ            
+** Stackshot Succeeded ** Bytes Traced 8101 (Uncompressed 22656) **
+
+== END OF LOG =

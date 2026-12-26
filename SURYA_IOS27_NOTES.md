@@ -2851,3 +2851,108 @@ The missing /flash subtrees we hit ENOENT on are:
 
 Also writable mount would help: either `mount("apfs", "/flash", 0, ...)`
 or a secondary overlay.
+
+### Phase 8 kickoff — v13e on-flash APFS audit (2026-12-26 evening)
+
+Built stage0listdir_v13 that does `readdir()` on 12 paths and `open()`
+probes on 7 specific files, sleeping 2.5 s between each so the
+loader's periodic kernel-log peek at 2 s cadence captures each one
+separately. Fired v13e (sha `418e304e…`, loader_return_after=0,
+cmdline without systrace/thermal to reduce in-ring spam).
+
+The loader-peek fragments captured 8 of the 12 listdirs + 0 of the
+7 file probes (ring buffer exhausted before the probes ran). Key
+findings:
+
+```
+/flash/System/Library/FeatureFlags/
+  [d] Domain, [d] Unified, [f] GlobalDisclosures.plist, [f] Global.plist
+                                                                — only 4 entries
+/flash/System/Library/FeatureFlags/Unified/
+  [d] Domain                                                    — only 1 entry
+                                                                  (no Global.plist,
+                                                                   no Profiles.plist,
+                                                                   none of the daemons'
+                                                                   probe targets)
+/flash/Library/Preferences  OPEN FAILED (broken symlink)
+                            ← this is why daemons get ENOENT on
+                              /Library/Preferences/FeatureFlags/*
+/flash/private/etc          13 entries, NO com.apple.xpc.launchd.limits.plist
+```
+
+**Critical cross-check against image-tree**: the on-flash content
+matches the IPSW extraction EXACTLY.
+`/home/jimmy/ios27/image-tree/System/Library/FeatureFlags/Unified/`
+has ONLY `Domain/` in the extracted tree too. The daemons' ENOENT on
+`/System/Library/FeatureFlags/Unified/Global.plist`,
+`/System/Library/FeatureFlags/Unified/Profiles.plist` etc. is **normal
+iOS 27 behavior**: dyld / launchd probe multiple search paths,
+intentionally fall through when a plist isn't present. Those paths
+would return ENOENT on a real iPhone running iOS 27 too.
+
+The 89-item ENOENT list reported in the v11/v12 commit was
+misleading: ~80 of those paths were dyld / FeatureFlags search-path
+probes that return ENOENT by design. The REAL blockers are much
+narrower:
+
+1. **`/Library/Preferences` symlink is broken**
+   On-flash it is `[l] Preferences -> ../private/var/preferences`
+   and `/private/var/preferences` doesn't exist on our mount (no
+   data volume). Daemons that write user preferences, feature-flag
+   overrides, and settings hit this. Fix: create the target dir
+   on a writable overlay at `/private/var/`.
+
+2. **No data volume: `/private/var/*` mostly empty, read-only**
+   mount-phase-2 has already said "data volume missing, but not
+   required in env: 0". But subsequent boot tasks still need
+   writable paths under /private/var: fixup-mobile-tmp wants
+   /private/var/mobile/tmp, MSUEarlyBootTask writes to
+   /private/var/MobileSoftwareUpdate/Controller/MSUEarlyBootTask/,
+   the MobileGestalt cache lives under
+   /private/var/containers/Shared/SystemGroup/..., and cc_fips_test
+   connects to a Unix socket under /private/var/run/.
+
+3. **`/var/db/timezone/zoneinfo/UTC` and posixrules missing**
+   The on-flash `/flash/var/db/timezone/` is just a localtime
+   symlink; no zoneinfo tree. Daemons that call tzset() fall back
+   to UTC with no tzdata.
+
+4. **`/private/etc/com.apple.xpc.launchd.limits.plist` missing**
+   Not in any extraction; likely optional — launchd uses builtin
+   defaults when missing.
+
+5. **`/private/preboot/<UUID>/.roots-installed` missing**
+   Darwin Ignition stage 2 "preboot" lookup fails (ENOTTY 25).
+   Install-time cookie, not shipped in IPSW. Would need synthesis.
+
+Log archived:
+`darwin/reference/logs/phase8-v13e-onflash-apfs-audit.log`
+(152,390 B)
+
+### What v14 actually fixes
+
+A second ramdisk (md1) mounted writable at `/flash/private/var/`,
+containing:
+
+- `preferences/` (empty — target for /Library/Preferences symlink)
+- `mobile/tmp/` (fixup-mobile-tmp)
+- `MobileSoftwareUpdate/Controller/MSUEarlyBootTask/` (MSU logs)
+- `containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/`
+- `run/` (cc_fips_test IPC socket target)
+- `cores/` (coredump sink)
+- `db/timezone/{localtime,zoneinfo/UTC,zoneinfo/posixrules}` (host IANA
+  tzdata — identical format on iOS)
+- `preboot/{UUID1,UUID2}/.roots-installed` (synthesized minimal
+  plist for both observed UUIDs)
+
+stage0switch v14 adds one line between devfs and chroot:
+
+```c
+mount("apfs", "/flash/private/var", 0, "/dev/md1");
+```
+
+The payload packs `resident=mini-v14-md0.apfs` (→ md0) +
+`ramdisk=var-overlay.apfs` (→ md1).
+
+`/System/Library/FeatureFlags/Unified/*.plist` etc. are
+intentionally NOT added: those return ENOENT in real iOS too.

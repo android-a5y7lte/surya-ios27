@@ -95,6 +95,18 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 		}
 		resident_rd_size = pi.resident_rd;
 	}
+	if (pi.resident != 0) {
+		/* the payload carries the resident image, which the loader puts at RESIDENT_RD_OFFSET itself (fastboot boot path,
+		 * no USB upload). The host-upload path (pi.resident_rd / xl ramdisk) sets resident_rd_size too; the two paths join at
+		 * the next block, where the image becomes md0 (or md1 with a payload ramdisk alongside). */
+		if ((uint64_t)pi.resident_size > win_size || RESIDENT_RD_OFFSET + (uint64_t)pi.resident_size > win_size) {
+			print("resident %x: past the RAM given to the kernel (%x bytes): not started\n", (uint64_t)pi.resident_size, win_size);
+			return 0;
+		}
+		memcpy((void *)(phys_base + RESIDENT_RD_OFFSET), pi.resident, pi.resident_size);
+		resident_rd_size = pi.resident_size;
+		print("resident image from the payload: %x bytes\n", (uint64_t)pi.resident_size);
+	}
 	if (resident_rd_size != 0) {
 		uint64_t res_pa = phys_base + RESIDENT_RD_OFFSET;
 		uint64_t res_size = (resident_rd_size + PAGE_SIZE_MAX - 1) & ~(PAGE_SIZE_MAX - 1);

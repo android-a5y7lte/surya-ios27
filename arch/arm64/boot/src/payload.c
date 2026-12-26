@@ -11,6 +11,8 @@ struct payload_info {
 	uint64_t checkpoint;
 	uint64_t forced_base;
 	uint64_t resident_rd;           /* size of a root image the host put at the resident address */
+	const uint8_t *resident;        /* ... or one the payload carries, which the loader puts there itself */
+	uint32_t resident_size;
 	const uint8_t *identity;        /* which iPhone Darwin is told it runs on (identity_given.c), when the payload says */
 	uint32_t identity_size;
 	int usb_mode;
@@ -216,6 +218,9 @@ parse_payload(struct payload_info *pi, int verbose)
 			pi->forced_base = parse_number(text, 16); /* testing aid; must be free RAM */
 		} else if (str_eq(name, "rdres")) {
 			pi->resident_rd = parse_number(text, 16); /* e.g. loaded there by QEMU; see RESIDENT_RD_OFFSET */
+		} else if (str_eq(name, "resident")) {
+			pi->resident = p + sizeof(*e);            /* the payload carries the image (fastboot boot, no USB) */
+			pi->resident_size = e->size;
 		} else if (str_eq(name, "checkpoint")) {
 			pi->checkpoint = parse_number(text, 10);  /* where the kernel should stop and come back */
 		} else if (str_eq(name, "identity")) {

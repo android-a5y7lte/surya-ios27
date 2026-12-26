@@ -2603,3 +2603,140 @@ systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0 rd=md0
 The APFS ramdisk must contain **/sbin/launchd + /dev + /flash + /hakios**
 (empty directories are fine for /dev, /flash, /hakios). /dev MUST exist
 for devfs_kernel_mount to succeed.
+
+## Phase 7 kickoff — real launchd switch_root attempt (staged, 2026-12-26 night)
+
+Built two variants of a `stage0switch` shim (`init/stage0switch.c`, with
+a `-DTARGET=...` compile-time knob). Both arm64e ldid-signed, same
+recipe as stage0hold/stage0listdir. After mount succeeds they:
+
+```c
+chroot("/flash");
+chdir("/");
+execve(TARGET, {TARGET, NULL}, {NULL});
+/* on failure: print errno + hold_forever */
+```
+
+No in-tree `chroot()` wrapper exists in libmini, so `stage0switch.c`
+calls it inline via `mini_syscall(61, path, ...)` (BSD syscall 61). The
+Lerror path in `lib/libmini/start.S` already sets `errno` and returns
+`-1` on carry-set.
+
+Staged boot images (both ready, pick which one to fire first):
+
+- **v10**: `boot-rd-md0-launchd-v10.img` sha
+  `07e1cfe79e428a96cf2c40b757fea9ce71da799776b19fd416f54f0a9d40411b`,
+  TARGET = `/sbin/launchd` (the real iOS 27 launchd from the IPSW).
+  stage0switch bin sha `8aa66057d052d66d6068dc46b8c85bd6bef142a76ab673e9db8567ba5d0e28fe`.
+- **v10b**: `boot-rd-md0-launchd-v10b.img` sha
+  `8cadfca6692b537bfe76d1c0926fea0b9fced9e5862c813def78f708ee318704`,
+  TARGET = `/sbin/launchd.darwin` (the other launchd in `/flash/sbin/`
+  seen in v9's readdir). stage0switch bin sha
+  `fb391702c4033bf387e625c29efe7ba911e153797d039084c54748994e384ee6`.
+
+Outcomes to watch for after either fire (all diagnostic):
+
+- launchd prints its banner → iOS 27 init started on surya hardware (first time)
+- panic in SEP matching / AMFI / IOKit / display → Phase 7.3 driver stub target
+- execve returns ENOENT → wrong dyld path (dyld lives at `/usr/lib/dyld`
+  inside chroot; the LC_LOAD_DYLINKER in launchd's Mach-O points there)
+- execve returns ENOEXEC → launchd Mach-O or dyld shared cache mismatch
+  with this kernel
+
+Known pre-existing item that affects this fire: the non-fatal PAC
+exception at `pc=0x100002b78` in every v5–v9 log. Real launchd is arm64e
+PIE and fires ptrauth on nearly every indirect call — if hakios's
+zero-key-pass emulator (`osfmk/arm64/a64emu.c`) is incomplete, launchd
+will fault continuously at startup. See `STATE_FOR_PHASE_7.md` §1 for
+the investigation plan.
+
+### v10 fired 2026-12-26 — /sbin/launchd (stub) clean shutdown
+
+Fired v10 (TARGET=`/sbin/launchd`). stage0switch's four prints landed to
+console, `mount("apfs", "/flash", MNT_RDONLY, "/dev/ufs_darwin")`
+succeeded, `chroot("/flash")` succeeded, `execve("/sbin/launchd")`
+succeeded, **real binary from `/flash/sbin/launchd` ran as PID 1**.
+
+Kernel log trace of real launchd's syscalls (5 before shutdown):
+
+```
+[558.355]: chroot: proc launchd[1] calls chroot(2) without entitlement
+[558.383]: systrace: launchd[1] open("/dev/console", O_RDWR, 0, 0) = 2
+[558.399]: systrace: launchd[1] dup2(-1, 0, 0, 0) = 9    (EBADF)
+[558.413]: systrace: launchd[1] dup2(-1, 1, 0, 0) = 9    (EBADF)
+[558.428]: systrace: launchd[1] dup2(-1, 2, 0, 0) = 9    (EBADF)
+[558.442]: systrace: launchd[1] mount(..., "/hakios", 1, ...) = 2  (ENOENT)
+[558.472]: Kext loading now disabled.
+...orderly shutdown via PMRD, CPU halted at [558.730]...
+```
+
+launchd called `reboot(RB_HALT)` cleanly — no panic, no PAC storm.
+Possible that `/sbin/launchd` on the iOS 27 rootfs is a wrapper or
+stub that bails when it detects missing environment (per the dup2 and
+mount signatures, it's not even trying hard). The real init program
+is at `/sbin/launchd.darwin`.
+
+Log archived: `darwin/reference/logs/phase7-v10-launchd-stub-rbhalt.log`
+(26,207 B).
+
+### v10b fired — /sbin/launchd.darwin is real iOS 27 init, panic at /dev/null
+
+Fired v10b (TARGET=`/sbin/launchd.darwin`). stage0switch's prints
+landed, mount+chroot+execve succeeded, **real Apple arm64e
+`launchd.darwin` from Dec 22 on-flash write ran as PID 1**.
+
+Log trace of what happened inside launchd.darwin:
+
+```
+[202.242]: load_init_program: attempting to load /sbin/launchd
+...
+hakios: user exception esr=0x82000007 far=0x101203bcc pc=0x101203bcc ...
+   (14 translation-fault exceptions at 0x10120xxxx - 0x1012c8xxx —
+    dyld walking the shared cache. hakios user-exception handler
+    serviced each, launchd.darwin continued.)
+...
+[202.300]: chroot: proc launchd[1] calls chroot(2) without entitlement
+   (launchd.darwin tried to chroot into its own sandbox, kernel refused;
+    launchd continued.)
+[202.377]: systrace: launchd.darwin[1] crossarch_trap(0,0,0,0) = 45  ENOTTY
+[202.401]: systrace: launchd.darwin[1] crossarch_trap(0,0,0,0) = 45
+[202.418]: shared_region: check_np ... returned 0x1
+[202.433]: systrace: launchd.darwin[1] shared_region_check_np(...) = 12
+[202.467]: systrace: launchd.darwin[1] crossarch_trap(...) = 45
+[202.483]: minisandbox: request 2 (first seen from launchd.darwin[1]): allowed
+   ← Sandbox stand-in MAC policy got a request from real launchd and replied.
+[202.502]: systrace: launchd.darwin[1] open(..., 0x20000, 0, ...) "/dev/null" = 2
+   ← launchd.darwin tried O_WRONLY|O_CLOEXEC open of /dev/null; it got
+     fd 2 back (suspicious — fd 2 is already open as console from
+     stage0switch). More likely systrace's "= 2" here is errno ENOENT,
+     and launchd.darwin saw the failure.
+[202.539]: coredump (launchd.darwin, pid 1): writing core to /private/var/cores/launchd.darwin.core
+[202.554]: coredump (launchd.darwin, pid 1): failed to open core dump file: error 2
+
+panic(cpu 0): initproc failed to start -- exit reason namespace 35
+    subcode 0x0 description: failed to reserve stdin descriptor:
+    /dev/null: 2
+
+hakios: crash launchd.darwin[1] signal 6 pc 101256a84 lr 10129e7c4
+    sp 16ed92270 far 0 esr 56000080 slide ffffffff
+```
+
+**The error message `failed to reserve stdin descriptor: /dev/null: 2`
+is iOS launchd's canonical signature for stdio setup failure**. ENOENT
+on `/dev/null` because the chrooted namespace at `/flash` has `/dev`
+as an empty APFS directory (from the on-flash volume), not a devfs
+mount. iOS normally mounts devfs on /dev AFTER chroot; our stage0switch
+doesn't do this step.
+
+Sandbox minisandbox stub responded to request 2 with "allowed" —
+the AMFI+Sandbox stand-in MAC policies are wired up enough that
+real launchd's sandbox init queries get through.
+
+Log archived:
+`darwin/reference/logs/phase7-v10b-launchd.darwin-real-init-devnull-panic.log`
+(38,285 B — bigger than v10 because launchd.darwin ran dyld load +
+much more startup code before giving up).
+
+**Phase 7.3 target identified**: next fire (v11) mounts devfs on
+`/flash/dev` between the APFS mount and chroot so launchd.darwin's
+`open("/dev/null")` resolves to the devfs console/null devices.

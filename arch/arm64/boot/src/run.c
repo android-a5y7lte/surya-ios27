@@ -505,10 +505,20 @@ run_kernel(int have_checkpoint, uint64_t checkpoint)
 	dt_prop(&w, "boot-manifest-hash", unit.manifest_hash, sizeof(unit.manifest_hash));
 	dt_prop(&w, "software-behavior", no_behavior, sizeof(no_behavior));
 	dt_prop_str(&w, "firmware-version", "iBoot-8422.100.650");
-	dt_prop_u32(&w, "certificate-production-status", 1);
+	/*
+	 * mobileactivationd's native "Hactivation" (local, no Apple server) branch
+	 * takes the development-cert path on an AP with production-status=0 and
+	 * security-mode=1; the SEP also has to assert security-mode=1 (vayu
+	 * NOTES.md:6766). Without Hactivation, mobileactivationd raises a Swift
+	 * fatal error (BRK #1 at __TEXT+0x654) in a tight respawn loop and
+	 * SpringBoard's -[MadGate getActivationState:] blocks on an XPC reply
+	 * that never comes.
+	 */
+	dt_prop_u32(&w, "certificate-production-status", 0);
 	dt_prop_u32(&w, "certificate-security-mode", 1);
-	dt_prop_u32(&w, "effective-production-status-ap", 1);
+	dt_prop_u32(&w, "effective-production-status-ap", 0);
 	dt_prop_u32(&w, "effective-security-mode-ap", 1);
+	dt_prop_u32(&w, "effective-security-mode-sep", 1);
 	dt_prop_u32(&w, "secure-boot", 1);
 	/*
 	 * The digest the boot chain uses and the security domain it is fused for, as iBoot reports them for the iPhone

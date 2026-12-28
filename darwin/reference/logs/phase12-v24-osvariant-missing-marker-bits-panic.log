@@ -1,0 +1,1014 @@
++--------------------------------------------------+
+|  HakiOS                                          |
++--------------------------------------------------+
+  Open XNU boot environment
+
+XNULOADER v3  |  UEFI recovery
+CurrentEL=1 MIDR=51df805e MMFR0=101122 CNTFRQ=19200000 image=c387f000
+display 1080 x 2400 at 9c000000
+platform surya
+device Xiaomi POCO X3 NFC
+watchdog: status ret=ffffffffffffffff ctl=0 since_pet=0; set_time=ffffffffffffffff enable=ffffffffffffffff pet=ffffffffffffffff
+payload entry 'loader.efi' size 19200
+payload entry 'kernel' size 13abc50
+payload entry 'resident' size 400000
+payload entry 'cmdline' size 166
+kernel va fffffff007004000..fffffff00893fc50 entry fffffff0075a64a8
+largest free block f4000000 size 108000000
+phys window f4000000 size 108000000, claim status 0
+low DMA memory bb87f000
+resident image from the payload: 400000 bytes
+kernel loaded at pa f7004000..f8940000
+pac: the kernel has no __DATA,__pac_keys section: no keys, nothing to sign
+resident ramdisk at pa fc000000 size 400000
+ufs: firmware table 0: 76b6bdfa-2acd-4462-9e3f-cb58c969d937 at ca386fd0
+ufs: firmware table 1: fc1bcdb0-7d31-49aa-936a-a460d9dd083 at c9d84598
+ufs: firmware table 2: ee4e5898-3914-4259-9d6e-dc7bd7943cf at c9d84718
+ufs: firmware table 3: 5ad34ba-6f02-4214-952e-4da0398e2bb9 at ca36c180
+ufs: firmware table 4: 7739f24c-93d7-11d4-9a3a-090273fc14d at c9d80018
+ufs: firmware table 5: 4c19049f-4137-4dd3-9c10-8b97a83ffdfa at ca36cb28
+ufs: firmware table 6: 49152e77-1ada-4764-b7a2-7afefed95e8b at ca36db78
+ufs: firmware table 7: 8868e871-e4f1-11d3-bc22-080c73c8881 at c7210018
+ufs: firmware table 8: eb9d2d31-2d88-11d3-9a16-090273fc14d at c71b0000
+ufs: firmware table 9: f2fd1544-9794-4a2c-992e-e5bbcf20e394 at c7190000
+ufs: unit 0: path 1.4[c145088609be55438bc130d64ff8e63a]
+ufs: unit 1: path 1.4[77d4908da339384aab9e586ff69ed051]
+ufs: unit 2: path 1.4[6858f8edec87774f9cda5f10df2fe601]
+ufs: unit 3: path 1.4[2490e61aeb8af84dbc980032dbdf5024]
+ufs: unit 4: path 1.4[85193fd307f1854abe3868dc7ad32cea]
+ufs: unit 5: path 1.4[5fd0a14b8e083f48a97eb19b9ccf59b0]
+ufs: darwin (LBA 24877052..30119930 of unit 0): its blocks from 2042368 on may be written this run
+ufs: block service: 76 partitions and 6 units, page c47ea000, buffer c3aa6000 of 4096 KB
+return slot patched at f75a77f0, checkpoint 0
+identity: serial number F90UQCRMDD, ECID d89846b7bdcb1 (a random one: another device at every boot; identity= keeps one, tools/identity.py)
+cores for the kernel, in the order it takes them: 700 600 500 400 300 200 100
+device tree fc400000 len 4b60, boot_args fc410000, top fc414000
+cmdline: debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 bootcpu=7 vtimer_intid=19 panel_autorefresh=1 gpu=0 metal=0 wifi=0 adsp=0 sound=0 cam=0 touchscreen=0 buttons=0 battery=0 launchd_unsecure_cache=1 loader_return_after=600 bt=0 ufs=2 ufs_write=1 cpus=1 root_darwin=1 -v systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0 rd=md0
+the kernel will run on core 700 (this is core 0)
+jumping to f75a64a8
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+core 700: the firmware answers 0 to the request to start it
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+2 s: the kernel has logged 5967 bytes, heartbeat 1, crumb 56; the last of it:
+eboot: 25
+libignition: 1:      preboot: failed to get preboot device: 25
+libignition: 1:      preboot: ignition failed: 25
+libignition: 1: ignition boot failed: 25
+dyld[1]: ignite() returned 25
+dyld[1]: result from check_np(): -1, errno 12
+
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+4 s: the kernel has logged 6193 bytes, heartbeat 1, crumb 56; the last of it:
+ -1, errno 12
+tl: h at 212287117 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+dyld[1]: dyld cache mapped system-wide: customer, auth GOTs: unmapped
+tl: h at 213288372 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 4096 bytes written to logdump (0), flushed (0), read back the same (0)
+6 s: the kernel has logged 6991 bytes, heartbeat 1, crumb 56; the last of it:
+hakios:   frame 5: 25a9a0884
+hakios:   frame 6: 100336360
+hakios:   frame 7: 10030471c
+hakios:   frame 8: 100771524
+hakios:   frame 9: 0
+exec: launchd.darwin.patched[1] ends by signal 6, reason namespace 7 code 0x1, from 0xfffffff007a86934
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+8 s: the kernel has logged 7147 bytes, heartbeat 1, crumb 56; the last of it:
+n.patched[1] ends by signal 6, reason namespace 7 code 0x1, from 0xfffffff007a86934
+tl: h at 216297208 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 217298429 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+10 s: the kernel has logged 7303 bytes, heartbeat 1, crumb 56; the last of it:
+gpu 0
+tl: h at 217298429 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 218298793 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 219300043 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+12 s: the kernel has logged 7516 bytes, heartbeat 2, crumb 56; the last of it:
+,2995 asked 1497,300 gpu 0
+tl: h at 220300602 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 221317419 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+14 s: the kernel has logged 7672 bytes, heartbeat 2, crumb 56; the last of it:
+only)
+tl: h at 221317419 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 222317802 hottest 315 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 223319021 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+16 s: the kernel has logged 7828 bytes, heartbeat 2, crumb 56; the last of it:
+gpu 0
+tl: h at 223319021 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 224319709 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 225320951 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+18 s: the kernel has logged 7984 bytes, heartbeat 2, crumb 56; the last of it:
+gpu 0
+tl: h at 225320951 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 226322014 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 227323360 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+20 s: the kernel has logged 8140 bytes, heartbeat 2, crumb 56; the last of it:
+gpu 0
+tl: h at 227323360 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 228324190 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 229325440 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+22 s: the kernel has logged 8353 bytes, heartbeat 3, crumb 56; the last of it:
+,2995 asked 1497,300 gpu 0
+tl: h at 230325610 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 231342404 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+24 s: the kernel has logged 8509 bytes, heartbeat 3, crumb 56; the last of it:
+only)
+tl: h at 231342404 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 232343396 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 233344647 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+log: 8192 bytes written to logdump (0), flushed (0), read back the same (0)
+pac: CORE200-PROBEv6 pacib_zero=0 pacib_real=0 pacia_zero=0 (fault lr 1aac2370073e3604)
+ufs: 0 writes into darwin, 0 bytes (the data volume's not read back, flushed 0 times apart); 0 refused
+kernel returned: log at f7e7d140, 72152 bytes
+log: 81920 bytes written to logdump (0), flushed (0), read back the same (0)
+
+== KERNEL LOG ==
+cmdpanel: no pingpong does tear checks: the panel was not left in command mode, nothing done
+GenericARMPE: all 1 processors are running (R): the scheduler is told
+adreno: gcc is at 0x100000
+adreno: dispcc is at 0xaf00000
+adreno: intf1 is at 0xae6b000
+MiniIOSurface: scanout: 4 pieces of 5904 KB below 4 GB put aside for the window server's 828x1792 frames, the first at 0xfdf94000
+board: surya (Xiaomi POCO X3 NFC, sm7150): cpufreq-epss buttons-pmic display-scan battery-pm6150 gpu-a618
+rtc: the PM6150's RTC (slave 0, registers 0x6000, channel 2, type 0x7) reads 97699385 s; the calendar reads 1797452635, 1699753250 s more: hw.rtc_seconds
+backlight: board surya, backend none, level 600
+thermal: surya: trip 70.0 C, clear 62.0 C, critical 95.0 C; the groups at rows 6 0, floors 3 0 (thermal=1: looking only)
+tl: h at 210283732 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 30.5 C (thermal=1: looking only)
+lowdma: 10240 KB at 0xc2e7c000 (120820 KB left)
+MiniIOMobileFramebuffer: flipping: buffer 1 from the loader's memory below 4 GB at 0xc2e7c000
+MiniIOMobileFramebuffer: flipping: the pipe as the firmware left it: size 0x9600438 xy 0 stride 4320, pixel extension 0 0 0x9600438, scaler 0
+MiniIOMobileFramebuffer: flipping: 2 frames of 10240 KB at 0x9c000000 0xc2e7c000 0, shown through the pipe at 0xae05000 (its flush bit 0 in the control path at 0xae02000)
+MiniIOMobileFramebuffer: flipping: the interface's interrupt status 0xa00 before the first flip
+MiniFairPlay: the service is up
+hakios: user exception esr=0x92000047 far=0x1000048a0 pc=0x100001c84 lr=0x100002d18 sp=0x16fdffe60 ia key zero
+hakios: user exception esr=0x92000047 far=0x16fdfbda0 pc=0x100001d04 lr=0x1000016a8 sp=0x16fdfbdb0 ia key zero
+
+=== stage0switch v19: ramfs /private/var + pre-populated /var tree ===
+stage0switch_v24: mounted /dev/ufs_darwin on /flash (RO)
+stage0switch_v24: mounted devfs on /flash/dev
+stage0switch_v24: mounted ramfs on /flash/private/var (RW)
+stage0switch_v24: var tree built: 64 dirs made, 0 failed
+stage0switch_v24: wrote 2 migration plist(s), LastSystemVersion=24B119
+stage0switch_v24: copied /launchd.darwin.patched to /flash/private/var/launchd.darwin.patched
+stage0switch_v24: kern.osvariant_status=0xf3 -> rc=0 (ok)
+stage0switch_v24: chroot OK, execve(/private/var/launchd.darwin.patched) as /sbin/launchd ...
+hakios: user exception esr=0x82000007 far=0x10076fbcc pc=0x10076fbcc lr=0x0 sp=0x16fb13da0 ia key zero
+hakios: user exception esr=0x82000007 far=0x10077a0c4 pc=0x10077a0c4 lr=0x100771a64 sp=0x16fb136f0 ia key zero
+hakios: user exception esr=0x92000006 far=0x10080c318 pc=0x10076f634 lr=0x10076f624 sp=0x16fb13620 ia key zero
+hakios: user exception esr=0x82000007 far=0x100776670 pc=0x100776670 lr=0x10076fcd0 sp=0x16fb13730 ia key zero
+hakios: user exception esr=0x92000007 far=0x10085c004 pc=0x10077674c lr=0x10076ffb4 sp=0x16fb13730 ia key zero
+hakios: user exception esr=0x92000007 far=0x100824000 pc=0x10076ffe8 lr=0x10076ffb4 sp=0x16fb13730 ia key zero
+hakios: user exception esr=0x9200004f far=0x100824000 pc=0x100770028 lr=0x10076ffb4 sp=0x16fb13730 ia key zero
+hakios: user exception esr=0x92000007 far=0x100828008 pc=0x10076ffe8 lr=0x10076ffb4 sp=0x16fb13730 ia key zero
+hakios: user exception esr=0x9200004f far=0x100828008 pc=0x100770028 lr=0x10076ffb4 sp=0x16fb13730 ia key zero
+hakios: user exception esr=0x92000007 far=0x10082c020 pc=0x10076ffe8 lr=0x10076ffb4 sp=0x16fb13730 ia key zero
+hakios: user exception esr=0x9200004f far=0x10082c020 pc=0x100770028 lr=0x10076ffb4 sp=0x16fb13730 ia key zero
+hakios: user exception esr=0x92000007 far=0x100830010 pc=0x10076ffe8 lr=0x10076ffb4 sp=0x16fb13730 ia key zero
+hakios: user exception esr=0x9200004f far=0x100830010 pc=0x100770028 lr=0x10076ffb4 sp=0x16fb13730 ia key zero
+hakios: user exception esr=0x92000007 far=0x100834010 pc=0x10076ffe8 lr=0x10076ffb4 sp=0x16fb13730 ia key zero
+Darwin Ignition Sequence Version 1.0.0: Tue Oct 13 20:59:49 PDT 2026; root:libignition-64~29988/libignition_core/RELEASE_ARM64E
+libignition: 1: arguments           :
+libignition: 1:   ignition level    : 0x5
+libignition: 1:   force dylib root  : 0x0
+libignition: 1:   halt after stage  : n/a
+libignition: 1: ignition blob not available
+libignition: 1: configuration         :
+libignition: 1:   program             : launchd.darwin.patched
+libignition: 1:   os environment      : n/a
+libignition: 1:   rd                  : n/a
+libignition: 1:   arp0                : n/a
+libignition: 1:   rp                  : n/a
+libignition: 1:   pivot src           : n/a
+libignition: 1:   root ramdisk        : 0x0
+libignition: 1:   restore             : 0x0
+libignition: 1:   root device info    : 0x0
+libignition: 1:   can haz debugger    : 0x1
+libignition: 1:   rootfs mount flags  : 0x4001001
+libignition: 1:   ecid                : 0x0
+libignition: 1:   hardware target     : n104ap
+libignition: 1:   initproc            : 0x1
+libignition: 1:   single user         : 0x0
+libignition: 1:   userspace reboot    : 0x0
+libignition: 1:   secure boot level   : 0x0
+libignition: 1:   os version          : n/a
+libignition: 1: parameters          :
+libignition: 1:   version           : 0x1
+libignition: 1:   argc              : 0x1
+libignition: 1:   log fd            : 0xffffffffffffffff
+libignition: 1:   platform          : 0x2
+libignition: 1: boot spec           :
+tl: h at 211285995 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+libignition: 1:   name              : local
+libignition: 1:   stage count       : 0x7
+libignition: 1:        hello: commence primary ignition
+libignition: 1:        hello: hello from launchd.darwin.patched.1
+libignition: 1:      preboot: mounting preboot
+libignition: 1: failed to lookup preboot: 25
+libignition: 1:      preboot: failed to get preboot device: 25
+libignition: 1:      preboot: ignition failed: 25
+libignition: 1: ignition boot failed: 25
+dyld[1]: ignite() returned 25
+dyld[1]: result from check_np(): -1, errno 12
+tl: h at 212287117 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+dyld[1]: dyld cache mapped system-wide: customer, auth GOTs: unmapped
+tl: h at 213288372 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 214288568 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 215296957 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+exec: abort by launchd.darwin.patched[1], namespace 7 code 0x1: os_variant had unexpected status
+hakios: crash launchd.darwin.p[1] signal 6 pc 25a9bbf44 lr 25a9de71c sp 16fb13460 far 0 esr 56000080 slide 1ddc0000
+hakios:   x0 7 x1 1 x2 0 x3 0 x8 20 x16 209
+hakios:   frame 0: 25a9de6b4
+hakios:   frame 1: 100348cc8
+hakios:   frame 2: 100348af4
+hakios:   frame 3: 100348a94
+hakios:   frame 4: 25a9a5364
+hakios:   frame 5: 25a9a0884
+hakios:   frame 6: 100336360
+hakios:   frame 7: 10030471c
+hakios:   frame 8: 100771524
+hakios:   frame 9: 0
+exec: launchd.darwin.patched[1] ends by signal 6, reason namespace 7 code 0x1, from 0xfffffff007a86934
+tl: h at 216297208 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 217298429 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 218298793 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 219300043 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 220300602 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 221317419 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 222317802 hottest 315 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 223319021 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 224319709 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 225320951 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 226322014 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 227323360 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 228324190 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 229325440 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 230325610 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 231342404 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 232343396 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 233344647 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 234345708 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 235347054 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 236348300 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 237349549 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 238350899 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 239352154 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 240353405 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 30.5 C (thermal=1: looking only)
+tl: h at 241370024 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 242371274 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 243372525 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 244373748 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 245374995 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 246376242 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 247377581 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 248378829 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 249380077 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 250381296 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 30.8 C (thermal=1: looking only)
+tl: h at 251398119 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 252399370 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 253400613 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 254401866 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 255403105 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 256404331 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 257405581 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 258406832 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 259408052 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 260409293 hottest 305 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 30.5 C (thermal=1: looking only)
+tl: h at 261426120 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 262427345 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 263428581 hottest 308 sensor 24 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 264429828 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 265431041 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 266432293 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 267433548 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 268434790 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 269436040 hottest 308 sensor 24 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 270437285 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 30.8 C (thermal=1: looking only)
+tl: h at 271454211 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 272455464 hottest 308 sensor 24 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 273456713 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 274457918 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 275459167 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 276460419 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 277461666 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 278462914 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 279464157 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 280465381 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 30.8 C (thermal=1: looking only)
+tl: h at 281482187 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 282483430 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 283484679 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 284485931 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 285487190 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 286488438 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 287489690 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 288490938 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 289492159 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 290493398 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 30.8 C (thermal=1: looking only)
+tl: h at 291510050 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 292511289 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 293512500 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 294513751 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 295514980 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 296516231 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 297517482 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 298518706 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 299519959 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 300521215 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 301537780 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 302539029 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 303540280 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 304541520 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 305542768 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 306544014 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 307545261 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 308546503 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 309547724 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 310548972 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 311565230 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 312566459 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 313567709 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 314568963 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 315570218 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 316571467 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 317572723 hottest 305 sensor 16 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 318573970 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 319575211 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 320576454 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 30.8 C (thermal=1: looking only)
+tl: h at 321592875 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 322594121 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 323595335 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 324596586 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 325597836 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 326599061 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 327600321 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 328601557 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 329602814 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 330604072 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 331694435 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 332695685 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 333696937 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 334698291 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 335699545 hottest 308 sensor 16 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 336700804 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 337702053 hottest 311 sensor 24 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 338703305 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 339704560 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 340705806 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 341722255 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 342723510 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 343724748 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 344725990 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 345727233 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 346728453 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 347729702 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 348730949 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 349732194 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 350733445 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 351749879 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 352751131 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 353752356 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 354753605 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 355754858 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 356756090 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 357757352 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 358758605 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 359759852 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 360761111 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 361777661 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 362778902 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 363780127 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 364781384 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 365782634 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 366783858 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 367785119 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 368786385 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 369787637 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 370788896 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 371805407 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 372806667 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 373829590 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 374830927 hottest 308 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 375892252 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 376893509 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 377894776 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 378896032 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 380056358 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 381057608 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+thermal: hottest sensor 31.1 C (thermal=1: looking only)
+tl: h at 382190193 hottest 311 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 383196124 hottest 315 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+tl: h at 384197347 hottest 315 sensor 19 limit 2995,2995 asked 1497,300 gpu 0
+
+== PANIC:  initproc exited -- exit reason namespace 7 subcode 0x1 description: os_variant had unexpected status ==
+
+--- kept lines (dtouch, hakios26, exec) ---
+dyld[1]: ignite() returned 25
+dyld[1]: result from check_np(): -1, errno 12
+dyld[1]: dyld cache mapped system-wide: customer, auth GOTs: unmapped
+exec: abort by launchd.darwin.patched[1], namespace 7 code 0x1: os_variant had unexpected status
+hakios: crash launchd.darwin.p[1] signal 6 pc 25a9bbf44 lr 25a9de71c sp 16fb13460 far 0 esr 56000080 slide 1ddc0000
+hakios:   x0 7 x1 1 x2 0 x3 0 x8 20 x16 209
+hakios:   frame 0: 25a9de6b4
+hakios:   frame 1: 100348cc8
+hakios:   frame 2: 100348af4
+hakios:   frame 3: 100348a94
+hakios:   frame 4: 25a9a5364
+hakios:   frame 5: 25a9a0884
+hakios:   frame 6: 100336360
+hakios:   frame 7: 10030471c
+hakios:   frame 8: 100771524
+hakios:   frame 9: 0
+exec: launchd.darwin.patched[1] ends by signal 6, reason namespace 7 code 0x1, from 0xfffffff007a86934
+
+--- kernel message buffer ---
+[  209.857181]:  vm_cache_geometry_colors: 4
+[  209.857199]: do_cacheid() - 131072 bytes Unknown cache (I:65536 D:65536 (separate)), 16-way assoc, 64 bytes/line
+[  209.857231]: [processor_init] processor 0 belongs to processor set 0 of type 1
+[  209.858937]: kprintf initialized
+[  209.859395]: initialize_screen: b=9C000000, w=00000438, h=00000960, r=000010E0, d=00000000
+[  209.859500]: pe_arm_init_interrupts: args: 0xfffffff007e06fa0
+[  209.859527]: pe_arm_map_interrupt_controller: soc_phys:  0x400000
+[  209.859553]: pe_arm_map_interrupt_controller: failed to find the interrupt-controller.
+[  209.859588]: pe_arm_init_debug: failed to find cpu-debug-interface
+[  209.859712]: gic: v3, distributor 0xfffffff148c64000, cpu 0's redistributor 0xfffffff148d54000, virtual timer on PPI 19
+[  209.859782]: Darwin Kernel Version 12377.121.6: Wed Dec 16 20:23:55 UTC 2026; jimmy:xnu-12377-hakios/BUILD/obj/DEVELOPMENT_ARM64_BCM2837
+[  209.859823]: scale_setup: max_mem_actual 0x107f00000 sane_size 0xffaaf000 serverperfmode 0 scale 2 base 512 -> task_max 1024 thread_max 5120
+[  209.995852]: pmap_startup() init/release time: 129175 microsec
+[  209.995882]: vm_page_bootstrap: 260763 free pages, 9509 wired pages
+[  210.025132]: VM bootstrap: 60 maps, 256 entries and 64 nodes available
+[  210.025165]: Enable all vm_debug options with boot-arg vm_debug=1
+[  210.025280]: Maximum number of VM swap files: 5
+[  210.025740]: compressor              : 0xfffffff14a450000 - 0xfffffff252398000 (4223M)
+[  210.025776]: bsd_pageable            : 0xfffffff252398000 - 0xfffffff2535e0000 (18M)
+[  210.025803]: zone_meta               : 0xfffffff2535e0000 - 0xfffffff2559fc000 (36M)
+[  210.025827]: ipc_kernel_map          : 0xfffffff2559fc000 - 0xfffffff2579fc000 (32M)
+[  210.025852]: zones                   : 0xfffffff2579fc000 - 0xfffffff8579fc000 (24G)
+[  210.025876]: kmem_data_private_range : 0xfffffff8579fc000 - 0xfffffff958204000 (4104M)
+[  210.025900]: bufferhdr               : 0xfffffff958204000 - 0xfffffff9584e4000 (2944K)
+[  210.025925]: gIOKitPageableFixed     : 0xfffffff9584e4000 - 0xfffffff9b84e4000 (1536M)
+[  210.025949]: mb                      : 0xfffffff9b84e4000 - 0xfffffff9be4e4000 (96M)
+[  210.025973]: kmem_data_shared_range  : 0xfffffff9be4e4000 - 0xfffffffabecec000 (4104M)
+[  210.025997]: kmem_io                 : 0xfffffffabecec000 - 0xfffffffafecec000 (1024M)
+[  210.026021]: kmem_ptr_range_0        : 0xfffffffafecec000 - 0xfffffffbff4f8000 (4104M)
+[  210.026045]: ipc_kernel_copy_map     : 0xfffffffbff4f8000 - 0xfffffffbffcf8000 (8M)
+[  210.026079]: vm: "vm_compressor_mode" is 2
+[  210.026195]: zone_init: map VM    0xfffffff2579fc000:0xfffffff33e060000 (3686M, 3686M usable)
+[  210.026260]: zone_init: map RO    0xfffffff33e060000:0xfffffff38ad34000 (1228M, 1228M usable)
+[  210.026314]: zone_init: map GEN0  0xfffffff38ad34000:0xfffffff471398000 (3686M, 3686M usable)
+[  210.026368]: zone_init: map GEN1  0xfffffff471398000:0xfffffff5579fc000 (3686M, 3686M usable)
+[  210.026420]: zone_init: map GEN2  0xfffffff5579fc000:0xfffffff63e064000 (3686M, 3686M usable)
+[  210.026473]: zone_init: map GEN3  0xfffffff63e064000:0xfffffff7246cc000 (3686M, 3686M usable)
+[  210.026545]: zone_init: map DATA  0xfffffff7246cc000:0xfffffff8579fc000 (4915M, 4915M usable)
+[  210.026595]: zone_init: metadata  0xfffffff2535f0000:0xfffffff254df0000 (24M)
+[  210.026618]: zone_init: metabits  0xfffffff254df0000:0xfffffff2559ec000 (11M)
+[  210.026640]: zone_init: extra     0:0 (0B)
+[  210.027508]: Unable to find vm tag  for btlog
+[  210.028308]: VM bootstrap done: 58 maps, 232 entries and 60 nodes left
+[  210.085240]: IOKit IOMD setownership ENABLED
+[  210.085286]: ATM subsystem is initialized
+[  210.088136]: standard timeslicing quantum is 10000 us
+[  210.088158]: standard background quantum is 2500 us
+[  210.088201]: Scheduler: Default of edge
+[  210.088223]: Setting scheduler priority decay band limit 18
+[  210.088565]: OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
+[  210.088588]: OSLog stream verification: 0
+[  210.088979]: Log queues configured: slot count: 9, per-slot size: 32768, total size: 294912
+[  210.089053]: Long logs support configured: size: 16384
+[  210.090100]: Firehose configured: 16 chunks, 8 io pages
+[  210.090123]: [trap_telemetry] trap_telemetry_init
+[  210.091130]: BANK subsystem is initialized
+[  210.091375]: mig_table_max_displ = 90 mach_kobj_count = 381
+[  210.092651]: EXT_PANICLOG: Initializing list
+[  210.105046]: suspend_cluster_powerdown_locked>calling sched_update_powered_cores to suspend powerdown
+[  210.105097]: EXT_PANICLOG: Initializing list
+[  210.105122]: kdp_core zlib memory 0x8000
+[  210.105476]: Registered coredump handler for kernel
+[  210.105497]: Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
+[  210.105531]: Initializing serial KDP
+[  210.134579]: iBoot version: iBoot-8422.100.650
+[  210.134740]: iBoot Stage 2 version: 
+[  210.152801]: IONVRAM.cpp:start:1447 - ...
+[  210.153324]: IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
+[  210.153621]: IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
+[  210.154239]: IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, commonPartitionSize - 0x1fd0, systemPartitionOffset - 0xffffffff, systemPartitionSize - 0
+[  210.154985]: IONVRAMCHRPHandler.cpp:unserializeVariables:584 - _commonSize 0x1fd0, _systemSize 0
+[  210.155363]: IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
+[  210.156761]: minicrypto: registered (md5, sha1, sha2, hmac, aes-ecb/cbc/ctr, hmac-drbg prng); no xts/gcm, no RSA; des, 3des and chacha20-poly1305 refused
+[  210.157376]: ulock_initialize>thread_max=5120, ull_hash_buckets=2048
+[  210.157586]: vm: creating swapout thread
+[  210.157786]: vm: creating swapfile creation thread
+[  210.158020]: vm: creating swapfile GC thread
+[  210.159204]: lockdown_mode: lockdown mode in nvram is off
+[  210.159770]: calling mpo_policy_init for vnguard
+[  210.159947]: Security policy loaded: Guarded vnode policy (vnguard)
+[  210.160189]: calling mpo_policy_init for AMFI
+[  210.160336]: Security policy loaded: Apple Mobile File Integrity (stand-in) (AMFI)
+[  210.160636]: calling mpo_policy_init for Sandbox
+[  210.160794]: Security policy loaded: Seatbelt sandbox policy (stand-in) (Sandbox)
+[  210.174286]: No POST boot-arg set.
+[  210.179455]: GenericARMPE: no time given: the calendar starts at 1797452635, this kernel's build
+[  210.180893]: PMRD: PMTraceWorker 0x3fb91b4e73ad3da9
+[  210.182501]: PMRD: power event 7 args 0x3fb91b4bc06382a9 0x0
+[  210.182989]: PMRD: changePowerStateWithTagToPriv(ON_STATE, 10001)
+[  210.183517]: PMRD: PowerChangeOverride (OFF_STATE->ON_STATE, f, 0x2) tag 0x20064
+[  210.183595]: IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+[  210.183949]: IOServicePH::systemPowerChange to 0x30
+[  210.184749]: IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+[  210.185037]: PMRD: tellChangeUp OFF_STATE->ON_STATE
+[  210.185073]: PMRD: PowerChangeDone: OFF_STATE->ON_STATE
+[  210.185085]: PMRD: Force re-evaluating aggressiveness
+[  210.185099]: PMRD: changePowerStateWithTagToPriv(ON_STATE, 30002)
+[  210.185127]: PMRD: adjustPowerState ON_STATE, asap 0, idleSleepEnabled 0, _aotNow 0
+[  210.185149]: PMRD: changePowerStateWithTagToPriv(ON_STATE, 40008)
+[  210.185198]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x2) tag 0x30002
+[  210.185218]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  210.185249]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x2) tag 0x40008
+[  210.185267]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  210.185444]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x2) tag 0x10001
+[  210.185467]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  210.185485]: PMRD: power event 7 args 0x3fb91b4bc0638ca9 0x0
+[  210.185518]: PMRD: PowerChangeOverride (ON_STATE->ON_STATE, f, 0x302) tag 0x50064
+[  210.185567]: PMRD: sysPowerDownHandler message kIOMessageSystemCapabilityChange
+[  210.185582]: PMRD: sysPowerDownHandler cap 0 -> f (flags 0)
+[  210.185605]: PMRD: PowerChangeDone: ON_STATE->ON_STATE
+[  210.193167]: GenericARMPE: platform "N104AP"
+[  210.193653]: cpu_start() cpu: 0
+[  210.193748]: GenericARMCPU: cpu 0 (phys id 0x700) registered
+[  210.194424]: Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the University of California. All rights reserved.
+
+[  210.194910]: bsd_init: calling kauth_init
+[  210.194931]: bsd_init: calling process_name
+[  210.194945]: bsd_init: calling get_bsdthread_info
+[  210.194955]: MAC Framework successfully initialized
+[  210.195880]: bsd_init: calling chgproccnt
+[  210.195894]: bsd_init: calling kmem_suballoc
+[  210.195979]: bsd_init: calling bsd_bufferinit
+[  210.201337]: using 5236 buffer headers and 4666 cluster IO buffer headers
+[  210.201685]: bsd_init: calling IOKitInitializeTime
+[  210.201820]: clock_initialize_calendar system does not have monotonic clock
+[  210.201842]: bsd_init: calling vfsinit
+[  210.203723]: ktriage_register_subsystem_strings: set subsystem 8 strings
+[  210.204251]: bsd_init: calling proc_uuid_policy_init()
+[  210.204303]: bsd_init: calling mbinit
+[  210.204329]: mbinit: done [96 MB total pool size, (64/32) split]
+[  210.204571]: bsd_init: calling knote_init
+[  210.204581]: bsd_init: calling eventhandler_init
+[  210.204591]: bsd_init: calling aio_init
+[  210.204601]: New aio workqueue implementation selected
+[  210.204834]: bsd_init: calling pshm_cache_init
+[  210.204845]: bsd_init: calling psem_cache_init
+[  210.205017]: bsd_init: calling nwk_wq_init
+[  210.205140]: bsd_init: calling dlil_init
+[  210.205193]: SK: netagent is enabled by default for this platform
+[  210.206907]: DLIL: running SUM16 self-tests ... PASSED
+[  210.211785]: dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+[  210.212516]: dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+[  210.212921]: bsd_init: calling socketinit
+[  210.212981]: bsd_init: calling domaininit
+[  210.213860]: igmp_init: initializing
+[  210.214220]: mld_init: initializing
+[  210.214440]: bsd_init: calling skywalk_init
+[  210.214820]: SK[0]: skmem_region_init              seg_size 16384, md_seg_size 16384, drv_buf_seg_size 65536 [eff 65536], usr_buf_seg_size 16384
+[  210.221810]: SK[0]: nx_fsw_prov_init               initializing com.apple.nexus.flowswitch
+[  210.221838]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de3d30 (com.apple.nexus.flowswitch) dom flowswitch
+[  210.221915]: SK[0]: nx_upipe_prov_init             initializing com.apple.nexus.upipe
+[  210.221933]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de53e0 (com.apple.nexus.upipe) dom upipe
+[  210.222002]: SK[0]: nx_kpipe_prov_init             initializing com.apple.nexus.kpipe
+[  210.222018]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de5df8 (com.apple.nexus.kpipe) dom kpipe
+[  210.222086]: SK[0]: nx_netif_prov_init             initializing com.apple.nexus.netif
+[  210.222104]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de47d8 (com.apple.nexus.netif) dom netif
+[  210.222170]: SK[0]: nx_netif_prov_init             initializing com.apple.nexus.netif.compat
+[  210.222186]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff007de48e8 (com.apple.nexus.netif.compat) dom netif
+[  210.222328]: SK[0]: ch_redzone_init                __ch_umd_redzone_cookie: 0x3e44ae1ddd9e411a
+[  210.222922]: SK[0]: netns_init                     initializing global namespaces
+[  210.223116]: SK[0]: netns_init                     initialized netns
+[  210.223165]: SK[0]: protons_init                   initialized protons
+[  210.223181]: SK[0]: flowidns_init                  initialized flow ID namespace
+[  210.223282]: Skywalk: running self-tests
+[  210.223291]: Skywalk: sk_copy64_8 ... PASSED
+[  210.223304]: Skywalk: sk_copy32_8 ... PASSED
+[  210.223316]: Skywalk: sk_copy64_16 ... PASSED
+[  210.223328]: Skywalk: sk_copy32_16 ... PASSED
+[  210.223340]: Skywalk: sk_copy64_20 ... PASSED
+[  210.223353]: Skywalk: sk_copy64_24 ... PASSED
+[  210.223365]: Skywalk: sk_copy64_32 ... PASSED
+[  210.223376]: Skywalk: sk_copy32_32 ... PASSED
+[  210.223388]: Skywalk: sk_copy64_40 ... PASSED
+[  210.223400]: Skywalk: sk_copy64_64x ... PASSED
+[  210.223412]: Skywalk: sk_copy64_32x ... PASSED
+[  210.223425]: Skywalk: sk_copy64_8x ... PASSED
+[  210.223437]: Skywalk: sk_copy64_4x ... PASSED
+[  210.223449]: Skywalk: sk_zero_16 ... PASSED
+[  210.223460]: Skywalk: sk_zero_32 ... PASSED
+[  210.223472]: Skywalk: sk_zero_48 ... PASSED
+[  210.223484]: Skywalk: sk_zero_128 ... PASSED
+[  210.223640]: Skywalk: memcmp mask ... PASSED
+[  210.227951]: bsd_init: calling memorystatus_init
+[  210.228551]: bsd_init: calling sysctl_mib_init
+[  210.228570]: bsd_init: calling bsd_autoconf
+[  210.228578]: bsd_autoconf: calling kminit
+[  210.235700]: bsd_init: calling loopattach
+[  210.235991]: ifclassq instance 0xfffffff471320600 createdigmp_domifattach: called for ifp lo
+[  210.236083]: igmp_domifattach: allocated igmp_ifinfo for ifp lo
+[  210.236097]: mld_domifattach: called for ifp lo0
+[  210.236114]: mld_domifattach: allocated mld_ifinfo for ifp lo0
+[  210.236127]: ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+[  210.236616]: lo0: attached
+[  210.236631]: bsd_init: calling ether_family_init
+[  210.236715]: SK[0]: nxdom_prov_ext_init            initializing com.apple.feth
+[  210.236735]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff7246991a0 (com.apple.feth) dom netif
+[  210.236917]: SK[0]: nxdom_prov_ext_init            initializing com.apple.headless
+[  210.236937]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff72469a860 (com.apple.headless) dom netif
+[  210.238724]: SK[0]: nxdom_prov_ext_init            initializing com.apple.utun
+[  210.238743]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff724699600 (com.apple.utun) dom netif
+[  210.238821]: SK[0]: nxdom_prov_ext_init            initializing com.apple.ipsec
+[  210.238838]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff72469aa20 (com.apple.ipsec) dom netif
+[  210.238953]: SK[0]: nxdom_prov_ext_init            initializing com.apple.redirect
+[  210.238969]: SK[0]: nxdom_prov_add                 nxdom_prov 0xfffffff7246996e0 (com.apple.redirect) dom netif
+[  210.238992]: kctl_test_init ctl_sendsize 262144 ctl_recvsize 2097152kctl_test_register: OK kctlref 0xb000b kctlid b ctl_sendsize 262144 ctl_recvsize 2097152bsd_init: calling net_init_run
+[  210.239114]: skip attaching fsw to lo0 using legacy TX model
+[  210.240219]: Reinit'd ND information for interface lo0
+[  210.240438]: bsd_init: calling inittodr
+[  210.240451]: bsd_init: calling setconf
+[  210.242548]: Added memory device md0/rmd0 (01000000/0E000000) at FFFFFFF00C000000 for 0000000000400000
+[  210.242971]: BSD root: md0, major 1, minor 0
+[  210.243130]: bsd_init: vfs_mountroot
+[  210.243970]: spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x0), isssd is (0)
+[  210.245839]: apfs: device 1,0: requests to it are taken one by one (apfs_cheap=0: put together)
+[  210.246219]: apfs: 1 thread on a request of many pieces (0 helpers)
+[  210.246802]: apfs: volume 0 "image" of container 0 (at 0 MB): 2 files, 4 directories, 171 blocks of 4096 used
+[  210.247357]: resume_cluster_powerdown_locked>calling sched_update_powered_cores to resume powerdown
+[  210.249936]: MiniIOMobileFramebuffer: display 828x1792 on a panel of 1080x2400 (4320 bytes per row)
+[  210.250348]: adreno: gcc is at 0x100000
+[  210.250556]: adreno: dispcc is at 0xaf00000
+[  210.250727]: adreno: intf1 is at 0xae6b000
+[  210.265666]: vm_page_find_contiguous(num=640,low=262143): found 0 pages at 0x3fffffffc000...scanned 2782 pages...  yielded 2 times...  dumped run 0 times... stole 0 pages... stole 0 compressed pages... wired count is 8603
+[  210.266708]: vm_page_find_contiguous: zone_gc called... wired count is 8603
+[  210.267237]: bsd_init: calling VFS_ROOT
+[  210.267326]: bsd_init: calling devfs_kernel_mount
+[  210.269994]: board: surya (Xiaomi POCO X3 NFC, sm7150): cpufreq-epss buttons-pmic display-scan battery-pm6150 gpu-a618
+[  210.271404]: rtc: the PM6150's RTC (slave 0, registers 0x6000, channel 2, type 0x7) reads 97699385 s; the calendar reads 1797452635, 1699753250 s more: hw.rtc_seconds
+[  210.278513]: media: disk0, 21474832384 bytes in blocks of 4096 (MobileGestalt's TotalDiskCapacity)
+[  210.278903]: ufs: 76 partitions of the phone's storage as /dev/ufs_NAME and /dev/rufs_NAME, read only, through the loader's page at c47ea000 and its 4096 KB buffer
+[  210.279793]: ufs: 4 threads serve the requests that do not wait (ufs_workers=0: each in the thread that asks)
+[  210.280217]: ufs: nothing takes writes: this board's file does not say which partition is the port's own (storage { })
+[  210.280662]: ufs: nothing takes writes: darwin is not among the partitions
+[  210.281055]: backlight: board surya, backend none, level 600
+[  210.281411]: thermal: surya: trip 70.0 C, clear 62.0 C, critical 95.0 C; the groups at rows 6 0, floors 3 0 (thermal=1: looking only)
+[  210.282194]: bsd_init: calling siginit
+[  210.282207]: bsd_init: calling bsd_utaskbootstrap
+[  210.283761]: thermal: hottest sensor 30.5 C (thermal=1: looking only)
+[  210.284497]: bsd_init: calling mountroot_post_hook
+[  210.284516]: bsd_init: done
+[  210.284529]: resume_cluster_powerdown_locked>calling sched_update_powered_cores to resume powerdown
+[  210.286290]: vm: initializing swap
+[  210.286407]: vm: starting swapout thread
+[  210.286563]: vm: starting swapfile creation thread
+[  210.286736]: vm: starting swapfile GC thread
+[  210.286883]: VM Swap Subsystem is ON
+[  210.287238]: vm_pageout_iothread_internal: WARN: failed to bind thread to pset type; does the hardware topology match expectations?
+[  210.287856]: Failed to open swap file 2
+[  210.287988]: low swap: failed to create swapfile
+[  210.287998]: low swap: failed to create swapfile
+[  210.288329]: vm_page_find_contiguous(num=640,low=262143): found 0 pages at 0x3fffffffc000...scanned 2782 pages...  yielded 4 times...  dumped run 0 times... stole 0 pages... stole 0 compressed pages... wired count is 8638
+[  210.289414]: vm_page_find_contiguous: zone_gc called... wired count is 8632
+[  210.338656]: No POST boot-arg set.
+[  210.338978]: bsd_init: bsd_do_post - done
+[  210.339968]: load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
+[  210.343781]: load_init_program: attempting to load /sbin/launchd
+[  210.356339]: MiniIOMobileFramebuffer: panel scan: a refresh every 16663 us, read out in 8100 us (3375 ns a line): frames go to the panel between its readouts, the window server's refresh is the panel's
+[  210.384651]: spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x0), isssd is (0)
+[  210.408153]: apfs: device 2,16: requests to it are taken one by one (apfs_cheap=0: put together)
+[  210.425184]: apfs: volume 0 "System" of container 0 (at 0 MB): 228730 files, 39229 directories, 1951420 blocks of 4096 used
+[  210.562918]: chroot: proc launchd[1] calls chroot(2) without entitlement
+[  210.616978]: apfs: pagein asks for 32768 bytes at a time (page size 16384)
+[  210.650573]: systrace: launchd.darwin.p[1] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  210.674576]: systrace: launchd.darwin.p[1] crossarch_trap(0x0, 0x0, 0x0, 0x0) = 45
+[  210.691125]: shared_region: 0x3fb91b4ada1dbb29 [1(launchd.darwin.p)] check_np(0x16fb13918) vm_shared_region_start_address() returned 0x1
+[  210.706116]: systrace: launchd.darwin.p[1] shared_region_check_np(0x16fb13918, 0x400, 0x16fb137f8, 0x41689) = 12
+[  210.741169]: systrace: launchd.darwin.p[1] crossarch_trap(0x0, 0x400, 0x16fb137f8, 0x41689) = 45
+[  210.757408]: minisandbox: request 2 (first seen from launchd.darwin.p[1]): allowed
+[  210.856559]: systrace: launchd.darwin.p[1] sysctl(0x16fb11ca0, 0x2, 0x16fb11c68, 0x16fb11c60) mib 0 3 = 2
+[  210.886935]: systrace: launchd.darwin.p[1] sysctl(0x16fb11c68, 0x2, 0x16fb121e0, 0x16fb121d8) mib 6 143 = 22
+[  210.902289]: systrace: launchd.darwin.p[1] fsctl(0x100811a69, 0x40084a6a, 0x16fb122e8, 0x0) "/" = 25
+[  211.356551]: systrace: launchd.darwin.p[1] fsctl(0x100811a69, 0xc1044a50, 0x16fb119cc, 0x0) "/" = 25
+[  211.447124]: systrace: launchd.darwin.p[1] open(0x100810a2d, 0x0, 0x0, 0x0) "/System/Library/Caches/com.apple.dyld/" = 2
+[  211.461537]: systrace: launchd.darwin.p[1] open(0x16fb12be8, 0x0, 0x0, 0x0) "/System/Volumes/Preboot/Cryptexes/OS//System/Library/Caches/com.apple.dyld/" = 2
+[  211.489789]: systrace: launchd.darwin.p[1] open(0x16fb12be8, 0x0, 0x0, 0x0) "/private/preboot/Cryptexes/OS//System/Library/Caches/com.apple.dyld/" = 2
+[  211.519579]: shared_region: 0x3fb91b4ada1dbb29 [1(launchd.darwin.p)] check_np(0x16fb12f98) vm_shared_region_start_address() returned 0x1
+[  211.534450]: systrace: launchd.darwin.p[1] shared_region_check_np(0x16fb12f98, 0x2, 0x16fb12f50, 0x0) = 12
+[  211.565144]: systrace: launchd.darwin.p[1] fstatat64(0x0, 0x16fb034f0, 0x16fb03360, 0x0) "dyld_shared_cache_arm64e_x1.development" = 2
+[  211.580214]: systrace: launchd.darwin.p[1] openat(0x0, 0x16fb033f0, 0x0, 0x0) "dyld_shared_cache_arm64e_x1" = 2
+[  211.594886]: systrace: launchd.darwin.p[1] fstatat64(0x0, 0x16fb034f0, 0x16fb03360, 0x0) "dyld_shared_cache_arm64e.development" = 2
+[  213.352561]: systrace: launchd.darwin.p[1] stat64(0x302f69270, 0x16fb0f010, 0x16fb129d8, 0x40002) "/usr/lib/system/libdispatch.dylib" = 2
+[  213.751243]: launchd.darwin.p[1] triggered unnest of range 0x1fde00000->0x1ffe00000 of DYLD shared region in VM map 0x3fb91b49a6e38e79. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  213.782105]: launchd.darwin.p[1] triggered unnest of range 0x1ffe00000->0x206e00000 of DYLD shared region in VM map 0x3fb91b49a6e38e79. While not abnormal for debuggers, this increases system memory footprint almost permanently (until the shared region is re-slid).
+[  214.416172]: systrace: launchd.darwin.p[1] shm_open(0x25a9e9b4e, 0x0, 0x0, 0x16fb11930) = 2
+[  214.440557]: systrace: launchd.darwin.p[1] ioctl(0x2, 0x4004667a, 0x16fb1185c, 0x16fb11930) = 9
+[  214.460684]: systrace: launchd.darwin.p[1] ioctl(0x2, 0x40487413, 0x16fb11860, 0x16fb11930) = 9
+[  214.512054]: systrace: launchd.darwin.p[1] sysctl(0x16fb110e8, 0x2, 0x16fb11188, 0x16fb11180) mib 2 490 = 2
+[  214.559372]: systrace: launchd.darwin.p[1] objc_bp_assist_cfg_np(0x1a5dc0800, 0x80080018001c1050, 0x1, 0x16fb11180) = 5
+[  215.147691]: a64emu: pid 1: BRAA* (0xd71f0a11) at 0x100349e84, 1 so far
+[  215.166130]: a64emu: pid 1: BRAA* (0xd71f0a11) at 0x10034a834, 2 so far
+[  215.208775]: systrace: launchd.darwin.p[1] connect(0x0, 0x16fb10f06, 0x6a, 0x0) = 2
+[  215.228198]: a64emu: pid 1: BRAA* (0xd71f0a11) at 0x10034a834, 3 so far
+[  215.250310]: a64emu: pid 1: RETAA/RETAB (0xd65f0fff) at 0x100347db0, 1 so far
+[  215.265819]: a64emu: pid 1: PAC/AUT (0xdac123f0) at 0x1003045dc, 1 so far
+[  215.281304]: systrace: launchd.darwin.p[1] ioctl(0x1, 0x4004667a, 0x16fb1355c, 0x0) = 9
+[  215.297049]: systrace: launchd.darwin.p[1] ioctl(0x1, 0x40487413, 0x16fb13560, 0x0) = 9
+[  215.313602]: a64emu: pid 1: RETAA/RETAB (0xd65f0fff) at 0x100309e54, 2 so far
+[  215.329988]: a64emu: pid 1: RETAA/RETAB (0xd65f0fff) at 0x100302bd4, 3 so far
+[  215.349333]: systrace: launchd.darwin.p[1] sysctl(0x16fb133e8, 0x2, 0x16fb13480, 0x16fb13478) mib 1 178 = 12
+[  215.386234]: pid 1 exited -- exit reason namespace 7 subcode 0x1, description os_variant had unexpected status
+[  215.402600]: coredump (launchd.darwin.p, pid 1): writing core to /private/var/cores/launchd.darwin.p.core
+[  215.418450]: coredump (launchd.darwin.p, pid 1): map size: 420927799296
+[  215.434316]: coredump (launchd.darwin.p, pid 1): mach header size: 15648
+[  215.449739]: coredump (launchd.darwin.p, pid 1): dumping 212 segments
+[  215.521721]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1008d0000->10097c000
+[  215.539226]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 100a7c000->100dac000
+[  215.593188]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 180000000->19ddc0000
+[  215.646125]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 19de80000->19e1c0000
+[  220.300631]: thermal: hottest sensor 31.1 C (thermal=1: looking only)
+[  227.599037]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1a5f28000->1a61c0000
+[  230.325636]: thermal: hottest sensor 31.1 C (thermal=1: looking only)
+[  238.516761]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1adeac000->1ae1c0000
+[  240.353436]: thermal: hottest sensor 30.5 C (thermal=1: looking only)
+[  247.447045]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1b5efc000->1b61c0000
+[  250.381326]: thermal: hottest sensor 30.8 C (thermal=1: looking only)
+[  256.287370]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1bded0000->1be1c0000
+[  260.164223]: memory: free 2861, files 599, programs 572, wired 189 (0 surfaces 0, ramfs 557), compressor 0 (holding 0) MB; available 3460, kills below 368 (the idle) and 163 (anybody)
+[  260.409322]: thermal: hottest sensor 30.5 C (thermal=1: looking only)
+[  265.220743]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1c5ed0000->1c61c0000
+[  270.437317]: thermal: hottest sensor 30.8 C (thermal=1: looking only)
+[  274.116166]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1cdf10000->1ce1c0000
+[  280.465412]: thermal: hottest sensor 30.8 C (thermal=1: looking only)
+[  283.063330]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1d5f2c000->1d61c0000
+[  290.493427]: thermal: hottest sensor 30.8 C (thermal=1: looking only)
+[  291.888926]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1ddefc000->1de1c0000
+[  300.521247]: thermal: hottest sensor 31.1 C (thermal=1: looking only)
+[  300.858118]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1e5f18000->1e61c0000
+[  309.788931]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1edf2c000->1ee1c0000
+[  310.549003]: thermal: hottest sensor 31.1 C (thermal=1: looking only)
+[  318.709098]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1f5ecc000->1f61c0000
+[  320.202266]: memory: free 1175, files 1440, programs 1413, wired 191 (0 surfaces 0, ramfs 1399), compressor 0 (holding 0) MB; available 2616, kills below 368 (the idle) and 163 (anybody)
+[  320.576484]: thermal: hottest sensor 30.8 C (thermal=1: looking only)
+[  330.604102]: thermal: hottest sensor 31.1 C (thermal=1: looking only)
+[  337.446303]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 206c74000->206e00000
+[  337.461655]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 206e00000->208c00000
+[  337.476552]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 208c00000->208d30000
+[  340.705837]: thermal: hottest sensor 31.1 C (thermal=1: looking only)
+[  342.398777]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 20d888000->20f888000
+[  350.733474]: thermal: hottest sensor 31.1 C (thermal=1: looking only)
+[  354.409952]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 21b3f0000->21e1c0000
+[  360.761139]: thermal: hottest sensor 31.1 C (thermal=1: looking only)
+[  363.478424]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 225eb8000->2261c0000
+[  370.788928]: thermal: hottest sensor 31.1 C (thermal=1: looking only)
+[  378.758724]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 22deb8000->22e1c0000
+[  380.239464]: memory: free 29, files 2006, programs 1848, wired 181 (0 surfaces 0, ramfs 2092), compressor 157 (holding 245) MB; available 2035, kills below 368 (the idle) and 163 (anybody)
+[  381.057638]: thermal: hottest sensor 31.1 C (thermal=1: looking only)
+[  382.281560]: ramfs: page allocation failed (1 total): inode 70, offset 2310045696, spare 0xfffffffa6f5fc000, pages 135136/135136
+[  382.297197]: coredump (launchd.darwin.p, pid 1): partially wrote segment 22e1c0000->235e34000, resid 99844096
+[  382.314674]: ramfs: page allocation failed (2 total): inode 70, offset 2409889792, spare 0xfffffffa6f600000, pages 135136/135136
+[  382.330165]: coredump (launchd.darwin.p, pid 1): failed to write segment 235e34000->235e94000: error 28
+[  382.345641]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 235e94000->2361c0000
+[  382.372208]: coredump (launchd.darwin.p, pid 1): failed to write segment 2361c0000->23de10000: error 28
+[  382.389320]: ramfs: page allocation failed (4 total): inode 70, offset 2409889792, spare 0xfffffffa6f608000, pages 135136/135136
+[  382.404855]: coredump (launchd.darwin.p, pid 1): failed to write segment 23de10000->23de34000: error 28
+[  382.420101]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 23de34000->23e1c0000
+[  382.446384]: coredump (launchd.darwin.p, pid 1): failed to write segment 23e1c0000->245ee4000: error 28
+[  382.463660]: coredump (launchd.darwin.p, pid 1): failed to write segment 245ee4000->245f44000: error 28
+[  382.478956]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 245f44000->2461c0000
+[  382.505550]: coredump (launchd.darwin.p, pid 1): failed to write segment 2461c0000->24de90000: error 28
+[  382.522651]: ramfs: page allocation failed (8 total): inode 70, offset 2409889792, spare 0xfffffffa6f618000, pages 135136/135136
+[  382.538232]: coredump (launchd.darwin.p, pid 1): failed to write segment 24de90000->24def8000: error 28
+[  382.553450]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 24def8000->24e1c0000
+[  382.579422]: coredump (launchd.darwin.p, pid 1): failed to write segment 24e1c0000->255eac000: error 28
+[  382.596591]: coredump (launchd.darwin.p, pid 1): failed to write segment 255eac000->255f14000: error 28
+[  382.611779]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 255f14000->2561c0000
+[  382.637762]: coredump (launchd.darwin.p, pid 1): failed to write segment 2561c0000->25de64000: error 28
+[  382.654950]: coredump (launchd.darwin.p, pid 1): failed to write segment 25de64000->25dee4000: error 28
+[  382.669842]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 25dee4000->25e1c0000
+[  382.695615]: coredump (launchd.darwin.p, pid 1): failed to write segment 25e1c0000->265e94000: error 28
+[  382.712100]: coredump (launchd.darwin.p, pid 1): failed to write segment 265e94000->265ed0000: error 28
+[  382.726781]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 265ed0000->2661c0000
+[  382.752369]: coredump (launchd.darwin.p, pid 1): failed to write segment 2661c0000->26de40000: error 28
+[  382.768962]: ramfs: page allocation failed (16 total): inode 70, offset 2409889792, spare 0xfffffffa6f638000, pages 135136/135136
+[  382.784073]: coredump (launchd.darwin.p, pid 1): failed to write segment 26de40000->26de84000: error 28
+[  382.798838]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 26de84000->26e1c0000
+[  382.824330]: coredump (launchd.darwin.p, pid 1): failed to write segment 26e1c0000->275e40000: error 28
+[  382.840870]: coredump (launchd.darwin.p, pid 1): failed to write segment 275e40000->275ea0000: error 28
+[  382.855479]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 275ea0000->2761c0000
+[  382.880874]: coredump (launchd.darwin.p, pid 1): failed to write segment 2761c0000->27deac000: error 28
+[  382.897336]: coredump (launchd.darwin.p, pid 1): failed to write segment 27deac000->27def8000: error 28
+[  382.912148]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 27def8000->27e1c0000
+[  382.937868]: coredump (launchd.darwin.p, pid 1): failed to write segment 27e1c0000->285e00000: error 28
+[  382.956193]: coredump (launchd.darwin.p, pid 1): failed to write segment 285e00000->285e90000: error 28
+[  382.973098]: coredump (launchd.darwin.p, pid 1): failed to write segment 285e90000->285ee0000: error 28
+[  382.989841]: coredump (launchd.darwin.p, pid 1): failed to write segment 285ee0000->285ee4000: error 28
+[  383.008255]: coredump (launchd.darwin.p, pid 1): failed to write segment 285ee4000->287834000: error 28
+[  383.034249]: coredump (launchd.darwin.p, pid 1): failed to write segment 287834000->28d3f0000: error 28
+[  383.049161]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 28d3f0000->28d400000
+[  383.063807]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 28d400000->28f544000
+[  383.082055]: coredump (launchd.darwin.p, pid 1): failed to write segment 28f544000->291000000: error 28
+[  383.114988]: coredump (launchd.darwin.p, pid 1): partially wrote segment 291000000->291200000, resid 1851392
+[  383.140900]: coredump (launchd.darwin.p, pid 1): partially wrote segment 291200000->293600000, resid 37650432
+[  383.166007]: coredump (launchd.darwin.p, pid 1): partially wrote segment 293600000->293748000, resid 1212416
+[  383.181177]: coredump (launchd.darwin.p, pid 1): failed to write segment 293748000->29374c000: error 28
+[  383.196488]: ramfs: page allocation failed (32 total): inode 70, offset 2451079168, spare 0xfffffffa6f678000, pages 135136/135136
+[  383.211550]: coredump (launchd.darwin.p, pid 1): failed to write segment 29374c000->293800000: error 28
+[  383.230379]: coredump (launchd.darwin.p, pid 1): failed to write segment 293800000->29542c000: error 28
+[  383.245464]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 29542c000->29742c000
+[  383.263478]: coredump (launchd.darwin.p, pid 1): failed to write segment 29742c000->297434000: error 28
+[  383.280957]: coredump (launchd.darwin.p, pid 1): failed to write segment 297434000->297438000: error 28
+[  383.297743]: coredump (launchd.darwin.p, pid 1): failed to write segment 297438000->2977b4000: error 28
+[  383.313848]: coredump (launchd.darwin.p, pid 1): failed to write segment 2977b4000->2977b8000: error 28
+[  383.328980]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2977b8000->29e1c0000
+[  383.354874]: coredump (launchd.darwin.p, pid 1): failed to write segment 29e1c0000->2a5df8000: error 28
+[  383.372156]: coredump (launchd.darwin.p, pid 1): failed to write segment 2a5df8000->2a5e3c000: error 28
+[  383.387402]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2a5e3c000->2a61c0000
+[  383.413381]: coredump (launchd.darwin.p, pid 1): failed to write segment 2a61c0000->2ade98000: error 28
+[  383.430541]: coredump (launchd.darwin.p, pid 1): failed to write segment 2ade98000->2adee4000: error 28
+[  383.445785]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2adee4000->2ae1c0000
+[  383.471638]: coredump (launchd.darwin.p, pid 1): failed to write segment 2ae1c0000->2b5e3c000: error 28
+[  383.488595]: coredump (launchd.darwin.p, pid 1): failed to write segment 2b5e3c000->2b5e68000: error 28
+[  383.503604]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2b5e68000->2b61c0000
+[  383.529590]: coredump (launchd.darwin.p, pid 1): failed to write segment 2b61c0000->2bde7c000: error 28
+[  383.546355]: coredump (launchd.darwin.p, pid 1): failed to write segment 2bde7c000->2bdec0000: error 28
+[  383.561424]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2bdec0000->2be1c0000
+[  383.587036]: coredump (launchd.darwin.p, pid 1): failed to write segment 2be1c0000->2c5e10000: error 28
+[  383.603694]: coredump (launchd.darwin.p, pid 1): failed to write segment 2c5e10000->2c5e3c000: error 28
+[  383.618229]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2c5e3c000->2c61c0000
+[  383.643586]: coredump (launchd.darwin.p, pid 1): failed to write segment 2c61c0000->2cde5c000: error 28
+[  383.659730]: coredump (launchd.darwin.p, pid 1): failed to write segment 2cde5c000->2cdea4000: error 28
+[  383.674096]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2cdea4000->2ce1c0000
+[  383.699084]: coredump (launchd.darwin.p, pid 1): failed to write segment 2ce1c0000->2d5e7c000: error 28
+[  383.714940]: coredump (launchd.darwin.p, pid 1): failed to write segment 2d5e7c000->2d5ec4000: error 28
+[  383.728856]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2d5ec4000->2d61c0000
+[  383.753581]: coredump (launchd.darwin.p, pid 1): failed to write segment 2d61c0000->2dde5c000: error 28
+[  383.768993]: coredump (launchd.darwin.p, pid 1): failed to write segment 2dde5c000->2dde9c000: error 28
+[  383.782423]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2dde9c000->2de1c0000
+[  383.807071]: coredump (launchd.darwin.p, pid 1): failed to write segment 2de1c0000->2e5e88000: error 28
+[  383.822055]: coredump (launchd.darwin.p, pid 1): failed to write segment 2e5e88000->2e5ec0000: error 28
+[  383.834967]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2e5ec0000->2e61c0000
+[  383.858940]: coredump (launchd.darwin.p, pid 1): failed to write segment 2e61c0000->2edddc000: error 28
+[  383.873563]: coredump (launchd.darwin.p, pid 1): failed to write segment 2edddc000->2ede00000: error 28
+[  383.888304]: coredump (launchd.darwin.p, pid 1): failed to write segment 2ede00000->2ede24000: error 28
+[  383.902922]: coredump (launchd.darwin.p, pid 1): failed to write segment 2ede24000->2ede28000: error 28
+[  383.920570]: coredump (launchd.darwin.p, pid 1): failed to write segment 2ede28000->2f0328000: error 28
+[  383.941618]: coredump (launchd.darwin.p, pid 1): failed to write segment 2f0328000->2f4090000: error 28
+[  383.954076]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2f4090000->2f4200000
+[  383.966338]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2f4200000->2f6138000
+[  383.983168]: coredump (launchd.darwin.p, pid 1): failed to write segment 2f6138000->2f8c00000: error 28
+[  384.004635]: coredump (launchd.darwin.p, pid 1): partially wrote segment 2f8c00000->2f8d2c000, resid 1130496
+[  384.018724]: ramfs: page allocation failed (64 total): inode 70, offset 2452324352, spare 0xfffffffa6f5fc000, pages 135136/135136
+[  384.031140]: coredump (launchd.darwin.p, pid 1): failed to write segment 2f8d30000->2f8e00000: error 28
+[  384.046560]: coredump (launchd.darwin.p, pid 1): failed to write segment 2f8e00000->2f9e00000: error 28
+[  384.060906]: coredump (launchd.darwin.p, pid 1): failed to write segment 2f9e00000->2f9f84000: error 28
+[  384.073421]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2f9f84000->2fa000000
+[  384.085502]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 2fa000000->2fbf84000
+[  384.099230]: coredump (launchd.darwin.p, pid 1): failed to write segment 2fbf84000->2fbf8c000: error 28
+[  384.112121]: coredump (launchd.darwin.p, pid 1): failed to write segment 2fbf8c000->2fbf90000: error 28
+[  384.124857]: coredump (launchd.darwin.p, pid 1): failed to write segment 2fbf90000->2fbf98000: error 28
+[  384.138564]: coredump (launchd.darwin.p, pid 1): failed to write segment 2fbf98000->2fbf9c000: error 28
+[  384.215262]: coredump (launchd.darwin.p, pid 1): failed to write segment 2fbf9c000->325708000: error 28
+[  384.227404]: coredump (launchd.darwin.p, pid 1): failed to write segment 325708000->32570c000: error 28
+[  384.239105]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 32570c000->340000000
+[  384.250769]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment fc0000000->1000000000
+[  384.262420]: coredump (launchd.darwin.p, pid 1): eliding unreadable segment 1000000000->7000000000
+[  384.273974]: coredump (launchd.darwin.p, pid 1): ending segment dump, kret=1
+[  384.285359]: coredump (launchd.darwin.p, pid 1): max file offset: 2452324352
+[  384.296694]: coredump (launchd.darwin.p, pid 1): dumping 1 notes
+[  384.307932]: coredump (launchd.darwin.p, pid 1): failed to write LC_NOTE addrable bits: error 28
+[  384.319420]: coredump (launchd.darwin.p, pid 1): core dump failed: error 14
+
+[  384.341388]: Failed to generate core file for pid: 1: error 14, took 168.939 seconds
+
+--- panic buffer ---
+panic(cpu 0 caller 0xfffffff007a6720c):  initproc exited -- exit reason namespace 7 subcode 0x1 description: os_variant had unexpected status
+Debugger message: panic
+Device: N104AP
+Hardware Model: iPhone12,1
+ECID: 000D89846B7BDCB1
+Boot args: debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 debug=0x8 lowdma=0xbb87f000 lowdma_mb=128 ufs_shared_pa=0x00000000c47ea000 bootcpu=7 vtimer_intid=19 panel_autorefresh=1 gpu=0 metal=0 wifi=0 adsp=0 sound=0 cam=0 touchscreen=0 buttons=0 battery=0 launchd_unsecure_cache=1 loader_return_after=600 bt=0 ufs=2 ufs_write=1 cpus=1 root_darwin=1 -v systrace=1 cpufreq=0 ddr=0 haptic=0 sensors=0 backlight=0 rd=md0
+Memory ID: 0x0
+OS release type: Not set yet
+OS version: Not set yet
+Kernel version: Darwin Kernel Version 12377.121.6: Wed Dec 16 20:23:55 UTC 2026; jimmy:xnu-12377-hakios/BUILD/obj/DEVELOPMENT_ARM64_BCM2837
+Kernel UUID: 2ED7D77C-0F83-34A7-BE86-61E9A8FBC022
+Boot session UUID: D9E74DCE-0BE6-4FC3-80FC-D7BA563A50AB
+iBoot version: iBoot-8422.100.650
+iBoot Stage 2 version: 
+secure boot?: NO
+roots installed: 0
+Paniclog version: 15
+Kernel text base:  0xfffffff007004000
+mach_absolute_time: 0x22689ad35
+Epoch Time:        sec       usec
+  Boot    : 0x6b22f35b 0x00000000
+  Sleep   : 0x00000000 0x00000000
+  Wake    : 0x00000000 0x00000000
+  Calendar: 0x6b22f409 0x0009f323
+
+Zone info:
+  Zone map: 0xfffffff2579fc000 - 0xfffffff8579fc000
+  . VM    : 0xfffffff2579fc000 - 0xfffffff33e060000
+  . RO    : 0xfffffff33e060000 - 0xfffffff38ad34000
+  . GEN0  : 0xfffffff38ad34000 - 0xfffffff471398000
+  . GEN1  : 0xfffffff471398000 - 0xfffffff5579fc000
+  . GEN2  : 0xfffffff5579fc000 - 0xfffffff63e064000
+  . GEN3  : 0xfffffff63e064000 - 0xfffffff7246cc000
+  . DATA  : 0xfffffff7246cc000 - 0xfffffff8579fc000
+  Metadata: 0xfffffff2535f0000 - 0xfffffff254df0000
+  Bitmaps : 0xfffffff254df0000 - 0xfffffff2559ec000
+  Extra   : 0 - 0
+
+TPIDRx_ELy = {1: 0xfffffff38ada89a0  0: 0x0000000000000000  0ro: 0x0000000100834360 }
+CORE 0 is the one that panicked. Check the full backtrace for details.
+Compressor Info: 6% of compressed pages limit (OK) and 4% of segments limit (OK) with 0 swapfiles and OK swap space
+Panicked task 0xfffffff55791c8c8: 9600 pages, 1 threads: pid 1: launchd.darwin.patched
+Panicked thread: 0xfffffff38ada89a0, backtrace: 0xfffffffbff43b1e0, tid: 186
+		  lr: 0xfffffff007368ef0  fp: 0xfffffffbff43b270
+		  lr: 0xfffffff0075b7160  fp: 0xfffffffbff43b290
+		  lr: 0xfffffff0075a4780  fp: 0xfffffffbff43b300
+		  lr: 0xfffffff0075a3698  fp: 0xfffffffbff43b4b0
+		  lr: 0xfffffff0075a2818  fp: 0xfffffffbff43b4c0
+		  lr: 0xfffffff0073682dc  fp: 0xfffffffbff43b990
+		  lr: 0xfffffff00736989c  fp: 0xfffffffbff43bb40
+		  lr: 0xfffffff007369960  fp: 0xfffffffbff43bb60
+		  lr: 0xfffffff007a6720c  fp: 0xfffffffbff43bca0
+		  lr: 0xfffffff007a6672c  fp: 0xfffffffbff43be30
+		  lr: 0xfffffff007a86934  fp: 0xfffffffbff43be80
+		  lr: 0xfffffff007a86ca4  fp: 0xfffffffbff43bec0
+		  lr: 0xfffffff00735ba64  fp: 0xfffffffbff43bf10
+		  lr: 0xfffffff0075a2c54  fp: 0xfffffffbff43bf20
+		  lr: 0xfffffff0075a2818  fp: 0x0000000000000000
+
+CPU event history @ 0000000227f58407: (CPD cycles: 0)
+ 0000000225d22c02: PLATFORM_PANIC 0
+
+  PMOC    €          0   ˆ       kcd_c_type                                        0   ˆ       kcd_c_totalout                  Ä                 0   ˆ       kcd_c_totalin                   `I              X¢Y    €       Hbf``0 â â’ÄäìâŒü’øÌ¼ø´œÄôbˆ8Œdgyícƒh    ÿÿb@ÜÄ €¢¿ 3,ˆD ë   ÿÿbÊ qƒ@qeqIjn<Ğ˜’TlöƒìC    ÿÿÂĞw?L|nbq6\º~    ÿÿäd` ÊöÀU 2    ÿÿRB“gG•f    ÿÿ@“gp@U    ÿÿâÊ7 …Z€\‹Ê3ó¼S‹òRsÂR‹Š3óóŒÍÍõõÌ¬ÂSS\R“ÍŒ¬ŒŒ­LMBCœ#3k…¬ÌÜÜJ«Š¼R]°&İŒÄìÌüb}§POıü¤,}×0Wÿ _W¿xÇ _3“x'g_#cs°ı    ÿÿr‡º·ÌÃ$    ÿÿ¬RArÃ L?Ğ7ğÎ8™Nx#@Lmp…HÚßõi]»é¥çrĞ.h’Ğ#ü_‡Ã¯?²ï;|œÍ\oq!PïÏã4ÃıÄ-ŞOgÓ§æZ"áèÖMÅ¾ÂóÈfşñ*_«†µÛÑ\5/,VÍÑ_ÍJè«£®UxnÉÍÊÁ,¬4oyÊ Šm´ÚKZ`µöZæ‚ïªµ´‘*Ë'ØL½„]/CvBb<2WŠHDX»GôöU{EzcO{‡n’u“#ûââ>Ø=]Í6ÿBá.AïQ`­šHãÒªüäŞæ|IÛí‡¿?ú  ÿÿ2
+ qƒ@-3ƒY   ÿÿ2R@ÜÄ àuZH9    ÿÿ2Š	 qƒÀŒÇ’Ø  	   ÿÿb †éqâr    ÿÿrò€ü †€;² :4úïª›†kVŠ^):T|TáÎ\F°2Ä   ÿÿ‹!Ì   ÿÿâ€š×ê#Ê<˜r    ÿÿbê rÚ¡÷öœÚoÍÎÀ°ã>#ƒ=ƒ@„.C=TşÛgFE ‹6Dp*zÄt_¦ƒ¬DJ   ÿÿÒH"ÌœH    ÿÿÒ b fbC fp``ÿğÿÿ½ë×kø›M–ïkK|¹â÷%    ÿÿbêo 2@024(€
+†~€h‰ş¬”¬™Í‚ÌAcgƒ¤øä²M	˜t Õ Ä0ğœ™„A    ÿÿR„Êw@¸(i$   ÿÿÒB“‡*ƒS    ÿÿ‚…_*T„¨    ÿÿbò€ 0u*ŸƒÃñB³/˜†Èâ&¯fö¢H.¿©ÄFÀ¬fˆ«Óü-uËKz§=ˆs D@'P¡İ Ä æ,ıÒSóKKâ‹“ó ‚$’@ó€ê;Ğôd<a‹<Y<Y
+   ÿÿrR¡4   ÿÿ‚…_”~    ÿÿB?˜:¨r†õÖD…_…ör°É`<{Î)F À¹Ø>İÄÈ RLš¨ğËLÉIUP6@ÖJWøUùÄ€Í‰¸.
+"8    ÿÿ²`á    ÿÿ‚…_:T=ü    ÿÿB?˜ºMpƒÑpp0Òl´Pd˜¿UeŠ §¿x†x°:O^âÂ¯X¥ ›<À
+15/1/95¾$£(51Å2<\á×r«]ØPt   ÿÿò`á    ÿÿò€8ˆA =ü    ÿÿB¿°*†çX8@åà‡U–D¥¿†iPPjztœ.È…èáÀ VaÉB\ø¥$¦ææçé¥¤¦¥›2º)©‰99ùÉ‰%ÀfÔ*¼®ğs…[‰$a†    ÿÿ22 4   ÿÿ‚…_&”~    ÿÿB?˜:‡g¤…Ôxx½ã£‡_,C,X*S¤ğƒ$:İbPkf4Q4®ğÃ¥Y(! ÄŒ@,Â	,›cQË/    ÿÿŠƒ@&„b    ÿÿ‚…o”¾    ÿÿB_˜º	Oi¾°ôY©ANø¦V$§…Ä%M°©¾    ÿÿ†#,œ    ÿÿ‚…/,ÖÑÃ   ÿÿB_˜º4_ÉOÄÕßĞüM¿IÀänC}I˜¢vø   ÿÿ‚…/,œ    ÿÿ‚…oÔ)èá   ÿÿB_˜:†—7ÁåjA¥Qåëiy¨Pjİ#á <†^>Ä1ÄUTfÈU¿CØkÊÉö{@e-ª=„x¸Â7ä8 ø)e@¸    ÿÿÒ9P   ÿÿ‚…_.”~    ÿÿB?˜º¯$IªŸ Æ,_íìÁJ5­‰?húÌ†\Qe<°Ê/ÒM-KÍ+)†ÙˆŸÆ~¸ti %€ª"œ˜å+   ÿÿŠƒ ,œ    ÿÿ‚…/,ZÑÃ   ÿÿB_˜º~ éÓ×†¨ô	¶H0ÁP=}ÂÊWO_âÂ·8·H¯(59'13×Ê Ílb¸Ô_    ÿÿZ
+'    ÿÿ‚…o>T=|   ÿÿB_˜º:úàôKŒ@jf@¾Au+t@i 5|9"Ãˆ_OÿàÔ¢²ÌäÔÔ¢ÜÌ¼Ä’Ôª´O¥Á®``¸[e@) m Äl@J¿òÑàôU	i'8¸@h	vH»óÏÙ£`ùœiQ`   ÿÿêX8   ÿÿ²€¸ˆA =ü   ÿÿB˜º€COÀæğ¸ƒiˆnÜäP`#¹±„?°wVåÉ+OTùìŸ—' û§H†“ÀÄ•¾AáçYÀœ    ÿÿ²`á    ÿÿ© â ôğ   ÿÿB¿°*hø]'.üş(C5B)©+øÃÏ’…¤ğKËÌIOv¬JRQí!ÄÃ~õĞø^ÈŠj   ÿÿrK 4   ÿÿ‚…_)”~    ÿÿB?˜:høm".ü8 _jÒ5üá§ù’ÿ=€ê 1ƒ ''ƒn b€¦?pø¥'CÄH!q…Ÿ(ÔeVTÓ    ÿÿraá    ÿÿ‚…_T=ü    ÿÿB?˜:†Ù´iÿÃêÿLyâÒ´şOÎ/JÕMÌKÌ©,ÉL.&¡€+üPCÁÓ 2€˜ˆE81ë    ÿÿŠƒ ,œ    ÿÿ‚…o9D#   ÿÿB_˜:—çàrqÃ_¢ÊG1qh…Ú#ÖòP	$‚Z?10È!DŠ¾ÀôY˜
+,ãÓ‹’€ÌøäüœœÔä°1	\áë-Ñ¦íƒb   ÿÿò`á    ÿÿò€¸ˆA =}   ÿÿB¿
+°*†5ììàúıÁI?¢Â/5øfÎÆV¿3Àë÷J¢ÃÚ|Š/NN6LÓS‹ N$ŠÂ~’PİÓP   ÿÿr+ 4   ÿÿ‚…_%”~    ÿÿB?˜:GÛµÅ~Ò;ívŸ *ü~2B-€R“æâ?ÉOØÛG¸ü+
+5÷'Z<   ÿÿŠÃÜ   ÿÿ‚ù·*î_    ÿÿB÷/LÃUHP¡†¸şà•£ÎP ÔÖº,ÓĞó[,C,XAæ}Y¢Ú#ş ¨?¨‘™¡ lˆb!®ğ{q	p»;™QŒ    ÿÿò`á    ÿÿò€¸*~    ÿÿB?˜º@ÒÒË¹[P Ô†¦7:Œ@6zøÁÚÓ–Gˆ?Oÿ ß¢üü—üÜÄÌ<T;ˆáá
+?YNˆîc|¨¦    ÿÿraá    ÿÿ‚…_T=ü    ÿÿB?˜:‡×öğ‡Uv7ª-¸yLhR¸Â/R{~ãúËhFƒ °¼ÏÌ/J-(ÊÌ/Ê,É¬J‡$Iˆ4AWøáÒ¨” bF ºå@¬5Jy   ÿÿŠƒ ,œ    ÿÿ‚…o?D£>    ÿÿB_˜º=H}0eŠùPc0¨,fT¡lÛğ¦ÏJìá‹+<T ÆÇh¢Ú   ÿÿraî   ÿÿò€xƒ zz   ÿÿB÷ï°*†€d°6å_^´„t—¿%?aÏ¸ü+
+uW¨”¥    ÿÿÒ 4   ÿÿ‚ùw"”î_    ÿÿB÷/LÔ¿
+‰óï|F¨Pª†¿=yI‹_A¨¹Ò¨ö    ÿÿraî   ÿÿ‚ùwTİ¿    ÿÿB÷/LİŠFÒÒó$4ÿòñà÷oå
+Òü+ u?¿”¥    ÿÿÒ0w   ÿÿ‚ùw2Tİ¿    ÿÿB÷/L]Ã¬np:~@dşmEóïd^üşÕ¬&Ï¿,bP@)    ÿÿÒ0w   ÿÿ‚ùw
+Tİ¿    ÿÿB÷/LİÕw)ò¯?~ÿzö’çßU¢P@)    ÿÿÒS 4   ÿÿ‚ùw*”î_    ÿÿB÷/LİXHzvj"ª¼Êf‡Z ¥¦À[>K‘æ_¨¹ªÙ¨ö    ÿÿraî   ÿÿ‚ùwTİ¿    ÿÿB÷/Lİ8ˆÎ5åßÙÜ¨îHÜ²¯-[Hóo5Ôøœ8T{    ÿÿraî   ÿÿ‚ùw:Tİ¿    ÿÿB÷/L‡²>Iõ/ª;–fâßÈi¤ù–Œ·¹£Ú   ÿÿraî   ÿÿò€xƒ º   ÿÿB÷ï°*†Öõî½^ÀşSƒûJ¢â×†ªJé¯Æ¿ññ`™ó±ûK{.757¿¨²¸$±¤´8ŞÕ‚<\õ¹9T§½,ª    ÿÿrg@i    ÿÿ‚…ßL(=ü    ÿÿB?˜:‹'öË‹	D…_.+Ô(eX«ËdÃÚÃ 6Àú’EšDõÇœİ<}âƒCC‚ãƒ\üƒBÀ¦Oà
+?K¨³QÍ   ÿÿrgBi    ÿÿ‚…ß,(=ü    ÿÿB?˜ºŒÔ‡àpXÚ†ƒAMcCR8‚=¿ÁÒŸæoìí?ôôWœœ‘š_Z’X’__Zä&ç¥£Ú‡‹‡+üÜ rÑ4   ÿÿòaá    ÿÿ‚…ß<¨8zø   ÿÿB?˜ºÊIw—ù ó/šñ8¹½L)(Åp á0–ò™ş2å‰Ë¿iE‰¹©Å
+%ù
+%©
+‰y©98İ€MWøICg£iÒ ò€˜ˆE8"ä£Áé¨"’\ ´»%X|ç0½gói03-
+Lµƒ   ÿÿÒ°p   ÿÿò€x>T=>    ÿÿB˜:Æ-¤ÅÇ"Fˆ°øHJÂ–.dÇ‡•B¢BFjNAjÔOø(\ñ!Õ…¦YÈ7 b6 &&>j¶ Æ   ÿÿêX8   ÿÿ²€xƒ zø   ÿÿBÿ`U¤†¿D#”bËÅş™ñşâP&Ci¥ d 1¹á   ÿÿê`’   ÿÿ‚…ÿB(=ü   ÿÿB˜:RÃ¿‡b,üåáÏ³Ä•çXÊ#ª¤hxBi¥ d 1¹á   ÿÿêX8   ÿÿ‚…ÿ°(fú   ÿÿB˜º2ªàö+TAê 4àaá/¨yK}€hT¾Àş¸ÊY¨Nñ£:EÈu b &¦¼hè_.¯L‚Ğ¡©(å8   ÿÿšKÀ$   ÿÿ‚…ßR(=ı   ÿÿB?˜:RÃ¯™b,ü¦há?ÉM¤…Ÿ Ôım4?    ÿÿÚ    ÿÿ‚…ß2¨8zø   ÿÿB?˜:RÃ¯-üDtğ‡_å
+M¬ía\éO êş@‡   ÿÿÚ    ÿÿ‚…ßr¨8zø   ÿÿB?˜:RÃ½ı°Møyö’~‚P÷«Ó8ü    ÿÿÚ    ÿÿò€xƒ zø   ÿÿB¿`U&Qš$•ß2À:aù×Çs¦*ˆëqBÍ…õÇ2çc?N B Ú `+¸(71Ì&‡À•gÅ³€»QÌb¬g Ä¬@,t®öğşL”r¨    ÿÿÒ+ 4   ÿÿ‚…ÿ*(=ü   ÿÿB˜ºÎÏ!å´˜†jÇI=b†H)@U\(»ˆµş‰fˆ«4‚´¿@ê 1ƒ zø‡ùÆ$¦§æ—–Ä§V”¤å%æÄgæ—d¥&¦€5 p…¿&Tß,vT    ÿÿraá    ÿÿ‚…ßj¨8zø   ÿÿB?˜:…I¾àpƒÑ¨¶`ò± Š)‚5üääÁ
+-Yˆk¿‚Â¯(µ¸¸´(Õ"y¸ÂÏª¿ø*ªA    ÿÿraá    ÿÿò€xƒ zø   ÿÿB¿5`U,ìàüÿAØ‡¨ôw‚ªJÍ¨ÀŸş"§—ÿá—Ÿ”•š\LqÀ.W<ñIì\á
+e…Ğ0   ÿÿ2Ö@i    ÿÿ‚…ßZ(=ü    ÿÿB?˜º3aOÀáÖâFTø0A-€R/ªğ‡Ÿf5öğÃå_	¨¹œ,P”   ÿÿÒ0w   ÿÿ‚ùwTİ¿    ÿÿB÷/LİHy¥àD\yå\ÚÅµLõêïRz}+¯,ß’ósÁY.¿Ù"Ù¸Â¯7¿ l‚Œg1ŠI    ÿÿò`á    ÿÿ‚…ßz¨8zø   ÿÿB?˜º†ë7ÁéD¡Æ¨ôÒ±Cj„Zm°¥¾e	VßF^“ÅÚŞãäD¯oA%»BrbNB6°¸OÍQP6D±	?Wø±Æ‚]Ä`z3Å     ÿÿò`á    ÿÿò€x7T=ü    ÿÿB?˜:†[¤…ŸRÔ(ubÚI`pÁÓØµ@Xyïy–¸ô) áWZœZDZè10à
+¿ˆCÿÍ‚ºB   ÿÿò`á    ÿÿ‚ñ¡Â    ÿÿ‚…'$ô˜9a2   ÿÿR R@ò»!3(c ©ÿ Áùà¡Ñ—6½_g_$í¸Çp@,¾í„ŠÁt_;æu?×ßxw¼   ÿÿbš× TÂ  ÒœpXBDVÊ³Î‹B¢¹@ı-XÎE11(€ ÈÌœÄÒ¼äŒ½”Ä¢òÌ<½‚Ä’äŒÔ$EPfĞ=@vÃÀsf    ÿÿR„Êw@¸Pa(   ÿÿÒB“çz	è¶˜    ÿÿrƒÊ·@”@LP¹¢   ÿÿrâ€Øßâ`    ÿÿ² êW Š7 1èœ–1š@»P    ÿÿÒò€
+X€´%PïŞSõ»€| é%6lÀ°J'•À ª¡Ø,üb    ÿÿ:Q ˆaAÁsd    ÿÿB/`êÕ€ØÜ¬è"şÍB10Ãe›Çãğ:0—áÊçàò[íİQ0Í by uF4wCËï¦†@!†@³¼È|f˜ÁŞv¹”)+DBj © æb1 
+—ı³9aË³¹`úD	8M}é‚ĞS tJğ,°|„NH6«“q7 Ó*¢å`h
+P ò€ä }sšÌÀõÛœ:a&„æ)Z×I‡Ğ&™+Àü%9:e—)˜¢¦%4 4   ÿÿš»    ÿÿÒŒP   ÿÿŠÚ) d÷BùL ß"    ÿÿñ€¸ˆA ¸$19»8#¿$¾ '#¾8³*"'á,0   ÿÿb’@ÜÄ €Ğ_’Xœ]Ÿœ_šW–¨¶30    ÿÿÂ£ÜÇB7ÁÉ,   ÿÿ’æ„”'İPq }LÂqDs,P   ÿÿ’‚ªï€(aØ¹GÊÂN   ÿÿÃí>P—0-'1½E#;ËkGd ÈƒèíX‘ñ            
+** Stackshot Succeeded ** Bytes Traced 6580 (Uncompressed 18784) **
+
+== END OF LOG ==
